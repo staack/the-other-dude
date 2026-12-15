@@ -73,12 +73,19 @@ async def _run_scheduled_backups(devices: list[dict]) -> None:
     for dev_info in devices:
         try:
             async with AdminAsyncSessionLocal() as session:
-                await backup_service.run_backup(
+                result = await backup_service.run_backup(
                     device_id=dev_info["device_id"],
                     tenant_id=dev_info["tenant_id"],
                     trigger_type="scheduled",
                     db_session=session,
                 )
+                if result.get("skipped"):
+                    logger.info(
+                        "Scheduled backup skipped for %s: %s",
+                        dev_info["device_id"],
+                        result["skipped"],
+                    )
+                    continue
                 await session.commit()
             logger.info("Scheduled backup OK: device %s", dev_info["device_id"])
             success_count += 1
@@ -100,15 +107,17 @@ async def _run_scheduled_backups(devices: list[dict]) -> None:
 async def _load_effective_schedules() -> list:
     """Load all effective schedules from DB.
 
-    For each device: use device-specific schedule if exists, else tenant default.
+    For each RouterOS device, prefer its own schedule over the tenant default.
     Returns flat list of (device_id, tenant_id, cron_expression, enabled) objects.
     """
     from types import SimpleNamespace
 
     async with AdminAsyncSessionLocal() as session:
-        # Get all devices
-        dev_result = await session.execute(select(Device))
-        devices = dev_result.scalars().all()
+        # SNMP monitoring does not provide RouterOS SSH exports.
+        dev_result = await session.execute(
+            select(Device.id, Device.tenant_id).where(Device.device_type == "routeros")
+        )
+        devices = dev_result.all()
 
         # Get all schedules
         sched_result = await session.execute(select(ConfigBackupSchedule))

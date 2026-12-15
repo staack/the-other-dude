@@ -362,6 +362,22 @@ class TestBackupScheduleOwnership:
         )
         assert rows.scalar_one() == 0
 
+    async def test_scheduler_only_includes_routeros(
+        self, admin_engine, admin_session, create_test_tenant, create_test_device, monkeypatch
+    ):
+        from app.services import backup_scheduler
+
+        _bind_session_factory(monkeypatch, backup_scheduler, admin_engine)
+        tenant = await create_test_tenant(admin_session)
+        router = await create_test_device(admin_session, tenant_id=tenant.id)
+        monitor = await create_test_device(admin_session, tenant_id=tenant.id)
+        monitor.device_type = "snmp"
+        await admin_session.commit()
+
+        effective = await backup_scheduler._load_effective_schedules()
+        ids = {s.device_id for s in effective if s.tenant_id == str(tenant.id)}
+        assert ids == {str(router.id)}
+
     async def test_scheduler_ignores_foreign_override(
         self, admin_engine, admin_session, create_test_tenant, create_test_device, monkeypatch
     ):

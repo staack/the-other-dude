@@ -25,7 +25,7 @@ type backupDeviceState struct {
 	cancel              context.CancelFunc
 	lastAttemptAt       time.Time
 	lastSuccessAt       time.Time
-	lastStatus          string // "success", "error", "skipped_offline", "auth_blocked", "hostkey_blocked"
+	lastStatus          string // success, error, skipped_offline, skipped_unsupported, auth_blocked, hostkey_blocked
 	lastError           string
 	consecutiveFailures int
 	backoffUntil        time.Time
@@ -113,6 +113,11 @@ func (bs *BackupScheduler) Run(ctx context.Context) error {
 	}
 }
 
+// Older device snapshots use the zero value for the default RouterOS type.
+func supportsScheduledBackup(dev store.Device) bool {
+	return dev.DeviceType == "" || dev.DeviceType == "routeros"
+}
+
 // reconcileBackupDevices fetches the current device list and starts/stops
 // backup goroutines to keep the active set in sync.
 func (bs *BackupScheduler) reconcileBackupDevices(ctx context.Context, wg *sync.WaitGroup) error {
@@ -122,15 +127,15 @@ func (bs *BackupScheduler) reconcileBackupDevices(ctx context.Context, wg *sync.
 	}
 
 	currentIDs := make(map[string]struct{}, len(devices))
-	for _, d := range devices {
-		currentIDs[d.ID] = struct{}{}
-	}
-
 	bs.mu.Lock()
 	defer bs.mu.Unlock()
 
-	// Start goroutines for newly-discovered devices.
+	// Only RouterOS devices support SSH exports. Keep monitoring independent.
 	for _, dev := range devices {
+		if !supportsScheduledBackup(dev) {
+			continue
+		}
+		currentIDs[dev.ID] = struct{}{}
 		if _, active := bs.activeDevices[dev.ID]; !active {
 			devCopy := dev
 			devCtx, cancel := context.WithCancel(ctx)
@@ -147,10 +152,10 @@ func (bs *BackupScheduler) reconcileBackupDevices(ctx context.Context, wg *sync.
 		}
 	}
 
-	// Stop goroutines for devices no longer in the database.
+	// Cancel loops for devices removed or reclassified since the last refresh.
 	for id, ds := range bs.activeDevices {
 		if _, exists := currentIDs[id]; !exists {
-			slog.Info("stopping backup goroutine for removed device", "device_id", id)
+			slog.Info("stopping backup goroutine", "device_id", id)
 			ds.cancel()
 			delete(bs.activeDevices, id)
 		}
@@ -244,6 +249,12 @@ func (bs *BackupScheduler) refreshDevice(ctx context.Context, dev store.Device, 
 func (bs *BackupScheduler) executeBackupTick(ctx context.Context, dev store.Device, state *backupDeviceState) {
 	// Check if context is already cancelled.
 	if ctx.Err() != nil {
+		return
+	}
+
+	// The refreshed row may have changed type before the next reconciliation.
+	if !supportsScheduledBackup(dev) {
+		state.lastStatus = "skipped_unsupported"
 		return
 	}
 
