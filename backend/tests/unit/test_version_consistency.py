@@ -1,13 +1,7 @@
 """Guard test: every hard-coded version string in the repo must agree.
 
-TOD's version lives in thirteen places across eleven files — `VERSION` at the
-repo root plus ten other files, each hard-coding a copy for its own
-ecosystem (npm, npm's lockfile, hatchling, Pydantic Settings, Helm, the
-marketing site, the docs table, and the license header). There is no single
-source of truth at runtime; every prior release bumped all of them by hand,
-and that's exactly how both `LICENSE` and `frontend/package-lock.json` were
-left reading "9.7.0" for a full release cycle while everything else moved on
-to 9.9.0.
+The root VERSION must agree with application manifests, deployment image
+tags, Helm, CI, the public site and the license header.
 
 This test reuses scripts/bump_version.py's own location list — the same
 patterns the bump script writes with — so the test and the script can never

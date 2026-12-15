@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   ResponsiveContainer,
@@ -7,7 +7,8 @@ import {
   XAxis,
   CartesianGrid,
 } from 'recharts'
-import { metricsApi, type WirelessLatest, type WirelessMetricPoint } from '@/lib/api'
+import { metricsApi, type WirelessMetricPoint } from '@/lib/api'
+import { groupWirelessMetrics, type WirelessInterfaceSection } from './wirelessMetrics'
 import { TimeRangeSelector, getTimeRange, shouldAutoRefresh } from './TimeRangeSelector'
 import { SignalBar } from './SignalBar'
 
@@ -15,12 +16,6 @@ interface WirelessTabProps {
   tenantId: string
   deviceId: string
   active?: boolean
-}
-
-interface WirelessInterfaceSection {
-  interfaceName: string
-  latest: WirelessLatest | undefined
-  history: WirelessMetricPoint[]
 }
 
 function ClientCountMiniChart({ data }: { data: WirelessMetricPoint[] }) {
@@ -134,16 +129,10 @@ export function WirelessTab({ tenantId, deviceId, active = true }: WirelessTabPr
     setCustomEnd(end)
   }
 
-  // Gather all wireless interface names from latest and historical data
-  const interfaceNames = new Set<string>()
-  latestWireless?.forEach((w) => interfaceNames.add(w.interface))
-  historicalWireless?.forEach((w) => interfaceNames.add(w.interface))
-
-  const sections: WirelessInterfaceSection[] = [...interfaceNames].map((ifaceName) => ({
-    interfaceName: ifaceName,
-    latest: latestWireless?.find((w) => w.interface === ifaceName),
-    history: historicalWireless?.filter((w) => w.interface === ifaceName) ?? [],
-  }))
+  const sections = useMemo(
+    () => groupWirelessMetrics(latestWireless, historicalWireless),
+    [latestWireless, historicalWireless],
+  )
 
   const isLoading = latestLoading || historyLoading
   const hasError = latestError || historyError

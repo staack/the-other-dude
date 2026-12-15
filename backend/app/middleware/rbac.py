@@ -188,3 +188,10 @@ async def require_authenticated(
 ) -> CurrentUser:
     """Require any authenticated user (viewer and above)."""
     return current_user
+
+
+async def require_human(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+    """Personal account operations require an interactive user identity."""
+    if current_user.is_api_key:
+        raise HTTPException(status_code=403, detail="A personal session is required.")
+    return current_user

@@ -5,7 +5,7 @@
 # run never exercised — and CVE-2025-68121 (crypto/tls, incorrect certificate
 # validation during TLS session resumption, CRITICAL) with it. A stdlib CVE is
 # fixed by rebuilding on a patched toolchain, so the builder tag is the fix.
-FROM golang:1.25-bookworm AS builder
+FROM golang:1.26.12-bookworm AS builder
 
 WORKDIR /build
 COPY go.mod go.sum ./
@@ -20,8 +20,10 @@ ARG WINBOX_VERSION=4.5
 ARG WINBOX_SHA256=5192817089eb91ac5d03edc68661b2603ef81f8098627ab4fd9425b6cc7546a2
 
 # Install Xpra + X11 deps
+# Xpra uses internal WS behind the proxy. Discard its generated TLS
+# key material before the install layer is committed.
 # Use distro xpra (works on all architectures including arm64 via emulation)
-RUN apt-get update && \
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && \
     apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
@@ -49,6 +51,7 @@ RUN apt-get update && \
         libdbus-1-3 \
         xauth \
         python3-pil \
+    && rm -f /etc/xpra/key.pem /etc/xpra/ssl-cert.pem \
     && rm -rf /var/lib/apt/lists/*
 
 # Download and verify WinBox binary

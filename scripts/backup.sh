@@ -26,6 +26,7 @@
 # Runs unattended: no prompts, non-zero exit on any failure.
 
 set -euo pipefail
+umask 077
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -129,6 +130,10 @@ case "$bao_health" in
             "Refusing to take a backup that cannot be shown to include working keys." ;;
 esac
 
+if [ "$HOT_OPENBAO" -eq 1 ] && docker exec "$BAO_CONTAINER" test -f /openbao/data/raft/raft.db; then
+    die "Raft storage requires a cold copy. Run backup.sh without --hot-openbao."
+fi
+
 # Locate the env file. It holds BAO_UNSEAL_KEY and CREDENTIAL_ENCRYPTION_KEY,
 # neither of which lives in any volume.
 ENV_FILE=""
@@ -198,7 +203,11 @@ STAGING="$(mktemp -d)"
 PAYLOAD="${STAGING}/${ARCHIVE_NAME}"
 mkdir -p "$PAYLOAD"
 
-cleanup() { rm -rf "$STAGING"; }
+sealed_dir=""
+cleanup() {
+    rm -rf "$STAGING"
+    if [ -n "$sealed_dir" ]; then rm -rf "$sealed_dir"; fi
+}
 trap cleanup EXIT
 
 # ---------------------------------------------------------------------------
@@ -217,6 +226,8 @@ log "$(wc -l < "${PAYLOAD}/globals.sql" | tr -d ' ') lines"
 # 2. The database
 # ---------------------------------------------------------------------------
 step "Dumping database '${POSTGRES_DB}'"
+timescale_version="$(docker exec "$PG_CONTAINER" psql -XAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+    -c "SELECT extversion FROM pg_extension WHERE extname='timescaledb'")"
 docker exec "$PG_CONTAINER" pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB" \
     > "${PAYLOAD}/database.dump"
 [ -s "${PAYLOAD}/database.dump" ] || die "pg_dump produced an empty file."
@@ -231,7 +242,9 @@ log "$(du -h "${PAYLOAD}/database.dump" | cut -f1) written"
 # ---------------------------------------------------------------------------
 step "Archiving the git store"
 if [ -d "$GIT_STORE_DIR" ]; then
-    tar czf "${PAYLOAD}/git-store.tar.gz" -C "$GIT_STORE_DIR" .
+    # The API owns the store. Stream the archive to the operator-owned staging file.
+    docker run --rm --network none -v "${GIT_STORE_DIR}:/src:ro" "$HELPER_IMAGE" \
+        tar czf - -C /src . > "${PAYLOAD}/git-store.tar.gz"
     log "$(du -h "${PAYLOAD}/git-store.tar.gz" | cut -f1) from ${GIT_STORE_DIR}"
 else
     backup_runs="$(docker exec "$PG_CONTAINER" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
@@ -257,7 +270,7 @@ else
     docker stop "$BAO_CONTAINER" >/dev/null
 fi
 
-docker run --rm \
+docker run --rm --network none \
     -v "${bao_source}:/src:ro" \
     -v "${PAYLOAD}:/out" \
     "$HELPER_IMAGE" \
@@ -303,6 +316,7 @@ tod_version="$(cat "${PROJECT_ROOT}/VERSION" 2>/dev/null || echo unknown)"
     echo "tod_version: ${tod_version}"
     echo "created_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "host: $(hostname)"
+    echo "timescaledb_version: ${timescale_version}"
     echo "postgres_db: ${POSTGRES_DB}"
     echo "postgres_user: ${POSTGRES_USER}"
     echo "openbao_storage: ${bao_mount_type}"
@@ -319,10 +333,11 @@ log "$(grep -c . "${PAYLOAD}/MANIFEST") lines"
 step "Creating archive"
 mkdir -p "$OUTPUT_DIR"
 ARCHIVE="${OUTPUT_DIR}/${ARCHIVE_NAME}.tar.gz"
-tar czf "$ARCHIVE" -C "$STAGING" "$ARCHIVE_NAME"
-chmod 600 "$ARCHIVE"
+sealed_dir="$(mktemp -d "${OUTPUT_DIR}/.tod-backup.XXXXXXXX")"
+sealed_archive="${sealed_dir}/${ARCHIVE_NAME}.tar.gz"
+tar czf "$sealed_archive" -C "$STAGING" "$ARCHIVE_NAME"
 
-archive_listing="$(tar tzf "$ARCHIVE")" \
+archive_listing="$(tar tzf "$sealed_archive")" \
     || die "The archive did not read back cleanly."
 
 # Matched with `case` rather than a pipe to `grep -q`: grep exits on the first
@@ -336,6 +351,11 @@ for required in globals.sql database.dump openbao-data.tar.gz env MANIFEST; do
     esac
 done
 
+archive_sum="$("${SHA256[@]}" "$sealed_archive")"
+# Publish a complete inode under its final name. A concurrent backup with
+# the same timestamp keeps its existing file and this run reports a collision.
+ln "$sealed_archive" "$OUTPUT_DIR/" || die "Could not publish the verified archive at ${ARCHIVE}."
+
 step "Backup complete"
 log "$ARCHIVE"
 log "$(du -h "$ARCHIVE" | cut -f1)"
@@ -344,4 +364,6 @@ warn "This archive contains BAO_UNSEAL_KEY, CREDENTIAL_ENCRYPTION_KEY and"
 warn "JWT_SECRET_KEY in cleartext. Anyone holding it can decrypt every device"
 warn "credential and config backup in it. Store it encrypted and off this host."
 echo
-log "Restore with: ./scripts/restore.sh ${ARCHIVE}"
+log "Archive SHA-256: ${archive_sum%% *}"
+log "Record this digest separately in trusted storage."
+log "Restore with: ./scripts/restore.sh --sha256 <trusted-digest> ${ARCHIVE}"

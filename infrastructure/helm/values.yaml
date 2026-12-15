@@ -11,11 +11,14 @@ fullnameOverride: ""
 # Serves the REST API, runs Alembic migrations on startup via init container.
 # -----------------------------------------------------------------------
 api:
+  vpnSiteRoutes: {}
+  notificationDestinations: {}
+  sshKnownHostsConfigMap: ""
   replicaCount: 1
 
   image:
-    repository: tod/api
-    tag: latest
+    repository: ghcr.io/staack/the-other-dude/api
+    tag: "9.12.4"
     pullPolicy: IfNotPresent
 
   service:
@@ -75,8 +78,8 @@ frontend:
   replicaCount: 1
 
   image:
-    repository: tod/frontend
-    tag: latest
+    repository: ghcr.io/staack/the-other-dude/frontend
+    tag: "9.12.4"
     pullPolicy: IfNotPresent
 
   service:
@@ -99,8 +102,8 @@ poller:
   replicaCount: 1
 
   image:
-    repository: tod/poller
-    tag: latest
+    repository: ghcr.io/staack/the-other-dude/poller
+    tag: "9.12.4"
     pullPolicy: IfNotPresent
 
   resources:
@@ -143,15 +146,14 @@ poller:
 
 # -----------------------------------------------------------------------
 # PostgreSQL (TimescaleDB)
-# Set enabled=false and provide externalUrl to use an existing database.
+# External PostgreSQL requires separate admin, tenant and poller URLs.
 # -----------------------------------------------------------------------
 postgres:
   enabled: true
 
   image:
-    repository: timescale/timescaledb
-    # Pinned for reproducibility — TimescaleDB 2.17.2 on PostgreSQL 17
-    tag: "2.17.2-pg17"
+    repository: tod-local/postgres
+    tag: "9.12.4"
     pullPolicy: IfNotPresent
 
   # PVC size for database files
@@ -176,8 +178,12 @@ postgres:
       cpu: "1"
       memory: 2Gi
 
-  # External PostgreSQL URL (used when postgres.enabled=false)
-  # externalUrl: "postgresql+asyncpg://user:pass@host:5432/tod"
+  # Supply all four via a protected values file if enabled=false.
+  # Use distinct database roles. See README.md for accepted URL forms.
+  externalServiceUrl: ""  # postgresql+asyncpg://tod_service:...@host/db
+  externalUrl: ""         # postgresql+asyncpg://admin:...@host/db
+  externalAppUrl: ""      # postgresql+asyncpg://app_user:...@host/db
+  externalPollerUrl: ""   # postgres://poller_user:...@host/db
 
 # -----------------------------------------------------------------------
 # Redis (ephemeral cache — no PVC)
@@ -187,8 +193,8 @@ redis:
   enabled: true
 
   image:
-    repository: redis
-    tag: 7-alpine
+    repository: tod-local/redis
+    tag: "9.12.4"
     pullPolicy: IfNotPresent
 
   service:
@@ -207,11 +213,14 @@ redis:
 # Set enabled=false and provide externalUrl to use an existing instance.
 # -----------------------------------------------------------------------
 nats:
+  apiPassword: ""
+  pollerPassword: ""
+  externalPollerUrl: ""
   enabled: true
 
   image:
     repository: nats
-    tag: 2-alpine
+    tag: "2.15.3-scratch@sha256:cf783105b65fd68ed9c40fdae8f624f97177c1fc1b705b4939eb25f27df22019"
     pullPolicy: IfNotPresent
 
   # PVC size for JetStream storage
@@ -237,11 +246,14 @@ nats:
 # -----------------------------------------------------------------------
 openbao:
   enabled: true
+  # Existing Kubernetes Secrets with an OPENBAO_TOKEN key, one per workload.
+  # If empty, use <fullname>-openbao-api and <fullname>-openbao-poller.
+  apiTokenSecret: ""
+  pollerTokenSecret: ""
 
   image:
-    repository: openbao/openbao
-    # Pinned — OpenBao 2.1
-    tag: "2.1"
+    repository: tod-local/openbao
+    tag: "9.12.4"
     pullPolicy: IfNotPresent
 
   # PVC size for vault storage
@@ -266,7 +278,7 @@ wireguard:
 
   image:
     repository: lscr.io/linuxserver/wireguard
-    tag: latest
+    tag: "latest@sha256:cec2e8d6ea0502079f8f175e5bfe07f4d89511cd036a3536fe2a5e3d117df4cb"
     pullPolicy: IfNotPresent
 
   # PVC size for WireGuard peer configs (shared with API)
@@ -286,7 +298,7 @@ wireguard:
     internalSubnet: "10.10.0.0/16"
     # LinuxServer.io container UID/GID
     puid: "1000"
-    pgid: "1000"
+    pgid: "1001"
     tz: "UTC"
 
   resources:
@@ -348,10 +360,6 @@ secrets:
   jwtSecretKey: ""
   # AES-256-GCM credential encryption key (base64-encoded 32 bytes)
   credentialEncryptionKey: ""
-  # OpenBao root token (set after manual initialization)
-  openbaoToken: ""
-  # OpenBao unseal key (set after manual initialization)
-  baoUnsealKey: ""
   # First admin account (created on initial startup)
   firstAdminEmail: "admin@the-other-dude.local"
   firstAdminPassword: ""
@@ -359,6 +367,8 @@ secrets:
   dbPassword: ""
   # app_user password (RLS-enforced)
   dbAppPassword: ""
+  # Cross-tenant DML service login (separate from the migration administrator)
+  dbServicePassword: ""
   # poller_user password (bypasses RLS)
   dbPollerPassword: ""
   # SMTP credentials

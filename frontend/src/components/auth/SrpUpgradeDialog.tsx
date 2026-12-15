@@ -46,6 +46,7 @@ export function SrpUpgradeDialog({
 }: SrpUpgradeDialogProps) {
   const [step, setStep] = useState<UpgradeStep>('explain')
   const [secretKey, setSecretKey] = useState('')
+  const [rememberDevice, setRememberDevice] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   // Check if Web Crypto is available (HTTPS or localhost required)
@@ -61,12 +62,18 @@ export function SrpUpgradeDialog({
 
       // 2. Send SRP registration to server (user is temp-authenticated)
       await authApi.registerSRP({
+        current_password: password,
         ...result.srpRegistration,
         ...result.keyBundle,
       })
 
       // 3. Store Secret Key in IndexedDB for this device
-      await keyStore.storeSecretKey(email, result.secretKeyRaw)
+      try {
+        if (rememberDevice) await keyStore.storeSecretKey(email, result.secretKeyRaw, password)
+        else await keyStore.deleteSecretKey(email)
+      } catch {
+        toast.error('Browser storage is unavailable. Save your Emergency Kit before continuing.')
+      }
 
       // 4. Show Emergency Kit with Secret Key
       setSecretKey(result.secretKey)
@@ -77,7 +84,7 @@ export function SrpUpgradeDialog({
       setStep('explain')
       toast.error(msg)
     }
-  }, [email, password])
+  }, [email, password, rememberDevice])
 
   const handleEmergencyKitClose = useCallback(async () => {
     // After user acknowledges Emergency Kit, complete the upgrade
@@ -141,11 +148,15 @@ export function SrpUpgradeDialog({
                 <ul className="list-disc pl-4 space-y-1.5">
                   <li>Your encryption keys are generated locally in your browser</li>
                   <li>A Secret Key is created that only you will have</li>
-                  <li>Your password is never sent to or stored on the server</li>
+                  <li>Future SRP sign-ins use a proof derived in your browser</li>
                   <li>You will receive an Emergency Kit to save your Secret Key</li>
                 </ul>
               </div>
 
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={rememberDevice} onChange={e => setRememberDevice(e.target.checked)} />
+                Remember this device
+              </label>
               {!cryptoAvailable && (
                 <div className="rounded-md bg-warning/10 border border-warning/30 px-3 py-2">
                   <p className="text-xs text-warning font-medium">Secure connection required</p>

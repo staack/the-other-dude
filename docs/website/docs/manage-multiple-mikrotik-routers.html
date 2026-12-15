@@ -165,10 +165,10 @@
       <ul>
         <li><strong>React frontend</strong> — web interface, virtual-scrolled device tables, real-time status updates via Server-Sent Events (SSE).</li>
         <li><strong>FastAPI backend</strong> — REST API, authentication, RBAC enforcement, task orchestration.</li>
-        <li><strong>PostgreSQL + TimescaleDB</strong> — device inventory, time-series metrics, config history, multi-tenant RLS.</li>
+        <li><strong>PostgreSQL + TimescaleDB</strong> store device inventory, metrics and backup metadata. Encrypted configuration bodies live in the Git store.</li>
         <li><strong>Go poller</strong> — connects to devices using the RouterOS binary API over TLS (port 8729), collects metrics, executes commands, handles reconnection and error recovery per device.</li>
         <li><strong>NATS JetStream</strong> — real-time event bus between poller and backend; device status changes and metric updates flow through here.</li>
-        <li><strong>Docker Compose</strong> — all components run as containers; a single compose file brings up the full stack.</li>
+        <li><strong>Docker Compose</strong> uses a shared base file and a production overlay. The <a href="../docs.html#quickstart">installer</a> prepares local images and credentials.</li>
       </ul>
 
       <p>There's no SaaS dependency, no phone-home requirement, and no cloud account needed. Everything runs on hardware you control.</p>

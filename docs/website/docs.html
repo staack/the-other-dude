@@ -159,12 +159,12 @@
           </thead>
           <tbody>
             <tr><td>Frontend</td><td>React 19, TanStack Router + Query, Tailwind CSS 3.4, Vite</td></tr>
-            <tr><td>Backend</td><td>Python 3.12, FastAPI 0.115, SQLAlchemy 2.0, asyncpg</td></tr>
+            <tr><td>Backend</td><td>Python 3.12, FastAPI, SQLAlchemy 2.0, asyncpg</td></tr>
             <tr><td>Poller</td><td>Go 1.25, go-routeros/v3, pgx/v5, nats.go</td></tr>
             <tr><td>Database</td><td>PostgreSQL 17 + TimescaleDB, Row-Level Security</td></tr>
             <tr><td>Cache</td><td>Redis 7</td></tr>
             <tr><td>Message Bus</td><td>NATS with JetStream</td></tr>
-            <tr><td>KMS</td><td>OpenBao 2.1 (Transit)</td></tr>
+            <tr><td>KMS</td><td>OpenBao 2.7.3 (Transit)</td></tr>
             <tr><td>Auth</td><td>SRP-6a (zero-knowledge), JWT</td></tr>
           </tbody>
         </table>
@@ -173,8 +173,9 @@
       <!-- QUICK START -->
       <section id="quickstart">
         <h2>Quick Start</h2>
+        <p>For a new installation, use Git, Python 3.10+ and Docker with BuildKit and Compose v2. If you already run TOD, start with the <a href="#updating-tod">upgrade checklist</a>.</p>
         <pre><code># Clone and run the setup wizard
-git clone https://github.com/staack/the-other-dude.git
+git clone --branch v9.12.4 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py</code></pre>
 
@@ -187,7 +188,7 @@ python3 setup.py</code></pre>
           <li>SMTP configuration (optional)</li>
           <li>Domain and reverse proxy setup (Caddy, nginx, Apache, HAProxy, Traefik)</li>
           <li>OpenBao (KMS) bootstrap with automatic credential capture</li>
-          <li>Docker image builds (sequential to avoid OOM)</li>
+          <li>Local builds of missing PostgreSQL, Redis and OpenBao images, even when pulling the application images</li>
           <li>Stack startup and health checks</li>
         </ul>
         <p>No manual <code>.env</code> editing required. The wizard generates <code>.env.prod</code> with production-strength secrets and starts the full stack.</p>
@@ -200,7 +201,7 @@ python3 setup.py</code></pre>
           <tbody>
             <tr><td>Dev</td><td><code>localhost:3000</code></td><td><code>localhost:8001</code></td><td>Hot-reload, volume-mounted source</td></tr>
             <tr><td>Staging</td><td><code>localhost:3080</code></td><td><code>localhost:8081</code></td><td>Built images, staging secrets</td></tr>
-            <tr><td>Production</td><td><code>localhost</code> (port 80)</td><td>Internal (proxied)</td><td>Gunicorn workers, log rotation</td></tr>
+            <tr><td>Production</td><td><code>localhost:3000</code></td><td><code>localhost:8001</code></td><td>Gunicorn workers, log rotation</td></tr>
           </tbody>
         </table>
       </section>
@@ -211,63 +212,19 @@ python3 setup.py</code></pre>
 
         <h3>Prerequisites</h3>
         <ul>
-          <li>Docker Engine 24+ with Docker Compose v2</li>
+          <li>Git, Python 3.10+ and Docker Engine 24+ with BuildKit and Compose v2</li>
           <li>At least 4 GB RAM (2 GB absolute minimum &mdash; builds are memory-intensive)</li>
           <li>Fast storage recommended for Docker volumes</li>
           <li>Network access to RouterOS devices on ports 8728 (API) and 8729 (API-SSL)</li>
         </ul>
 
-        <p><strong>Note:</strong> If you used the setup wizard (<code>python3 setup.py</code>), these steps were completed automatically.</p>
-
-        <h3>1. Clone and Configure</h3>
-        <pre><code>git clone &lt;repository-url&gt; tod
-cd tod
-
-# Copy environment template
-cp .env.example .env.prod</code></pre>
-
-        <h3>2. Generate Secrets</h3>
-        <pre><code># Generate JWT secret
-python3 -c "import secrets; print(secrets.token_urlsafe(64))"
-
-# Generate credential encryption key (32 bytes, base64-encoded)
-python3 -c "import secrets, base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"
-
-# Generate the shared secret for the WinBox worker
-python3 -c "import secrets; print(secrets.token_urlsafe(32))"</code></pre>
-        <p>Edit <code>.env.prod</code> with the generated values:</p>
-        <pre><code>ENVIRONMENT=production
-JWT_SECRET_KEY=&lt;generated-jwt-secret&gt;
-CREDENTIAL_ENCRYPTION_KEY=&lt;generated-encryption-key&gt;
-WINBOX_WORKER_TOKEN=&lt;generated-token&gt;
-POSTGRES_PASSWORD=&lt;strong-password&gt;
-
-# First admin user (created on first startup)
-FIRST_ADMIN_EMAIL=admin@example.com
-FIRST_ADMIN_PASSWORD=&lt;strong-password&gt;</code></pre>
-
-        <h3>3. Build Images</h3>
-        <p>Build images <strong>one at a time</strong> to avoid out-of-memory crashes on constrained hosts:</p>
-        <pre><code>docker compose -f docker-compose.yml -f docker-compose.prod.yml build api
-docker compose -f docker-compose.yml -f docker-compose.prod.yml build poller
-docker compose -f docker-compose.yml -f docker-compose.prod.yml build frontend</code></pre>
-
-        <h3>4. Start the Stack</h3>
-        <pre><code>docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d</code></pre>
-
-        <h3>5. Verify</h3>
-        <pre><code># Check all services are running
-docker compose ps
-
-# Check API health (liveness)
-curl http://localhost:8001/health
-
-# Check readiness (PostgreSQL, Redis, NATS connected)
-curl http://localhost:8001/health/ready
-
-# Access the portal
-open http://localhost</code></pre>
-        <p>Log in with the <code>FIRST_ADMIN_EMAIL</code> and <code>FIRST_ADMIN_PASSWORD</code> credentials set in step 2.</p>
+        <h3>Production setup and verification</h3>
+        <p>Use the <a href="#quickstart">setup wizard</a> for a fresh install. Run <code>python3 setup.py --help</code> for unattended options. Smaller hosts can <a href="https://github.com/staack/the-other-dude/blob/v9.12.4/docs/DEPLOYMENT.md#9124-security-rebuild">preload verified dependency images</a> from a build host of the same architecture.</p>
+        <p>Protect <code>.env.prod</code>, the generated database initialization SQL and the OpenBao recovery material. Restrict access to the published frontend and API ports. Use an HTTPS reverse proxy for sign-in.</p>
+        <pre><code>docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod ps -a
+curl -fsS http://localhost:8001/health
+curl -fsS http://localhost:8001/health/ready</code></pre>
+        <p>Check that the migration job exited successfully. Open the portal through your proxy or check the local frontend at <code>http://localhost:3000</code>.</p>
 
         <h3>Required Environment Variables</h3>
         <table>
@@ -285,6 +242,7 @@ open http://localhost</code></pre>
           </tbody>
         </table>
 
+        <p>Setup also creates four database URLs (<code>DATABASE_URL</code>, <code>TOD_SERVICE_DATABASE_URL</code>, <code>APP_USER_DATABASE_URL</code> and <code>POLLER_DATABASE_URL</code>), distinct <code>NATS_API_PASSWORD</code> and <code>NATS_POLLER_PASSWORD</code> values, and the shared <code>WINBOX_WORKER_TOKEN</code>. Preserve the bootstrap token and <code>BAO_UNSEAL_KEY</code>.</p>
         <h3>Optional Environment Variables</h3>
         <table>
           <thead>
@@ -318,6 +276,8 @@ open http://localhost</code></pre>
         </ul>
         <p>To change storage locations, edit the volume mounts in <code>docker-compose.yml</code>.</p>
 
+        <h3>Backup and restore</h3>
+        <p>Back up the database, Git store, OpenBao Raft volume and protected environment file together. Never remove volumes when stopping the stack. Run <code>./scripts/backup.sh</code> and store the printed SHA-256 independently. OpenBao stops briefly during backup. Follow the <a href="https://github.com/staack/the-other-dude/blob/v9.12.4/docs/DEPLOYMENT.md#backup-and-restore">restore procedure</a> on isolated storage. Verify a historical credential and an older configuration decrypt.</p>
         <h3>Resource Limits</h3>
         <p>Container memory limits are enforced in <code>docker-compose.prod.yml</code> to prevent OOM crashes:</p>
         <table>
@@ -327,7 +287,8 @@ open http://localhost</code></pre>
           <tbody>
             <tr><td>PostgreSQL</td><td>512 MB</td></tr>
             <tr><td>Redis</td><td>128 MB</td></tr>
-            <tr><td>NATS</td><td>128 MB</td></tr>
+            <tr><td>NATS</td><td>384 MB</td></tr>
+            <tr><td>WinBox worker</td><td>1 GB</td></tr>
             <tr><td>API</td><td>512 MB</td></tr>
             <tr><td>Poller</td><td>512 MB</td></tr>
             <tr><td>Frontend</td><td>64 MB</td></tr>
@@ -336,7 +297,7 @@ open http://localhost</code></pre>
         <p>Adjust under <code>deploy.resources.limits.memory</code> in <code>docker-compose.prod.yml</code>.</p>
 
         <h3>Monitoring (Optional)</h3>
-        <p>Enable Prometheus and Grafana monitoring with the observability compose overlay:</p>
+        <p>Build the local Grafana image and set <code>GRAFANA_ADMIN_PASSWORD</code> in the protected environment file. Both services bind to loopback.</p>
         <pre><code>docker compose \
   -f docker-compose.yml \
   -f docker-compose.prod.yml \
@@ -344,7 +305,7 @@ open http://localhost</code></pre>
   --env-file .env.prod up -d</code></pre>
         <ul>
           <li><strong>Prometheus:</strong> <code>http://localhost:9090</code></li>
-          <li><strong>Grafana:</strong> <code>http://localhost:3001</code> (default: admin/admin)</li>
+          <li><strong>Grafana:</strong> <code>http://localhost:3001</code> (rotate the stored administrator password separately for an existing database)</li>
         </ul>
 
         <h3>Exported Metrics</h3>
@@ -372,9 +333,9 @@ open http://localhost</code></pre>
             <tr><td>API won&rsquo;t start with secret error</td><td>Generate production secrets (see step 2 above)</td></tr>
             <tr><td>Build crashes with OOM</td><td>Build images one at a time (see step 3 above)</td></tr>
             <tr><td>Device shows offline</td><td>Check network access to device API port (8728/8729)</td></tr>
-            <tr><td>Health check fails</td><td>Check <code>docker compose logs api</code> for startup errors</td></tr>
+            <tr><td>Health check fails</td><td>Check <code>docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod logs api</code> for startup errors</td></tr>
             <tr><td>Rate limited (429)</td><td>Wait 60 seconds or check Redis connectivity</td></tr>
-            <tr><td>Migration fails</td><td>Check <code>docker compose logs api</code> for Alembic errors</td></tr>
+            <tr><td>Migration fails</td><td>Check <code>docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod logs migrate</code> for Alembic errors</td></tr>
             <tr><td>NATS subscriber won&rsquo;t start</td><td>Non-fatal &mdash; API runs without NATS; check NATS container health</td></tr>
             <tr><td>Poller circuit breaker active</td><td>Device unreachable; check <code>CIRCUIT_BREAKER_*</code> env vars to tune backoff</td></tr>
           </tbody>
@@ -425,10 +386,10 @@ open http://localhost</code></pre>
 
         <h3>Backend API (FastAPI)</h3>
         <ul>
-          <li><strong>Stack:</strong> Python 3.12+, FastAPI 0.115+, SQLAlchemy 2.0 async, asyncpg, Gunicorn</li>
+          <li><strong>Stack:</strong> Python 3.12+, FastAPI+, SQLAlchemy 2.0 async, asyncpg, Gunicorn</li>
           <li><strong>Two database engines:</strong>
             <ul>
-              <li><code>admin_engine</code> (superuser) &mdash; used only for auth/bootstrap and NATS subscribers that need cross-tenant access</li>
+              <li><code>admin_engine</code> uses <code>tod_service</code> for shared API tasks. The schema owner runs migrations separately.</li>
               <li><code>app_engine</code> (non-superuser <code>app_user</code> role) &mdash; used for all device/data routes, enforces RLS</li>
             </ul>
           </li>
@@ -495,42 +456,43 @@ open http://localhost</code></pre>
 
         <h3>PostgreSQL 17 + TimescaleDB</h3>
         <ul>
-          <li><strong>Image:</strong> <code>timescale/timescaledb:2.17.2-pg17</code></li>
+          <li><strong>Image:</strong> <code>tod-local/postgres:9.12.4</code> (TimescaleDB 2.32.3 on PostgreSQL 17)</li>
           <li><strong>Row-Level Security (RLS):</strong> Enforces tenant isolation at the database level. All data tables have a <code>tenant_id</code> column; RLS policies filter by <code>current_setting('app.tenant_id')</code></li>
           <li><strong>Database roles:</strong>
             <ul>
-              <li><code>postgres</code> (superuser) &mdash; admin engine, auth/bootstrap, migrations</li>
+              <li><code>postgres</code> runs the migration job before the API starts.</li>
+              <li><code>tod_service</code> has data access for shared jobs without schema ownership.</li>
               <li><code>app_user</code> (non-superuser) &mdash; RLS-enforced, used by API for data routes</li>
               <li><code>poller_user</code> &mdash; bypasses RLS, used by Go poller for cross-tenant device access</li>
             </ul>
           </li>
           <li><strong>TimescaleDB hypertables:</strong> Time-series storage for device metrics (CPU, memory, interface traffic, etc.)</li>
-          <li><strong>Migrations:</strong> Alembic, run automatically on API startup</li>
+          <li><strong>Migrations:</strong> Alembic runs in the migration job before the API starts</li>
           <li><strong>Memory limit:</strong> 512 MB</li>
         </ul>
 
         <h3>Redis</h3>
         <ul>
-          <li><strong>Image:</strong> <code>redis:7-alpine</code></li>
+          <li><strong>Image:</strong> <code>tod-local/redis:9.12.4</code></li>
           <li>Distributed locking for the Go poller (prevents concurrent polling of the same device)</li>
-          <li>Rate limiting on auth endpoints (5 requests/min)</li>
+          <li>Rate limiting for login and refresh (5 and 10 requests per minute per IP, respectively)</li>
           <li>Credential cache for OpenBao Transit responses</li>
           <li><strong>Memory limit:</strong> 128 MB</li>
         </ul>
 
         <h3>NATS JetStream</h3>
         <ul>
-          <li><strong>Image:</strong> <code>nats:2-alpine</code></li>
+          <li><strong>Image:</strong> <code>nats:2.15.3-scratch</code></li>
           <li><strong>Role:</strong> Message bus between the Go poller and the Python API</li>
           <li><strong>Streams:</strong> DEVICE_EVENTS (poll results, status changes), ALERT_EVENTS (SSE delivery), OPERATION_EVENTS (SSE delivery), AUDIT_EVENTS (session lifecycle)</li>
           <li><strong>Request-reply:</strong> <code>tunnel.open.*</code> and <code>tunnel.close.*</code> subjects for WinBox tunnel management between API and poller</li>
           <li><strong>Durable consumers:</strong> Ensure no message loss during API restarts</li>
-          <li><strong>Memory limit:</strong> 128 MB</li>
+          <li><strong>Memory limit:</strong> 384 MB</li>
         </ul>
 
         <h3>OpenBao (HashiCorp Vault fork)</h3>
         <ul>
-          <li><strong>Image:</strong> <code>openbao/openbao:2.1</code></li>
+          <li><strong>Image:</strong> <code>tod-local/openbao:9.12.4</code> (OpenBao 2.7.3, single-node Raft)</li>
           <li><strong>Transit secrets engine:</strong> Provides envelope encryption for device credentials at rest</li>
           <li><strong>Per-tenant keys:</strong> Each tenant gets a dedicated Transit encryption key</li>
           <li><strong>Memory limit:</strong> 256 MB</li>
@@ -555,13 +517,15 @@ open http://localhost</code></pre>
             <tr><td>Go Poller</td><td>512 MB</td></tr>
             <tr><td>OpenBao</td><td>256 MB</td></tr>
             <tr><td>Redis</td><td>128 MB</td></tr>
-            <tr><td>NATS</td><td>128 MB</td></tr>
+            <tr><td>NATS</td><td>384 MB</td></tr>
+            <tr><td>WinBox worker</td><td>1 GB</td></tr>
             <tr><td>WireGuard</td><td>128 MB</td></tr>
             <tr><td>Frontend (nginx)</td><td>64 MB</td></tr>
           </tbody>
         </table>
 
-        <h3>Network Ports</h3>
+        <h3>Production network ports</h3>
+        <p>The development override exposes data services on loopback. Production keeps them internal and isolates the remote worker on a separate network.</p>
         <table>
           <thead>
             <tr><th>Service</th><th>Internal Port</th><th>External Port</th><th>Protocol</th></tr>
@@ -569,14 +533,14 @@ open http://localhost</code></pre>
           <tbody>
             <tr><td>Frontend</td><td>80</td><td>3000</td><td>HTTP</td></tr>
             <tr><td>API</td><td>8000</td><td>8001</td><td>HTTP</td></tr>
-            <tr><td>PostgreSQL</td><td>5432</td><td>5432</td><td>TCP</td></tr>
-            <tr><td>Redis</td><td>6379</td><td>6379</td><td>TCP</td></tr>
-            <tr><td>NATS</td><td>4222</td><td>4222</td><td>TCP</td></tr>
-            <tr><td>NATS Monitor</td><td>8222</td><td>8222</td><td>HTTP</td></tr>
-            <tr><td>OpenBao</td><td>8200</td><td>8200</td><td>HTTP</td></tr>
+            <tr><td>PostgreSQL</td><td>5432</td><td>Internal only</td><td>TCP</td></tr>
+            <tr><td>Redis</td><td>6379</td><td>Internal only</td><td>TCP</td></tr>
+            <tr><td>NATS</td><td>4222</td><td>Internal only</td><td>TCP</td></tr>
+            <tr><td>NATS Monitor</td><td>8222</td><td>Internal only</td><td>HTTP</td></tr>
+            <tr><td>OpenBao</td><td>8200</td><td>Internal only</td><td>HTTP</td></tr>
             <tr><td>WireGuard</td><td>51820</td><td>51820</td><td>UDP</td></tr>
-            <tr><td>WinBox Tunnels</td><td>49000&ndash;49100</td><td>49000&ndash;49100</td><td>TCP</td></tr>
-            <tr><td>SSH Relay (WebSocket)</td><td>8080</td><td>8080</td><td>TCP</td></tr>
+            <tr><td>WinBox Tunnels</td><td>49000&ndash;49100</td><td>49000&ndash;49100 (loopback)</td><td>TCP</td></tr>
+            <tr><td>SSH Relay (WebSocket)</td><td>8080</td><td>Internal only</td><td>TCP</td></tr>
           </tbody>
         </table>
       </section>
@@ -679,7 +643,8 @@ open http://localhost</code></pre>
             <tr><th>Role</th><th>RLS</th><th>Purpose</th></tr>
           </thead>
           <tbody>
-            <tr><td><code>postgres</code></td><td>Bypasses (superuser)</td><td>Admin engine, auth/bootstrap, migrations</td></tr>
+            <tr><td><code>postgres</code></td><td>Bypasses (superuser)</td><td>Migration job</td></tr>
+            <tr><td><code>tod_service</code></td><td>Bypasses RLS</td><td>Shared API jobs and bootstrap</td></tr>
             <tr><td><code>app_user</code></td><td>Enforced</td><td>All device/data routes in the API</td></tr>
             <tr><td><code>poller_user</code></td><td>Bypasses</td><td>Cross-tenant device access for Go poller</td></tr>
           </tbody>
@@ -696,7 +661,7 @@ open http://localhost</code></pre>
             <tr><td>Encryption at Rest</td><td>OpenBao Transit</td><td>Envelope encryption for device credentials</td></tr>
             <tr><td>Tenant Isolation</td><td>PostgreSQL RLS</td><td>Database-level row filtering by tenant_id</td></tr>
             <tr><td>Access Control</td><td>JWT + RBAC</td><td>Role-based permissions (super_admin, admin, operator, viewer)</td></tr>
-            <tr><td>Rate Limiting</td><td>Redis-backed</td><td>Auth endpoints limited to 5 requests/min</td></tr>
+            <tr><td>Rate Limiting</td><td>Redis-backed</td><td>Per IP, 5 logins and 10 refreshes per minute</td></tr>
             <tr><td>TLS Certificates</td><td>Internal CA</td><td>Certificate management and deployment to RouterOS devices</td></tr>
             <tr><td>Security Headers</td><td>Middleware</td><td>CSP, SRI hashes on JS bundles, X-Frame-Options, etc.</td></tr>
             <tr><td>Secret Validation</td><td>Startup check</td><td>Rejects known-insecure defaults in non-dev environments</td></tr>
@@ -715,7 +680,7 @@ open http://localhost</code></pre>
           <li>Navigate to the portal URL provided by your administrator.</li>
           <li>Log in with the admin credentials created during initial deployment.</li>
           <li>Complete <strong>SRP security enrollment</strong> &mdash; the portal uses zero-knowledge authentication (SRP-6a), so a unique Secret Key is generated for your account.</li>
-          <li><strong>Save your Emergency Kit PDF immediately.</strong> This PDF contains your Secret Key, which you will need to log in from any new browser or device. Without it, you cannot recover access.</li>
+          <li><strong>Save your Emergency Kit PDF immediately.</strong> This PDF contains your Secret Key, which you will need to log in from any new browser or device. Keep it offline. Choose password-only sign-in for accounts awaiting enrollment or after a password reset.</li>
           <li>Complete the <strong>Setup Wizard</strong> to create your first organization and add your first device.</li>
         </ol>
 
@@ -1126,7 +1091,7 @@ open http://localhost</code></pre>
 
         <h3>Secret Key &amp; Emergency Kit</h3>
         <ul>
-          <li><strong>Secret Key format:</strong> <code>A3-XXXXXX</code> (128-bit), stored exclusively in the browser&rsquo;s IndexedDB. The server never sees or stores the Secret Key.</li>
+          <li><strong>Secret Key:</strong> Keep the Emergency Kit offline. <strong>Remember this device</strong> saves a password-encrypted copy in this browser and defaults off on new devices. Sign in once on previously enrolled browsers to update older records. Remove a copy under Settings &gt; Password &amp; Security &gt; Forget this device.</li>
           <li><strong>Emergency Kit:</strong> Downloadable PDF containing the Secret Key for account recovery. Generated client-side.</li>
         </ul>
       </section>
@@ -1267,16 +1232,11 @@ open http://localhost</code></pre>
 
         <h3>SRP-6a Login</h3>
         <ul>
-          <li><code>POST /api/auth/login</code> &mdash; SRP-6a authentication (returns JWT access + refresh tokens)</li>
-          <li><code>POST /api/auth/refresh</code> &mdash; Refresh an expired access token</li>
-          <li><code>POST /api/auth/logout</code> &mdash; Invalidate the current session</li>
+          <li>Use <code>POST /api/auth/srp/init</code> and <code>POST /api/auth/srp/verify</code> for Secret Key sign-in. <code>POST /api/auth/login</code> handles legacy password sign-in over HTTPS.</li>
+          <li>Browser clients use <code>?cookie_only=true</code> at login or verification. Call <code>POST /api/auth/refresh</code> with the HttpOnly refresh cookie and no body.</li>
+          <li>Use <code>Authorization: Bearer &lt;access_token&gt;</code> for API requests and <code>POST /api/auth/logout</code> to clear the session cookie.</li>
         </ul>
-        <p>All authenticated endpoints require one of:</p>
-        <ul>
-          <li><code>Authorization: Bearer &lt;token&gt;</code> header</li>
-          <li>httpOnly cookie (set automatically by the login flow)</li>
-        </ul>
-        <p>Access tokens expire after 15 minutes. Refresh tokens are valid for 7 days.</p>
+        <p>Default lifetimes are 15 minutes for access tokens and 7 days for refresh tokens. See the <a href="https://github.com/staack/the-other-dude/blob/v9.12.4/docs/API.md#authentication">API reference</a> for non-browser clients.</p>
 
         <h3>API Key Authentication</h3>
         <ul>
@@ -1288,7 +1248,7 @@ open http://localhost</code></pre>
 
         <h3>Rate Limiting</h3>
         <ul>
-          <li>Auth endpoints: 5 requests/minute per IP</li>
+          <li>Per client IP per minute, 5 login attempts and 10 token refreshes</li>
           <li>General endpoints: no global rate limit (per-route limits may apply)</li>
         </ul>
         <p>Rate limit violations return HTTP 429 with a JSON error body.</p>
@@ -1352,7 +1312,7 @@ open http://localhost</code></pre>
           </thead>
           <tbody>
             <tr><td><code>APP_NAME</code></td><td><code>TOD - The Other Dude</code></td><td>Application display name</td></tr>
-            <tr><td><code>APP_VERSION</code></td><td><code>9.12.3</code></td><td>Semantic version string</td></tr>
+            <tr><td><code>APP_VERSION</code></td><td><code>9.12.4</code></td><td>Semantic version string</td></tr>
             <tr><td><code>ENVIRONMENT</code></td><td><code>dev</code></td><td>Runtime environment: <code>dev</code>, <code>staging</code>, or <code>production</code></td></tr>
             <tr><td><code>DEBUG</code></td><td><code>false</code></td><td>Enable debug mode</td></tr>
             <tr><td><code>CORS_ORIGINS</code></td><td><code>http://localhost:3000,...</code></td><td>Comma-separated list of allowed CORS origins</td></tr>
@@ -1380,9 +1340,9 @@ open http://localhost</code></pre>
             <tr><th>Variable</th><th>Default</th><th>Description</th></tr>
           </thead>
           <tbody>
-            <tr><td><code>DATABASE_URL</code></td><td><code>postgresql+asyncpg://postgres:postgres@localhost:5432/mikrotik</code></td><td>Admin (superuser) async database URL. Used for migrations and bootstrap.</td></tr>
-            <tr><td><code>SYNC_DATABASE_URL</code></td><td><code>postgresql+psycopg2://postgres:postgres@localhost:5432/mikrotik</code></td><td>Synchronous URL used by Alembic migrations only.</td></tr>
-            <tr><td><code>APP_USER_DATABASE_URL</code></td><td><code>postgresql+asyncpg://app_user:app_password@localhost:5432/mikrotik</code></td><td>Non-superuser async URL. Enforces PostgreSQL RLS for tenant isolation.</td></tr>
+            <tr><td><code>DATABASE_URL</code></td><td>Migration owner</td><td>Used by the migration job. The API receives TOD_SERVICE_DATABASE_URL for shared jobs.</td></tr>
+            <tr><td><code>SYNC_DATABASE_URL</code></td><td>Empty in API</td><td>Legacy installer compatibility</td></tr>
+            <tr><td><code>APP_USER_DATABASE_URL</code></td><td>Tenant login</td><td>Row-level security for tenant requests</td></tr>
             <tr><td><code>POSTGRES_MAX_CONNECTIONS</code></td><td><code>100</code></td><td>Compose database connection limit; recreate PostgreSQL after changing it</td></tr>
             <tr><td><code>DB_POOL_SIZE</code></td><td><code>5</code></td><td>App user connection pool size</td></tr>
             <tr><td><code>DB_MAX_OVERFLOW</code></td><td><code>5</code></td><td>App user pool max overflow connections</td></tr>
@@ -1409,7 +1369,7 @@ open http://localhost</code></pre>
           </thead>
           <tbody>
             <tr><td><code>OPENBAO_ADDR</code></td><td><code>http://localhost:8200</code></td><td>OpenBao Transit server address for per-tenant envelope encryption</td></tr>
-            <tr><td><code>OPENBAO_TOKEN</code></td><td><em>(insecure dev default)</em></td><td>OpenBao authentication token. <strong>Must be changed in production.</strong></td></tr>
+            <tr><td><code>OPENBAO_TOKEN</code></td><td>Protected deployment secret</td><td>Bootstrap only. API and poller each mount an independent OPENBAO_TOKEN_FILE.</td></tr>
             <tr><td><code>WINBOX_WORKER_TOKEN</code></td><td><em>(none; required)</em></td><td>Shared secret the API presents to the WinBox worker's control API. Set the same value for <code>api</code> and <code>winbox-worker</code>; <code>setup.py</code> and <code>scripts/upgrade_env.py</code> generate it.</td></tr>
           </tbody>
         </table>
@@ -1420,7 +1380,7 @@ open http://localhost</code></pre>
             <tr><th>Variable</th><th>Default</th><th>Description</th></tr>
           </thead>
           <tbody>
-            <tr><td><code>NATS_URL</code></td><td><code>nats://localhost:4222</code></td><td>NATS JetStream server URL for pub/sub between Go poller and Python API</td></tr>
+            <tr><td><code>NATS_URL</code></td><td>Service-specific</td><td>Compose constructs authenticated URLs for the API and poller.</td></tr>
           </tbody>
         </table>
 
@@ -1463,10 +1423,15 @@ open http://localhost</code></pre>
         <h3 id="wireless-monitoring-states">Wireless monitoring states</h3>
         <p>Monitor &gt; Wireless retains radio cards and client-count charts for zero-client readings. It says &ldquo;No wireless clients connected&rdquo; only when every latest radio reading reports zero. Empty telemetry says &ldquo;No wireless monitoring data available yet&rdquo;; a failed request shows a loading error. Missing telemetry does not establish that a device has no radios or clients. If no readings arrive, check that the running poller is updated and inspect its wireless collection errors.</p>
 
-        <h3 id="updating-tod">Updating TOD (9.12.3)</h3>
-        <p>Existing installations can update without reinstalling. Keep the environment file and data directories and back up first. Update the release&rsquo;s source/Compose files, pull or rebuild all four application images, and recreate services using the same Compose and environment options. Version 9.12.3 adds no migration or required environment variable. Upgrading from 9.12.2 requires no Compose change.</p>
-        <p>For installations older than 9.12.2, the base Compose definition sets PostgreSQL <code>max_connections=100</code> on startup. Recreate the database container with that definition; pulling application images alone does not apply it. Review existing pool overrides: defaults are app <code>5+5</code> and admin <code>2+3</code> per worker, or 30 maximum across two workers. Preserve the existing database volume. See the <a href="https://github.com/staack/the-other-dude/blob/main/docs/DEPLOYMENT.md#updating" rel="noopener">update commands</a>.</p>
-        <p>When updating from before 9.12.0, run <code>python3 scripts/upgrade_env.py</code> to add <code>WINBOX_WORKER_TOKEN</code> to <code>.env.prod</code> if missing. The file is backed up first; the API and worker need the same token. Custom reverse proxies must forward WebSocket upgrades on <code>/api/</code>; a direct <code>/xpra/</code> route is no longer required. Installations older than 9.11.0 also need the firmware-cache Compose mount below.</p>
+        <h3 id="updating-tod">Updating TOD (9.12.4)</h3>
+        <p><strong>Plan a maintenance window.</strong> Read the <a href="https://github.com/staack/the-other-dude/blob/v9.12.4/docs/DEPLOYMENT.md#updating">full upgrade procedure</a> before starting new containers. Pulling images alone skips required storage and credential changes.</p>
+        <ol>
+          <li>Rehearse on copies. Prepare the local dependency images, stop writers and preserve the old images, environment file, Git store, database, OpenBao data and unseal key. Keep the originals for rollback.</li>
+          <li>In the new checkout, run <code>python3 scripts/upgrade_env.py .env.prod</code> on the deployment copy before any Compose command. Set <code>TOD_VERSION=9.12.4</code>. Check the database URLs and separate NATS credentials.</li>
+          <li>For bundled services, migrate a stopped OpenBao file-store copy to a new Raft volume and set <code>TOD_OPENBAO_DATA_VOLUME</code>. Update TimescaleDB on PostgreSQL 17. Check retention schedules before testing historical data.</li>
+          <li>Check migrations 043 and 044, restore a fresh backup separately and verify historical decryption. Confirm API readiness and polling before reopening access. Roll back with the original data and matching images if needed.</li>
+        </ol>
+        <p>The Go poller pins the device fingerprint on first use and rejects later mismatches. For API-run SSH jobs, verify host keys independently and install them in <code>docker-data/ssh-trust/known_hosts</code>. Approve tenant notification origins in <code>NOTIFICATION_DESTINATIONS</code> and site networks in <code>TOD_VPN_SITE_ROUTES</code>. Test existing channels and routes. See the <a href="https://github.com/staack/the-other-dude/blob/v9.12.4/docs/DEPLOYMENT.md#trust-settings-for-the-9124-security-patch">trust settings</a> and <a href="https://github.com/staack/the-other-dude/blob/v9.12.4/infrastructure/helm/README.md">Helm checklist</a>.</p>
 
         <h3 id="firmware-upgrades">Firmware upgrades and extra packages (9.11.0)</h3>
         <p>Start a device upgrade or staged fleet rollout from the Firmware page. TOD inventories installed packages and automatically downloads the target RouterOS NPK and matching extras from MikroTik's official <code>all_packages-{architecture}-{version}.zip</code> archive. No extra-package setting or manual archive extraction is required. Disabled installed packages are included; available but uninstalled packages are excluded.</p>
@@ -1515,18 +1480,10 @@ open http://localhost</code></pre>
         <h2>Docker Compose</h2>
 
         <h3>Profiles</h3>
-        <table>
-          <thead>
-            <tr><th>Profile</th><th>Command</th><th>Services</th></tr>
-          </thead>
-          <tbody>
-            <tr><td><em>(default)</em></td><td><code>docker compose up -d</code></td><td>Infrastructure only: PostgreSQL, Redis, NATS, OpenBao</td></tr>
-            <tr><td><code>full</code></td><td><code>docker compose --profile full up -d</code></td><td>All services: infrastructure + API, Poller, Frontend</td></tr>
-          </tbody>
-        </table>
+        <p>Compose loads the development override by default. For production specify the base and production files and <code>--env-file .env.prod</code>. Staging uses a separate overlay, environment and project. The optional <code>mail-testing</code> profile adds Mailpit.</p>
 
         <h3>Container Memory Limits</h3>
-        <p>All containers have enforced memory limits to prevent OOM on the host:</p>
+        <p>Production runtime limits follow. Allow additional memory for image builds.</p>
         <table>
           <thead>
             <tr><th>Service</th><th>Memory Limit</th></tr>
@@ -1534,7 +1491,8 @@ open http://localhost</code></pre>
           <tbody>
             <tr><td>PostgreSQL</td><td>512 MB</td></tr>
             <tr><td>Redis</td><td>128 MB</td></tr>
-            <tr><td>NATS</td><td>128 MB</td></tr>
+            <tr><td>NATS</td><td>384 MB</td></tr>
+            <tr><td>WinBox worker</td><td>1 GB</td></tr>
             <tr><td>API</td><td>512 MB</td></tr>
             <tr><td>Poller</td><td>512 MB</td></tr>
             <tr><td>Frontend</td><td>64 MB</td></tr>

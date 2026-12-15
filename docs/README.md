@@ -132,10 +132,10 @@ The Other Dude is a self-hosted, multi-tenant platform (one installation serves 
 | Frontend | React 19, TanStack Router + Query, Tailwind CSS 3.4, Vite, Framer Motion |
 | Backend | Python 3.12, FastAPI 0.115, SQLAlchemy 2.0 async, asyncpg, Pydantic v2 |
 | Poller | Go 1.25, go-routeros/v3, pgx/v5, nats.go |
-| Database | PostgreSQL 17 + TimescaleDB 2.17, Row-Level Security |
+| Database | PostgreSQL 17 + TimescaleDB 2.32, Row-Level Security |
 | Cache | Redis 7 |
 | Message Bus | NATS with JetStream |
-| KMS | OpenBao 2.1 (Transit secret engine) |
+| KMS | OpenBao 2.7.3 (Transit secret engine) |
 | VPN | WireGuard |
 | Auth | SRP-6a (zero-knowledge password auth), JWT session tokens |
 | Reports | Jinja2 + WeasyPrint (PDF generation) |
@@ -145,11 +145,11 @@ The Other Dude is a self-hosted, multi-tenant platform (one installation serves 
 
 ## Quick Start
 
-See the full [Quick Start Guide](../QUICKSTART.md) for detailed instructions.
+New installations need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The [Quick Start Guide](../QUICKSTART.md) covers local dependency builds. For existing installations, follow the [9.12.4 storage and credentials upgrade](DEPLOYMENT.md#updating) before starting new services.
 
 ```bash
 # Clone and run the setup wizard
-git clone https://github.com/staack/the-other-dude.git
+git clone --branch v9.12.4 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py
 ```
@@ -160,7 +160,7 @@ For CI/CD pipelines or headless servers, the wizard supports non-interactive mod
 
 ```bash
 python3 setup.py --non-interactive \
-    --postgres-password 'MyP@ss!' \
+    --postgres-password "$TOD_INSTALL_DB_PASSWORD" \
     --domain tod.example.com \
     --admin-email admin@example.com \
     --no-telemetry --yes
@@ -174,7 +174,7 @@ Three environment profiles are available:
 |-------------|----------|-----|-------|
 | Dev | `localhost:3000` | `localhost:8001` | Hot-reload, volume-mounted source |
 | Staging | `localhost:3080` | `localhost:8081` | Built images, staging secrets |
-| Production | `localhost` (port 80) | Internal (proxied) | Gunicorn workers, log rotation |
+| Production | `localhost:3000` | `localhost:8001` | Gunicorn workers, log rotation |
 
 ---
 
@@ -182,7 +182,7 @@ Three environment profiles are available:
 
 | Document | Description |
 |----------|-------------|
-| [Quick Start](../QUICKSTART.md) | Get running in minutes |
+| [Quick Start](../QUICKSTART.md) | Install and verify a new stack |
 | [Deployment Guide](DEPLOYMENT.md) | Production deployment, TLS, backups |
 | [Architecture](ARCHITECTURE.md) | System design, data flows, multi-tenancy |
 | [Security Model](SECURITY.md) | Zero-knowledge auth, encryption, RLS, RBAC |

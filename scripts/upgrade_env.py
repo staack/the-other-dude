@@ -18,11 +18,14 @@ import os
 import pathlib
 import secrets
 import sys
+from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
 
 # Variable -> generator. Add an entry here whenever a release introduces a
 # required variable, with the same generator setup.py uses.
 REQUIRED: dict[str, callable] = {
     # 9.12.0: shared secret between the API and the WinBox worker control API.
+    "NATS_API_PASSWORD": lambda: secrets.token_urlsafe(32),
+    "NATS_POLLER_PASSWORD": lambda: secrets.token_urlsafe(32),
     "WINBOX_WORKER_TOKEN": lambda: secrets.token_urlsafe(32),
 }
 
@@ -54,6 +57,19 @@ def _dotenv_value(raw: str) -> str:
     return raw.strip()
 
 
+def _service_url(present: dict[str, str]) -> str:
+    database = quote(present.get("POSTGRES_DB") or "tod", safe="")
+    default = f"postgresql+asyncpg://postgres@postgres:5432/{database}"
+    url = urlsplit(present.get("DATABASE_URL") or default)
+    if not url.hostname or url.scheme != "postgresql+asyncpg":
+        raise ValueError("Set TOD_SERVICE_DATABASE_URL for the configured PostgreSQL installation")
+    if any(key.lower() in {"user", "password", "role", "options"} for key, _ in parse_qsl(url.query)):
+        raise ValueError("Set TOD_SERVICE_DATABASE_URL explicitly for PostgreSQL URL role overrides")
+    endpoint = url.netloc.rsplit("@", 1)[-1]
+    login = "tod_service:" + secrets.token_urlsafe(32)
+    return urlunsplit((url.scheme, f"{login}@{endpoint}", url.path, url.query, url.fragment))
+
+
 def upgrade_env_file(path: pathlib.Path) -> list[str]:
     """Append missing required variables to ``path``; return the names added."""
     path = pathlib.Path(path)
@@ -65,9 +81,12 @@ def upgrade_env_file(path: pathlib.Path) -> list[str]:
     original = path.read_text()
     present = _present_values(original)
     missing = [name for name in REQUIRED if not present.get(name)]
+    if not present.get("TOD_SERVICE_DATABASE_URL"):
+        missing.append("TOD_SERVICE_DATABASE_URL")
     if not missing:
         return []
 
+    generated = {name: (_service_url(present) if name == "TOD_SERVICE_DATABASE_URL" else REQUIRED[name]()) for name in missing}
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     backup = path.with_name(f"{path.name}.backup.{stamp}")
     # The backup carries the same secrets as the env file: create it
@@ -80,7 +99,8 @@ def upgrade_env_file(path: pathlib.Path) -> list[str]:
     lines = [original if original.endswith("\n") or not original else original + "\n"]
     lines.append(f"\n# Added by scripts/upgrade_env.py on {stamp}\n")
     for name in missing:
-        lines.append(f"{name}={REQUIRED[name]()}\n")
+        lines.append(f"{name}={generated[name]}\n")
+    os.chmod(path, 0o600)
     path.write_text("".join(lines))
     return missing
 

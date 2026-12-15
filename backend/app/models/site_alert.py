@@ -69,6 +69,7 @@ class SiteAlertRule(Base):
         ForeignKey("sectors.id", ondelete="SET NULL"),
         nullable=True,
     )
+    next_evaluation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     rule_type: Mapped[str] = mapped_column(String(50), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)

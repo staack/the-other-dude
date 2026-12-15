@@ -1,14 +1,17 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Download, Flag, RefreshCw } from 'lucide-react'
 import { configApi } from '@/lib/api'
 import { toast } from '@/components/ui/toast'
 import { Button } from '@/components/ui/button'
+import { ErrorBoundary } from '@/components/ui/error-boundary'
 import { BackupTimeline } from './BackupTimeline'
 import { RestoreButton } from './RestoreButton'
 
-// Lazy import to avoid loading the diff view CSS until it's needed
-import { ConfigDiffViewer } from './ConfigDiffViewer'
+// Load the diff engine, syntax highlighter and CSS only for a comparison.
+const ConfigDiffViewer = lazy(async () => ({
+  default: (await import('./ConfigDiffViewer')).ConfigDiffViewer,
+}))
 
 interface ConfigTabProps {
   tenantId: string
@@ -97,6 +100,9 @@ export function ConfigTab({
     setDiffShas(null)
   }
 
+  const oldBackup = diffShas && backups?.find((b) => b.commit_sha === diffShas[0])
+  const newBackup = diffShas && backups?.find((b) => b.commit_sha === diffShas[1])
+
   // Find backup entry for restore dialog
   const restoreEntry = restoreSha
     ? backups?.find((b) => b.commit_sha === restoreSha)
@@ -179,22 +185,19 @@ export function ConfigTab({
         {/* Diff panel */}
         <div className="flex-1 min-w-0">
           {diffShas ? (
-            <ConfigDiffViewer
-              tenantId={tenantId}
-              deviceId={deviceId}
-              oldSha={diffShas[0]}
-              newSha={diffShas[1]}
-              oldDate={
-                backups?.find((b) => b.commit_sha === diffShas[0])?.created_at ?? ''
-              }
-              newDate={
-                backups?.find((b) => b.commit_sha === diffShas[1])?.created_at ?? ''
-              }
-              isEncrypted={
-                (backups?.find((b) => b.commit_sha === diffShas[0])?.encryption_tier ?? null) != null ||
-                (backups?.find((b) => b.commit_sha === diffShas[1])?.encryption_tier ?? null) != null
-              }
-            />
+            <ErrorBoundary fallback={<p role="alert">Unable to load the comparison. Refresh the page to retry.</p>}>
+              <Suspense fallback={<p role="status">Loading comparison…</p>}>
+                <ConfigDiffViewer
+                  tenantId={tenantId}
+                  deviceId={deviceId}
+                  oldSha={diffShas[0]}
+                  newSha={diffShas[1]}
+                  oldDate={oldBackup?.created_at ?? ''}
+                  newDate={newBackup?.created_at ?? ''}
+                  isEncrypted={oldBackup?.encryption_tier != null || newBackup?.encryption_tier != null}
+                />
+              </Suspense>
+            </ErrorBoundary>
           ) : (
             <div className="rounded-lg border border-border bg-panel p-8 text-center text-sm text-text-muted h-full flex items-center justify-center min-h-32">
               {selectedShas.length < 2

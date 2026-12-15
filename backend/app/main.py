@@ -19,24 +19,6 @@ from app.observability import check_health_ready, setup_instrumentator
 logger = structlog.get_logger(__name__)
 
 
-async def run_migrations() -> None:
-    """Run Alembic migrations on startup."""
-    import os
-    import subprocess
-    import sys
-
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        capture_output=True,
-        text=True,
-        cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    )
-    if result.returncode != 0:
-        logger.error("migration failed", stderr=result.stderr)
-        raise RuntimeError(f"Database migration failed: {result.stderr}")
-    logger.info("migrations applied successfully")
-
-
 async def bootstrap_first_admin() -> None:
     """Create the first super_admin user if no users exist."""
     if not settings.FIRST_ADMIN_EMAIL or not settings.FIRST_ADMIN_PASSWORD:
@@ -76,7 +58,7 @@ async def bootstrap_first_admin() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    """Application lifespan: run migrations and bootstrap on startup."""
+    """Application lifespan: bootstrap the API after schema migration."""
     from app.services.backup_scheduler import start_backup_scheduler, stop_backup_scheduler
     from app.services.firmware_subscriber import start_firmware_subscriber, stop_firmware_subscriber
     from app.services.retention_service import start_retention_scheduler, stop_retention_scheduler
@@ -88,13 +70,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     )
     from app.services.sse_manager import ensure_sse_streams
 
+    if settings.ENVIRONMENT in {"production", "staging"}:
+        from app.database import verify_runtime_database_roles
+
+        await verify_runtime_database_roles()
+
     # Configure structured logging FIRST -- before any other startup work
     configure_logging()
 
     logger.info("starting TOD API")
-
-    # Run database migrations
-    await run_migrations()
 
     # Bootstrap first admin user
     await bootstrap_first_admin()

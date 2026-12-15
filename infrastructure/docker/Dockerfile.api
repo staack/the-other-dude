@@ -1,54 +1,40 @@
 # Multi-stage build for TOD API
 # Stage 0: build MIB parser binary from Go source
-FROM golang:1.25-alpine AS mib-builder
+FROM golang:1.26.12-alpine AS mib-builder
 WORKDIR /build
 COPY poller/go.mod poller/go.sum ./
 RUN go mod download
 COPY poller/ .
 RUN CGO_ENABLED=0 GOOS=linux GOMAXPROCS=1 go build -o /tod-mib-parser ./cmd/mib-parser
 
-# Stage 1: build — install Python deps
+# Stage 1: install the locked Python runtime independently of the application source.
 FROM python:3.12-slim AS builder
-
-# Install system dependencies needed for asyncpg (libpq-dev) and cryptography
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq-dev \
-    gcc \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
-
+# Use the Python package index already needed for application wheels.
+# Hashes cover the Linux amd64 and arm64 wheels of uv 0.10.3.
+RUN echo 'uv==0.10.3 --hash=sha256:f8daf6530d6496da799dd53a4bfafe138b412a714ea0bff34472c1267229054c --hash=sha256:4c5dbc7071c7f18ddf8e445ca59e2f4e4f34872ddffcb971c0ec2d0aee959b3e --hash=sha256:d930818bfa78976d68dac888123e6dda8e6fc506f0baf5058d8b4e7f514c8e17' \
+    | python -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r /dev/stdin
 WORKDIR /build
+COPY backend/pyproject.toml backend/uv.lock ./
+# Fail on a stale lock, missing wheel or hash mismatch. Only the runtime stage needs app/.
+RUN uv export --locked --offline --no-dev --no-emit-project --output-file requirements.txt >/dev/null
 
-# Copy and install Python dependencies first (layer cache optimization)
-COPY backend/pyproject.toml ./
-# Create a minimal README.md so pip install doesn't fail (pyproject.toml references it)
-RUN echo "# TOD API" > README.md
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir --prefix=/install .
+# Install only hash-locked wheels compatible with the final musl runtime.
+FROM python:3.12-alpine3.25@sha256:bc21b0346f531d55bcf3759f1f03df668fa0f0ba6bb1f5fa50f395f9dd680ea7 AS wheels
+COPY --from=builder /build/requirements.txt /requirements.txt
+RUN python -m pip install --no-cache-dir --prefix=/install \
+        --require-hashes --only-binary=:all: -r /requirements.txt
 
-# Stage 2: runtime — lean production image
-FROM python:3.12-slim AS runtime
-
-# Runtime system deps: libpq for asyncpg, pango/cairo/gdk-pixbuf for weasyprint PDF generation
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq5 \
-    libpango-1.0-0 \
-    libpangocairo-1.0-0 \
-    libpangoft2-1.0-0 \
-    libcairo2 \
-    libgdk-pixbuf-2.0-0 \
-    libglib2.0-0 \
-    libffi8 \
-    && rm -rf /var/lib/apt/lists/*
-
-# Create a non-root user for security
-RUN groupadd --gid 1001 appuser && \
-    useradd --uid 1001 --gid appuser --no-create-home appuser
+FROM python:3.12-alpine3.25@sha256:bc21b0346f531d55bcf3759f1f03df668fa0f0ba6bb1f5fa50f395f9dd680ea7 AS runtime
+# Provide Compose routing, time zone data and WeasyPrint's native text/rendering libraries.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache iproute2 libpq pango cairo gdk-pixbuf glib libffi font-dejavu tzdata \
+    && addgroup -g 1001 appuser \
+    && adduser -D -u 1001 -G appuser appuser
 
 WORKDIR /app
 
-# Copy installed packages from builder
-COPY --from=builder /install /usr/local
+# Copy the locked Python runtime
+COPY --from=wheels /install /usr/local
 
 # Copy application source
 COPY backend/ .

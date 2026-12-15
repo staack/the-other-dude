@@ -33,6 +33,8 @@ function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [secretKey, setSecretKey] = useState('')
+  const [rememberDevice, setRememberDevice] = useState(false)
+  const [legacy, setLegacy] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   // Redirect if already authenticated
@@ -47,12 +49,12 @@ function LoginPage() {
     if (!email || !password) return
     setSubmitting(true)
     try {
-      if (needsSecretKey) {
-        // SRP user providing Secret Key on new device
-        await srpLogin(email, password, secretKey)
-      } else {
-        // Normal login -- will auto-redirect to SRP if user is SRP-enrolled
+      if (legacy) {
         await login(email, password)
+      } else if (secretKey) {
+        await srpLogin(email, password, secretKey, rememberDevice)
+      } else {
+        await srpLogin(email, password)
       }
       // Don't navigate if SRP upgrade or Secret Key entry is needed
       const { isUpgrading: upgrading, needsSecretKey: needsKey } = useAuth.getState()
@@ -76,6 +78,7 @@ function LoginPage() {
     if (needsSecretKey && newEmail.toLowerCase() !== email.toLowerCase()) {
       clearNeedsSecretKey()
       setSecretKey('')
+      setRememberDevice(false)
     }
     setEmail(newEmail)
     handleChange()
@@ -191,6 +194,10 @@ function LoginPage() {
                   This device does not have your Secret Key stored. Enter it from your Emergency
                   Kit to unlock your vault.
                 </p>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={rememberDevice} onChange={e => setRememberDevice(e.target.checked)} />
+                  Remember this device
+                </label>
                 <details className="text-xs text-text-muted mt-1">
                   <summary className="cursor-pointer hover:text-accent">
                     Lost your Secret Key?
@@ -229,6 +236,11 @@ function LoginPage() {
             >
               {buttonText()}
             </Button>
+            <button type="button" className="text-sm text-accent" onClick={() => {
+              setLegacy(!legacy); clearNeedsSecretKey(); setSecretKey('')
+            }}>
+              {legacy ? 'Use Secret Key sign-in' : 'Use legacy password-only sign-in'}
+            </button>
           </form>
         </div>
 

@@ -1,17 +1,9 @@
 #!/usr/bin/env python3
 """Bump TOD's version string everywhere it's written down.
 
-The version lives in thirteen places across eleven files: `VERSION` at the repo
-root plus ten other files that each hard-code a copy for their own
-ecosystem (npm, npm's lockfile, PyPI/hatchling, Pydantic Settings, Helm, the
-marketing site, the docs table, and the license header). There has never
-been a script for this — every prior release bumped them by hand, which is
-exactly how `LICENSE` ended up stuck at "v9.7.0" while everything else moved
-on to 9.9.0. `frontend/package-lock.json` had drifted the same way, to the
-same stale 9.7.0 — npm normally re-syncs its top-level `version` field from
-`package.json` on the next `npm install`/`npm ci`, but that apparently
-didn't happen on a past release either. This script replaces the manual
-list.
+The root VERSION file is authoritative. Check application manifests, the
+public site, deployment tags, Helm, CI and the license together. Historical
+blog posts and release notes retain their original versions.
 
     scripts/bump_version.py 9.10.0          # bump every location
     scripts/bump_version.py --check         # verify all locations agree
@@ -150,6 +142,56 @@ LOCATIONS.append(
         r'name = "the-other-dude-backend"\nversion = "(\d+\.\d+\.\d+)"',
         "uv lockfile root project version",
     )
+)
+
+
+# These files repeat the release tag. Match the syntax, so vendor versions
+# and independently versioned container tags stay unchanged.
+class ImageTags(Location):
+    def current(self) -> str:
+        tags = self.regex.findall(self.path.read_text())
+        if not tags or len(set(tags)) != 1:
+            raise SystemExit(
+                f"Missing or inconsistent release image tags in {self.path}"
+            )
+        return tags[0]
+
+    def bump(self, new_version: str) -> tuple[str, str]:
+        old = self.current()
+        self.path.write_text(
+            self.regex.sub(
+                lambda m: m[0].replace(old, new_version), self.path.read_text()
+            )
+        )
+        return old, new_version
+
+
+for file in (
+    "docker-compose.yml",
+    "docker-compose.observability.yml",
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+):
+    LOCATIONS.append(
+        ImageTags(
+            file,
+            r"tod-local/[\w$-]+:(\d+\.\d+\.\d+)(?![\w.-])",
+            "dependency image tags",
+        )
+    )
+LOCATIONS.extend(
+    [
+        ImageTags(
+            "docker-compose.prod.yml",
+            r"TOD_VERSION:-(\d+\.\d+\.\d+)\}",
+            "application image defaults",
+        ),
+        ImageTags(
+            "infrastructure/helm/values.yaml",
+            r'\btag: "(\d+\.\d+\.\d+)"',
+            "chart release tags",
+        ),
+    ]
 )
 
 

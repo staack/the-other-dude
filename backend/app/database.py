@@ -14,7 +14,7 @@ from app.config import settings
 from app.models.base import Base  # noqa: F401 — re-exported for backwards compat
 
 
-# Primary engine using postgres superuser (for migrations/admin)
+# Dedicated DML-only cross-tenant service role for authentication and background jobs.
 #
 # hide_parameters=True: str(DBAPIError) otherwise embeds bound query parameters,
 # and a device insert binds encrypted_credentials_transit -- so any unhandled
@@ -49,7 +49,7 @@ AsyncSessionLocal = async_sessionmaker(
     autoflush=False,
 )
 
-# Admin session factory (for bootstrap/migrations only)
+# Privileged service session factory. Migrations run in a separate process.
 AdminAsyncSessionLocal = async_sessionmaker(
     engine,
     class_=AsyncSession,
@@ -57,6 +57,33 @@ AdminAsyncSessionLocal = async_sessionmaker(
     autocommit=False,
     autoflush=False,
 )
+
+
+async def verify_runtime_database_roles() -> None:
+    """Fail closed when a serving process receives an owner, DDL, or admin login."""
+    for factory, needs_cross_tenant in ((AdminAsyncSessionLocal, True), (AsyncSessionLocal, False)):
+        async with factory() as session:
+            role = (
+                await session.execute(
+                    text("""
+                SELECT rolbypassrls, rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication
+                    OR has_database_privilege(current_database(), 'CREATE')
+                    OR EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname !~ '^pg_(toast_)?temp_'
+                               AND has_schema_privilege(n.oid, 'CREATE'))
+                    OR EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname IN
+                               ('pg_read_all_data', 'pg_write_all_data', 'pg_read_server_files',
+                                'pg_write_server_files', 'pg_execute_server_program')
+                               AND pg_has_role(r.oid, 'USAGE'))
+                    OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                               WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm')
+                                 AND pg_has_role(c.relowner, 'USAGE'))
+                    AS administrative
+                FROM pg_roles WHERE rolname = current_user
+            """)
+                )
+            ).one()
+            if role.administrative or role.rolbypassrls != needs_cross_tenant:
+                raise RuntimeError("Unexpected privileges on the configured runtime database login")
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:

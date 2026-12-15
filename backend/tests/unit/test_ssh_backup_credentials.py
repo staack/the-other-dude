@@ -73,7 +73,7 @@ async def test_malformed_key_error_does_not_echo_material():
 
 
 @pytest.mark.parametrize("mode", ["key-only", "password-only", "rejected-key-password-fallback"])
-async def test_capture_over_ssh_with_custom_port(tmp_path, mode):
+async def test_capture_over_ssh_with_custom_port(tmp_path, mode, monkeypatch):
     key = asyncssh.generate_private_key("ssh-ed25519")
     accepted = []
 
@@ -108,14 +108,20 @@ async def test_capture_over_ssh_with_custom_port(tmp_path, mode):
             (tmp_path / "portal-backup.backup").unlink()
         proc.exit(0)
 
+    host_key = asyncssh.generate_private_key("ssh-ed25519")
     async with asyncssh.listen(
         "127.0.0.1",
         0,
         server_factory=Server,
-        server_host_keys=[asyncssh.generate_private_key("ssh-ed25519")],
+        server_host_keys=[host_key],
         process_factory=process,
         sftp_factory=lambda conn: asyncssh.SFTPServer(conn, chroot=str(tmp_path)),
     ) as server:
+        known_hosts = tmp_path / "known_hosts"
+        known_hosts.write_bytes(
+            f"[127.0.0.1]:{server.get_port()} ".encode() + host_key.export_public_key()
+        )
+        monkeypatch.setattr(backup.settings, "SSH_KNOWN_HOSTS", str(known_hosts))
         options = dict(
             port=server.get_port(),
             username="test",

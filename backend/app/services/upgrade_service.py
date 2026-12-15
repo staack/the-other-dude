@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import asyncssh
+from app.config import settings
 from app.services.backup_service import _ssh_client_keys, _resolve_ssh_credentials
 from sqlalchemy import text
 
@@ -368,7 +369,7 @@ async def _run_upgrade(job_id: str) -> None:
             agent_path=None,
             config=None,
             preferred_auth=("publickey", "password"),
-            known_hosts=None,
+            known_hosts=settings.SSH_KNOWN_HOSTS,
             connect_timeout=30,
         ) as conn:
             # RouterOS will install NPK on boot
@@ -749,7 +750,7 @@ async def _get_installed_packages(
         agent_path=None,
         config=None,
         preferred_auth=("publickey", "password"),
-        known_hosts=None,
+        known_hosts=settings.SSH_KNOWN_HOSTS,
         connect_timeout=30,
     ) as conn:
         result = await conn.run(command, check=True, timeout=30)
@@ -840,7 +841,7 @@ async def _upload_packages(
         agent_path=None,
         config=None,
         preferred_auth=("publickey", "password"),
-        known_hosts=None,
+        known_hosts=settings.SSH_KNOWN_HOSTS,
         connect_timeout=30,
     ) as conn:
         async with conn.start_sftp_client() as sftp:
@@ -921,7 +922,7 @@ async def _check_ssh_reachable(
             agent_path=None,
             config=None,
             preferred_auth=("publickey", "password"),
-            known_hosts=None,
+            known_hosts=settings.SSH_KNOWN_HOSTS,
             connect_timeout=15,
         ) as conn:
             await conn.run("/system identity print", check=True)
@@ -943,7 +944,7 @@ async def _get_device_version(
         agent_path=None,
         config=None,
         preferred_auth=("publickey", "password"),
-        known_hosts=None,
+        known_hosts=settings.SSH_KNOWN_HOSTS,
         connect_timeout=30,
     ) as conn:
         result = await conn.run("/system resource print", check=True)

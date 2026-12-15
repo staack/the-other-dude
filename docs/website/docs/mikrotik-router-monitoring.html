@@ -152,6 +152,8 @@
 
       <p><strong>Alert rules with duration thresholds.</strong> Alert rules combine a metric, a threshold, and a <code>duration_polls</code> count. A rule for "CPU &gt; 90%" with <code>duration_polls = 5</code> only fires after five consecutive polling intervals above the threshold. This eliminates noise from transient spikes. New tenants receive a default set of alert rules covering CPU, memory, disk, offline detection, wireless signal, and CCQ — sensible baselines that you can tune without starting from zero.</p>
 
+      <p>Before sending alerts, ask the operator to approve each notification destination for the organization. Test each channel and confirm delivery. See the <a href="../docs.html#updating-tod">notification checklist</a>.</p>
+
       <p><strong>Notification channels.</strong> Alerts are delivered via email, webhook, or Slack. Maintenance windows let you suppress alerts during planned work without disabling the rules themselves.</p>
 
       <p><strong>Network topology map.</strong> An interactive topology view shows device interconnections across your fleet, giving you a structural context for interpreting monitoring data.</p>

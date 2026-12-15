@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { toast } from 'sonner'
 import { authApi, type UserMe } from './api'
 import { keyStore } from './crypto/keyStore'
 import { deriveKeysInWorker } from './crypto/keys'
@@ -19,7 +20,7 @@ interface AuthState {
   pendingUpgradePassword: string | null // Password of user being upgraded (for SRP derivation)
 
   login: (email: string, password: string) => Promise<void>
-  srpLogin: (email: string, password: string, secretKeyInput?: string) => Promise<void>
+  srpLogin: (email: string, password: string, secretKeyInput?: string, rememberDevice?: boolean) => Promise<void>
   logout: () => Promise<void>
   checkAuth: () => Promise<void>
   clearError: () => void
@@ -28,7 +29,7 @@ interface AuthState {
   cancelUpgrade: () => void
 }
 
-export const useAuth = create<AuthState>((set, get) => ({
+export const useAuth = create<AuthState>((set) => ({
   user: null,
   isAuthenticated: false,
   isLoading: true,
@@ -64,15 +65,6 @@ export const useAuth = create<AuthState>((set, get) => ({
       const user = await authApi.me()
       set({ user, isAuthenticated: true, isLoading: false, error: null })
     } catch (err: unknown) {
-      // Check if 409 srp_required -- redirect to SRP flow
-      const axiosErr = err as { response?: { status?: number; data?: { detail?: string } } }
-      if (
-        axiosErr?.response?.status === 409 &&
-        axiosErr?.response?.data?.detail === 'srp_required'
-      ) {
-        // User has SRP auth -- try SRP flow
-        return get().srpLogin(email, password)
-      }
       const message = getAuthErrorMessage(err)
       set({
         isLoading: false,
@@ -84,7 +76,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     }
   },
 
-  srpLogin: async (email: string, password: string, secretKeyInput?: string) => {
+  srpLogin: async (email: string, password: string, secretKeyInput?: string, rememberDevice = false) => {
     set({ isLoading: true, isDerivingKeys: true, error: null })
 
     try {
@@ -92,7 +84,7 @@ export const useAuth = create<AuthState>((set, get) => ({
       assertWebCryptoAvailable()
 
       // 1. Get Secret Key (from IndexedDB or user input)
-      let secretKeyBytes: Uint8Array | null = await keyStore.getSecretKey(email)
+      let secretKeyBytes: Uint8Array | null = secretKeyInput ? null : await keyStore.getSecretKey(email, password).catch(() => null)
       if (!secretKeyBytes && secretKeyInput) {
         secretKeyBytes = parseSecretKey(secretKeyInput)
         if (!secretKeyBytes) {
@@ -184,7 +176,15 @@ export const useAuth = create<AuthState>((set, get) => ({
       }
 
       // 9. Store Secret Key in IndexedDB for future logins on this device
-      await keyStore.storeSecretKey(email, secretKeyBytes)
+      try {
+        if (rememberDevice || !secretKeyInput) {
+          await keyStore.storeSecretKey(email, secretKeyBytes, password, !rememberDevice)
+        } else {
+          await keyStore.deleteSecretKey(email)
+        }
+      } catch {
+        toast.error('Unable to update the saved Secret Key. Use your Emergency Kit for the next sign-in.')
+      }
 
       // 10. Fetch user profile
       const user = await authApi.me()

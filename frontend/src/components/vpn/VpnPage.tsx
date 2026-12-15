@@ -28,7 +28,7 @@ import {
   devicesApi,
   type DeviceResponse,
 } from '@/lib/api'
-import { useAuth, isSuperAdmin, canWrite } from '@/lib/auth'
+import { useAuth, isSuperAdmin, isTenantAdmin, canWrite } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -89,7 +89,10 @@ export function VpnPage() {
   const { data: peerConfig } = useQuery({
     queryKey: ['vpn-peer-config', tenantId, showConfig],
     queryFn: () => vpnApi.getPeerConfig(tenantId, showConfig!),
-    enabled: !!showConfig,
+    enabled: !!showConfig && isTenantAdmin(user),
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
   })
 
   // ── Mutations ──
@@ -367,14 +370,14 @@ export function VpnPage() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <Button
+                      {isTenantAdmin(user) && (<Button
                         variant="ghost"
                         size="sm"
                         onClick={() => setShowConfig(peer.id)}
                         title="View setup commands"
                       >
                         <Terminal className="h-4 w-4" />
-                      </Button>
+                      </Button>)}
                       {writable && (
                         <Button
                           variant="ghost"
@@ -441,7 +444,7 @@ export function VpnPage() {
       </Dialog>
 
       {/* Config Dialog */}
-      <Dialog open={!!showConfig} onOpenChange={() => setShowConfig(null)}>
+      <Dialog open={!!showConfig && isTenantAdmin(user)} onOpenChange={() => setShowConfig(null)}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>Device Setup</DialogTitle>

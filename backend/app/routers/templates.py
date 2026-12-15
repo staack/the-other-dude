@@ -321,6 +321,7 @@ async def update_template(
     # Re-query with fresh tags
     result = await db.execute(
         select(ConfigTemplate)
+        .execution_options(populate_existing=True)
         .options(selectinload(ConfigTemplate.tags))
         .where(ConfigTemplate.id == template.id)  # type: ignore[arg-type]
     )

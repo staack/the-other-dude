@@ -8,8 +8,11 @@ metadata:
     {{- include "tod.componentLabels" (dict "context" . "component" "openbao") | nindent 4 }}
 data:
   config.hcl: |
-    storage "file" {
+    disable_mlock = true
+    cluster_addr = "http://127.0.0.1:8201"
+    storage "raft" {
       path = "/openbao/data"
+      node_id = "tod-openbao"
     }
     listener "tcp" {
       address     = "0.0.0.0:8200"
@@ -35,14 +38,21 @@ spec:
       labels:
         {{- include "tod.componentSelectorLabels" (dict "context" . "component" "openbao") | nindent 8 }}
     spec:
+      securityContext:
+        fsGroup: 1000
       containers:
         - name: openbao
           image: "{{ .Values.openbao.image.repository }}:{{ .Values.openbao.image.tag }}"
           imagePullPolicy: {{ .Values.openbao.image.pullPolicy }}
           command:
-            - bao
-            - server
-            - -config=/etc/openbao/config.hcl
+            - /bin/sh
+            - -ec
+            - |
+              if [ -d /openbao/data/core ]; then
+                echo "Legacy OpenBao file storage detected. Complete the offline migration in docs/DEPLOYMENT.md." >&2
+                exit 1
+              fi
+              exec bao server -config=/etc/openbao/config.hcl
           ports:
             - name: api
               containerPort: 8200
@@ -59,9 +69,9 @@ spec:
           resources:
             {{- toYaml .Values.openbao.resources | nindent 12 }}
           securityContext:
+            allowPrivilegeEscalation: false
             capabilities:
-              add:
-                - IPC_LOCK
+              drop: ["ALL"]
           startupProbe:
             tcpSocket:
               port: 8200

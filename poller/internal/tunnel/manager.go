@@ -113,6 +113,14 @@ func (m *Manager) CloseTunnel(tunnelID string) error {
 	return nil
 }
 
+// OwnsTunnel checks the immutable tenant and device identity assigned at open.
+func (m *Manager) OwnsTunnel(id, tenant, device string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t := m.tunnels[id]
+	return t != nil && tenant != "" && device != "" && t.TenantID == tenant && t.DeviceID == device
+}
+
 // GetTunnel returns the status of a single tunnel by ID.
 func (m *Manager) GetTunnel(tunnelID string) (*TunnelStatus, error) {
 	m.mu.Lock()
@@ -125,12 +133,12 @@ func (m *Manager) GetTunnel(tunnelID string) (*TunnelStatus, error) {
 }
 
 // ListTunnels returns the status of all tunnels for a given deviceID.
-func (m *Manager) ListTunnels(deviceID string) []TunnelStatus {
+func (m *Manager) ListTunnels(deviceID, tenantID string) []TunnelStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []TunnelStatus
 	for _, tun := range m.tunnels {
-		if tun.DeviceID == deviceID {
+		if tenantID != "" && tun.DeviceID == deviceID && tun.TenantID == tenantID {
 			out = append(out, *tunnelStatusFrom(tun))
 		}
 	}

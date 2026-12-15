@@ -5,6 +5,7 @@ import { vpnApi } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useAuth, isTenantAdmin } from '@/lib/auth'
 import { toast } from '@/components/ui/toast'
 
 interface Props {
@@ -24,6 +25,7 @@ interface OnboardResult {
 }
 
 export function VpnOnboardingWizard({ tenantId, onSuccess, onCancel }: Props) {
+  const { user } = useAuth()
   const [step, setStep] = useState<Step>('details')
   const [form, setForm] = useState({ hostname: '', username: 'admin', password: '' })
   const [error, setError] = useState<string | null>(null)
@@ -34,6 +36,11 @@ export function VpnOnboardingWizard({ tenantId, onSuccess, onCancel }: Props) {
   const onboardMutation = useMutation({
     mutationFn: () => vpnApi.onboard(tenantId, form),
     onSuccess: (result) => {
+      if (!result.routeros_commands.length) {
+        toast({ title: 'Peer created. Ask a tenant administrator for its setup commands.' })
+        onSuccess()
+        return
+      }
       setOnboardResult(result)
       setStep('commands')
     },
@@ -144,8 +151,9 @@ export function VpnOnboardingWizard({ tenantId, onSuccess, onCancel }: Props) {
         )}
 
         <p className="text-xs text-text-secondary">
-          A VPN tunnel will be created for this device. You'll paste the generated
-          WireGuard commands into the router's terminal.
+          {isTenantAdmin(user)
+            ? "You'll paste the generated WireGuard commands into the router's terminal."
+            : 'A tenant administrator can retrieve the setup commands after you create the peer.'}
         </p>
 
         <div className="flex justify-end gap-2">

@@ -18,7 +18,7 @@ TOD (The Other Dude) is a containerized fleet management platform for RouterOS d
 
 ## Prerequisites
 
-- Docker Engine 24+ with Docker Compose v2
+- Git, Python 3.10+ for setup, Docker Engine 24+ with BuildKit and Docker Compose v2
 - At least 4GB RAM (2GB absolute minimum -- builds are memory-intensive)
 - External SSD or fast storage recommended for Docker volumes
 - Network access to RouterOS devices on ports 8728 (API) and 8729 (API-SSL)
@@ -27,10 +27,10 @@ TOD (The Other Dude) is a containerized fleet management platform for RouterOS d
 
 ### Automated Setup (Recommended)
 
-The setup wizard handles all configuration interactively:
+For a **new installation**, the setup wizard generates credentials, prepares local dependency images and initializes storage. Existing installations must follow [Updating](#updating) first. Budget time for the [local builds](#9124-security-rebuild) even with prebuilt application images.
 
 ```bash
-git clone https://github.com/staack/the-other-dude.git tod
+git clone --branch v9.12.4 --depth 1 https://github.com/staack/the-other-dude.git tod
 cd tod
 python3 setup.py
 ```
@@ -39,7 +39,7 @@ For CI/CD pipelines or headless servers, the wizard supports non-interactive mod
 
 ```bash
 python3 setup.py --non-interactive \
-    --postgres-password 'MyP@ss!' \
+    --postgres-password "$TOD_INSTALL_DB_PASSWORD" \
     --domain tod.example.com \
     --admin-email admin@example.com \
     --no-telemetry --yes
@@ -47,76 +47,26 @@ python3 setup.py --non-interactive \
 
 Available flags: `--non-interactive`, `--postgres-password`, `--admin-email`, `--admin-password`, `--domain`, `--smtp-host`, `--smtp-port`, `--smtp-user`, `--smtp-password`, `--smtp-from`, `--smtp-tls`, `--no-smtp-tls`, `--proxy caddy|nginx|apache|haproxy|traefik|skip`, `--telemetry`, `--no-telemetry`, `--yes`/`-y`. The wizard also handles EOFError gracefully when stdin is not a TTY.
 
-### Manual Setup
+### Custom installations
 
-If you prefer manual configuration, follow the steps below.
+Use `python3 setup.py --help` to review the options for unattended installs. Supply secret values through protected provisioning. Never commit the generated `.env.prod`, its backups or the SQL containing database passwords.
 
-### 1. Clone and Configure
+If you maintain your own provisioning, match these installer steps.
 
-```bash
-git clone https://github.com/staack/the-other-dude.git tod
-cd tod
+1. Prepare the [dependency images](#9124-security-rebuild) and a protected environment file. Use the same Compose project name for every command.
+2. On a new database, provision separate migration, runtime, tenant and poller credentials. Match the initial SQL to the URLs below. Use the [installer-owned SQL directory](#existing-timescaledb-and-openbao-installations) and a read-only file mount.
+3. Initialize only an empty new OpenBao store. Complete the bootstrap credential handoff and protect the unseal key before starting clients. For an existing store, preserve its keys and follow the offline migration instructions.
+4. Run the migration service before the API. Check the migration exit status and verify API readiness, polling and a backup restore.
 
-# Copy environment template
-cp .env.example .env.prod
-```
-
-### 2. Generate Secrets
+### Verify a production installation
 
 ```bash
-# Generate JWT secret
-python3 -c "import secrets; print(secrets.token_urlsafe(64))"
-
-# Generate credential encryption key (32 bytes, base64-encoded)
-python3 -c "import secrets, base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod ps -a
+curl -fsS http://localhost:8001/health
+curl -fsS http://localhost:8001/health/ready
 ```
 
-Edit `.env.prod` with the generated values:
-
-```env
-ENVIRONMENT=production
-JWT_SECRET_KEY=<generated-jwt-secret>
-CREDENTIAL_ENCRYPTION_KEY=<generated-encryption-key>
-POSTGRES_PASSWORD=<strong-password>
-
-# First admin user (created on first startup)
-FIRST_ADMIN_EMAIL=admin@example.com
-FIRST_ADMIN_PASSWORD=<strong-password>
-```
-
-### 3. Build Images
-
-Build images **one at a time** to avoid out-of-memory crashes on constrained hosts:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml build api
-docker compose -f docker-compose.yml -f docker-compose.prod.yml build poller
-docker compose -f docker-compose.yml -f docker-compose.prod.yml build frontend
-```
-
-### 4. Start the Stack
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
-```
-
-### 5. Verify
-
-```bash
-# Check all services are running
-docker compose ps
-
-# Check API health (liveness)
-curl http://localhost:8000/health
-
-# Check readiness (PostgreSQL, Redis, NATS connected)
-curl http://localhost:8000/health/ready
-
-# Access the portal
-# Open http://localhost in a web browser
-```
-
-Log in with the `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD` credentials set in step 2.
+The frontend listens on host port 3000 and the API on 8001. Restrict direct access and use your HTTPS reverse proxy for sign-in.
 
 ## Environment Configuration
 
@@ -128,6 +78,11 @@ Log in with the `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD` credentials set i
 | `JWT_SECRET_KEY` | JWT signing secret (min 32 chars) | `<generated>` |
 | `CREDENTIAL_ENCRYPTION_KEY` | AES-256 key for device credentials (base64) | `<generated>` |
 | `POSTGRES_PASSWORD` | PostgreSQL superuser password | `<strong-password>` |
+| `DATABASE_URL` | Schema owner for the migration job | `<migration URL>` |
+| `TOD_SERVICE_DATABASE_URL` | Separate runtime login for shared API jobs | `<service URL>` |
+| `APP_USER_DATABASE_URL` / `POLLER_DATABASE_URL` | Tenant API and poller connections | `<separate URLs>` |
+| `NATS_API_PASSWORD` / `NATS_POLLER_PASSWORD` | Distinct URL-safe messaging secrets | `<generated>` |
+| `OPENBAO_TOKEN` / `BAO_UNSEAL_KEY` | Protected bootstrap and recovery material | `<installer-managed>` |
 | `FIRST_ADMIN_EMAIL` | Initial admin account email | `admin@example.com` |
 | `FIRST_ADMIN_PASSWORD` | Initial admin account password | `<strong-password>` |
 | `WINBOX_WORKER_TOKEN` | Shared secret between the API and the WinBox worker (same value for both) | `<generated>` |
@@ -189,7 +144,13 @@ Existing installations must update the Compose files from v9.11.0 and recreate t
 
 ### OpenBao storage
 
-There is one exception, and it matters more than the rest:
+Upgrade the API, poller, OpenBao startup script and Compose files together. Older application images cannot read the new token files. Back up the original environment and storage before recreating services. Keep the same Compose project name and volume names. Never start an existing deployment with blank credentials. The production and staging pollers now require a dedicated `POLLER_DATABASE_URL`.
+
+On a fresh production installation, setup.py reads the initial credentials through a private file on the OpenBao-only `bao_bootstrap` volume. It atomically saves the pair to the owner-only `.env.prod`, recreates OpenBao and checks health before removing the file. On failure retain both volumes and retry setup. Do not paste keys into tickets or logs. For manual development or staging, capture `docker compose exec -T openbao cat /run/tod-bootstrap/init.json` directly into a protected secret store using the matching Compose options. Save `root_token` as `OPENBAO_TOKEN` and the first `unseal_keys_b64` entry as `BAO_UNSEAL_KEY` in the protected environment file. Verify a healthy recreation using that file before removing the handoff from the OpenBao container.
+
+The API and poller mount separate read-only token volumes. OpenBao issues 24-hour service tokens at startup and refreshes them every six hours. Investigate refresh failures immediately. These identities can access tenant keys across the fleet within their policies. Application authorization still enforces tenant boundaries. Docker administrators can read the volumes and container environment. Restrict access to Docker, environment backups and historical logs. If credentials may have been exposed, arrange controlled rotation with a tested recovery path. The Compose OpenBao listener uses HTTP, so keep it on a trusted private network.
+
+Preserve this volume during every upgrade:
 
 - **OpenBao data**: the `openbao_data` **named Docker volume**, not a bind mount
 
@@ -206,13 +167,13 @@ To change storage locations, edit the volume mounts in `docker-compose.yml`.
 
 ## Resource Limits
 
-Container memory limits are enforced in `docker-compose.prod.yml` to prevent OOM crashes:
+Container memory limits are set in the base and production Compose files to prevent OOM crashes:
 
 | Service | Memory Limit |
 |---------|-------------|
 | PostgreSQL | 512MB |
 | Redis | 128MB |
-| NATS | 128MB |
+| NATS | 384MB |
 | API | 512MB |
 | Poller | 512MB |
 | Frontend | 64MB |
@@ -222,7 +183,7 @@ Container memory limits are enforced in `docker-compose.prod.yml` to prevent OOM
 
 Adjust under `deploy.resources.limits.memory` in `docker-compose.prod.yml`.
 
-> **Note:** The WinBox tunnel port range (`TUNNEL_PORT_MIN`–`TUNNEL_PORT_MAX`, default 49000–49100) must be mapped in the poller container's port bindings. Add `"49000-49100:49000-49100"` to the poller service's `ports` list in your compose file. The SSH relay port (`SSH_RELAY_PORT`, default 8080) similarly requires a port mapping if accessed directly.
+> **WinBox tunnels:** Production already binds the poller tunnel range to `127.0.0.1:49000-49100`. Keep it on loopback when adjusting the range to match `TUNNEL_PORT_MIN` and `TUNNEL_PORT_MAX`. Keep the SSH relay internal to the Compose network.
 
 ## API Documentation
 
@@ -245,13 +206,15 @@ TOD includes a Helm chart for Kubernetes deployment at `infrastructure/helm/`.
 
 ### Install
 
+Prepare the [chart credentials and node images](../infrastructure/helm/README.md) first. Preload verified local images on each eligible node or set the image repositories to your trusted mirror. Protect the values file and keep it out of Git.
+
 1. Create a values override file with your configuration:
    ```bash
    cp infrastructure/helm/values.yaml my-values.yaml
    # Edit my-values.yaml — at minimum set:
    #   secrets.jwtSecretKey, secrets.credentialEncryptionKey,
-   #   secrets.dbPassword, secrets.dbAppPassword, secrets.dbPollerPassword,
-   #   secrets.firstAdminPassword, ingress.host
+   #   secrets.dbPassword, secrets.dbServicePassword, secrets.dbAppPassword, secrets.dbPollerPassword,
+   #   secrets.firstAdminPassword, ingress.host, nats.apiPassword, nats.pollerPassword
    ```
 
 2. Install the chart:
@@ -259,23 +222,7 @@ TOD includes a Helm chart for Kubernetes deployment at `infrastructure/helm/`.
    helm install tod infrastructure/helm -f my-values.yaml -n tod --create-namespace
    ```
 
-3. Initialize OpenBao (first time only):
-   ```bash
-   # Wait for the pod to start
-   kubectl get pods -n tod -l app.kubernetes.io/component=openbao
-
-   # Initialize
-   kubectl exec -it -n tod tod-openbao-0 -- bao operator init -key-shares=1 -key-threshold=1
-
-   # Save the unseal key and root token, then unseal
-   kubectl exec -it -n tod tod-openbao-0 -- bao operator unseal <UNSEAL_KEY>
-
-   # Update release with the token
-   helm upgrade tod infrastructure/helm -f my-values.yaml \
-     --set secrets.openbaoToken=<ROOT_TOKEN> \
-     --set secrets.baoUnsealKey=<UNSEAL_KEY> \
-     -n tod
-   ```
+3. Follow the [chart upgrade and credential instructions](../infrastructure/helm/README.md) for OpenBao initialization and separate application Secrets. Keep root and unseal credentials out of Helm values.
 
 4. Verify:
    ```bash
@@ -316,7 +263,7 @@ OpenBao must be manually unsealed after every pod restart. Auto-unseal is a plan
 
 ## Monitoring (Optional)
 
-Enable Prometheus and Grafana monitoring with the observability compose overlay:
+Build the [local Grafana image](#9124-security-rebuild) and set `GRAFANA_ADMIN_PASSWORD` in the protected environment file. Both dashboards bind to loopback. Enable the observability overlay with the following command.
 
 ```bash
 docker compose \
@@ -327,7 +274,7 @@ docker compose \
 ```
 
 - **Prometheus**: `http://localhost:9090`
-- **Grafana**: `http://localhost:3001` (default: admin/admin — change the default password immediately on any networked host)
+- **Grafana** at `http://localhost:3001`. For an existing Grafana database, rotate its stored admin password separately.
 
 ### Exported Metrics
 
@@ -370,8 +317,10 @@ first row of that table:
 # Restore. Ends by Transit-decrypting a real device credential and a real
 # config backup body, and fails loudly if either cannot be read, rather than
 # reporting success on a restore that silently cannot decrypt anything.
-./scripts/restore.sh backups/tod-backup-YYYYmmdd-HHMMSS.tar.gz
+./scripts/restore.sh --sha256 "$TRUSTED_BACKUP_SHA256" backups/tod-backup-YYYYmmdd-HHMMSS.tar.gz
 ```
+
+Record the SHA-256 printed by `backup.sh` in a protected, independent inventory when creating the archive. Retrieve that trusted value before restoring. Use a backup from a trusted operator. Database dumps execute SQL as the administrative role. The internal manifest checks consistency and can be replaced by anyone who can replace the archive. Restore validates the expected archive digest when supplied, checks every payload checksum, and permits only regular files and directories in the outer archive, Git store and Raft store. Python 3 is required. Repositories containing links or special files must be reviewed and archived as regular files before use.
 
 The archive contains your unseal key and credential encryption key in
 cleartext. Anyone holding it can decrypt every device credential and config
@@ -393,7 +342,7 @@ discovers them.
 
 | Failure | Effect | Prevention |
 |---------|--------|------------|
-| `docker compose down -v` | Destroys `openbao_data`. Every credential, config backup body and audit detail becomes permanently undecryptable — while the database and git store survive intact, so nothing looks broken until a device fails to poll. On the next start OpenBao initialises a **fresh** key set and the API begins returning 403s against the old token, which reads as a permissions problem rather than as data loss | Never use `-v` on a production stack. Take a backup first |
+| `docker compose down -v` | Destroys `openbao_data`. Every credential, config backup body and audit detail becomes permanently undecryptable — while the database and git store survive intact, so nothing looks broken until a device fails to poll. Startup refuses to initialize empty storage when the original credentials are present | Never use `-v` on a production stack. Take a backup first |
 | `docker volume prune` while the stack is down | Identical to the above, from a command whose purpose is to be safe | As above |
 | Losing `.env.prod` | OpenBao can never be unsealed again; the Transit keys are unrecoverable even with a perfect volume backup | `backup.sh` includes it. Store the archive off-host |
 | Backing up PostgreSQL only | Loses 100% of config backup contents, silently — the UI still lists every run | Use `backup.sh` |
@@ -456,36 +405,117 @@ Neither returns a fixed value.
 
 ### Updating
 
-9.12.3 updates an existing installation without reinstalling. Keep the environment file and all `docker-data` directories. This patch adds no database migration or required environment variable.
+9.12.4 updates an existing installation without reinstalling. Keep the environment file and all `docker-data` directories. This patch changes the bundled PostgreSQL and OpenBao images. Complete the storage steps below before starting the API or poller.
 
-Upgrading from 9.12.2 requires no Compose changes. Back up first, then update the source/Compose files from the release. For installations older than 9.12.2, the base Compose file sets PostgreSQL `max_connections=100` when its container starts; pulling images alone does not change an existing Compose definition. Review any explicit `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_ADMIN_POOL_SIZE` and `DB_ADMIN_MAX_OVERFLOW` overrides: they take precedence over the new defaults. Preserve custom deployment settings when updating Compose.
+1. Before the outage, read the [storage migration](#existing-timescaledb-and-openbao-installations), [database roles](#database-roles-for-9124-upgrades) and [trust settings](#trust-settings-for-the-9124-security-patch). Prepare the dependency images and rehearse on copies.
+2. Back up using the running version. In the 9.12.4 checkout, protect a copy of the existing installation environment file and run `python3 scripts/upgrade_env.py .env.prod` **before any new Compose command**. Check all four database URLs and the two NATS passwords. Set `TOD_VERSION=9.12.4` in the deployment file. Keep the previous environment file unchanged for rollback.
+3. Migrate the storage copies during the outage. Set `TOD_OPENBAO_DATA_VOLUME` to the migrated destination before starting OpenBao. Confirm every data mount and the project name with `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod config --quiet` and a separate review of the resolved mounts in a private terminal.
+4. Check extension versions and run migrations 043 and 044 through the migration service. Verify a fresh restore and historical decryption before reopening access. If verification fails, stop the new stack and restore the old images, configuration and original data together.
 
-For prebuilt production images, use the same Compose and environment options as the installation. For the standard production layout, after updating the release files:
+#### 9.12.4 security rebuild
+
+Use the `v9.12.4` source and matching `9.12.4` application image tags together. The application reports 9.12.4. The tag workflow checks eight locally built images and four upstream images for HIGH and CRITICAL findings, including advisories without a fix. It archives the four application images and only publishes those application images on a matching tag push. A manual release-workflow run performs verification only.
+
+The API uses Python 3.12 on Alpine 3.25 with locked musl wheels. Rebuild site-specific native extensions for that runtime. Newly generated RouterOS peer commands restrict the allowed address to the tenant subnet. Review existing router rules separately because the upgrade does not modify routers.
+
+The installer builds PostgreSQL, Redis and OpenBao locally if absent, including when using prebuilt application images. These images use the `tod-local` namespace with registry pulls disabled. Build them before the outage. The OpenBao compile requires BuildKit, a Go module download and enough disk and memory for the build. Use a separate build host of the same architecture and transfer the verified images with `docker save` and `docker load` on smaller or disconnected systems. Preserve the archive and its trusted digest with the rollback materials.
 
 ```bash
-./scripts/backup.sh
-python3 scripts/upgrade_env.py
-TOD_VERSION=9.12.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod pull
-TOD_VERSION=9.12.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
+set -eu
+for service in postgres redis openbao; do
+  docker build -f "infrastructure/dependencies/Dockerfile.$service" \
+    -t "tod-local/$service:9.12.4" infrastructure/dependencies
+  trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
+    --exit-code 1 "tod-local/$service:9.12.4"
+done
 ```
 
-If the environment file pins `TOD_VERSION`, update it to `9.12.3` for future commands. Recreate services with the updated Compose definition so the database limit is applied. Do not remove or reinitialize the database volume.
+The patched server provides the OpenBao CLI and Transit API. The build excludes the optional web UI. The bundled Grafana variant includes the signed Prometheus plugin from the matching upstream image. Installations using other bundled plugins need to check those plugins before changing images. Include `grafana` in the build loop to use the optional observability overlay. Keep the old data volumes and restart against copies during the rehearsal. The Alpine package repositories can change between builds. Scan each build and reuse the verified local image IDs for rollout.
+
+#### Existing TimescaleDB and OpenBao installations
+
+Schedule an outage, stop application writers and retain the previous source, image digests, protected environment file, Git store and original unseal material. Take a cold OpenBao backup and a PostgreSQL backup using the running version. Stop the original PostgreSQL and OpenBao services and snapshot or copy their volumes while stopped. Rehearse the following on copies before cutover. A rollback restores the saved data and old images together. Keep new writes disabled until verification completes.
+
+**OpenBao.** The bundled 2.7.3 server uses single-node Raft with memory locking disabled. Disable host swap or encrypt it to protect sensitive memory. An existing file store needs an offline copy using `bao operator migrate`. Use a writable **clone** of the stopped file volume as the source because the tool writes a migration lock. Use an empty destination. The following example assumes Docker named volumes. Supply your actual cloned source and a new volume name, and run the commands from the new checkout. [OpenBao storage migration](https://openbao.org/docs/commands/operator/migrate/) · [OpenBao 2.7 release notes](https://openbao.org/docs/release-notes/2-7-0/)
+
+```bash
+(
+  set -eu
+  : "${LEGACY_CLONE:?Set the name of the offline copy of the old volume}"
+  : "${NEW_RAFT_VOLUME:?Choose a new volume name}"
+  docker volume inspect "$LEGACY_CLONE" >/dev/null
+  if docker volume inspect "$NEW_RAFT_VOLUME" >/dev/null 2>&1; then exit 1; fi
+  docker volume create "$NEW_RAFT_VOLUME" >/dev/null
+  docker run --rm --network none --user 0:0 --entrypoint sh \
+    -v "$LEGACY_CLONE:/legacy" -v "$NEW_RAFT_VOLUME:/openbao/data" \
+    -v "$PWD/infrastructure/openbao/migrate-file.hcl:/migrate.hcl:ro" \
+    tod-local/openbao:9.12.4 \
+    -ec 'test -d /legacy/core; test -z "$(ls -A /openbao/data)"; bao operator migrate -config=/migrate.hcl; chown -R openbao:openbao /openbao/data'
+)
+```
+
+Set `TOD_OPENBAO_DATA_VOLUME` in the protected installation environment file to the new volume name. Preserve the existing unseal key and bootstrap credential. Starting the upgraded server with the old file mount fails closed. Start only OpenBao, verify it unseals and decrypt a known historical Transit record. Preserve previous file-backend backups with their original release and image digests. Restore these backups to an isolated old-version installation before migrating. When restoring a new archive on the same host, explicitly select a fresh Raft volume and PostgreSQL data directory for the recovery project.
+
+**Preserve historical metrics during verification.** A restored snapshot can contain whole chunks past their retention date. Scheduled jobs can remove those chunks before the first comparison. On a writable clone, make the first start with the old PostgreSQL image and `postgres -c timescaledb.max_background_workers=0`. Confirm the setting with `SHOW timescaledb.max_background_workers`. With application writers stopped, record the following query result outside the database for each database being upgraded. Pause only the active retention jobs on the clone.
+
+```sql
+SELECT job_id, hypertable_name, schedule_interval, next_start, config
+FROM timescaledb_information.jobs
+WHERE proc_name = 'policy_retention' AND scheduled
+ORDER BY job_id;
+
+SELECT alter_job(job_id, scheduled => false)
+FROM timescaledb_information.jobs
+WHERE proc_name = 'policy_retention' AND scheduled;
+```
+
+Stop the clone cleanly. Use the normal worker count on the upgraded image. Once counts and cold recovery are verified, resume only the recorded job IDs with `alter_job`. For each recorded ID, a one-day review window can be set in psql with `SELECT alter_job(:job_id, scheduled => true, next_start => now() + interval '1 day');` after setting the numeric `job_id` variable. Confirm the next run times and return to the site's intended schedules. The next run can remove expired data.
+
+**PostgreSQL.** For the bundled upgrade from TimescaleDB 2.17.2 on PG 17, keep PostgreSQL major version 17 and attach a copy of the stopped data directory to the selected 2.32.3-pg17 image. Check extension release notes for your installed version and optional extensions. Start only PostgreSQL. For each database with TimescaleDB installed, issue the following as extension owner in a fresh connection, using your installation's Compose options and actual database name. Repeat for template databases containing the extension (including `template1` if applicable). [TimescaleDB Docker upgrade](https://www.tigerdata.com/docs/deploy/self-hosted/upgrades/upgrade-docker) · [Logical backup and restore](https://www.tigerdata.com/docs/deploy/self-hosted/backup-and-restore/logical-backup)
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d postgres openbao
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod exec -T postgres \
+  psql -X -v ON_ERROR_STOP=1 -U postgres -d tod -c 'ALTER EXTENSION timescaledb UPDATE'
+```
+
+Verify `pg_extension.extversion`, hypertable and chunk counts, historical rows, tenant isolation and scheduled job state. Make a new backup after both upgrades. Restore that backup into fresh storage and verify historical credentials and Git-backed configuration decrypt before enabling writers. For Helm, perform these checks in a separate release against cloned PVCs before upgrading the service that receives application traffic.
+
+For the infrastructure port changes, replace both the base and production Compose files and recreate the affected services. Pulling images alone leaves the old bindings in place. Migrate host-side monitoring and backup clients before the switch. Verify the effective published ports with `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod ps`.
+
+New setup runs put the generated PostgreSQL init script inside an installer-owned directory with mode `0700`. Only the individual file is mounted read-only to accommodate the container's PostgreSQL UID. Existing installs default to the old path. To migrate, run the following as the installer from the project root before recreating containers, then set `TOD_INIT_SQL_PATH=./docker-data/postgres-init/init.sql` in `.env.prod`.
+
+```bash
+install -d -m 0700 docker-data/postgres-init
+install -m 0644 scripts/init-postgres-prod.sql docker-data/postgres-init/init.sql
+```
+
+After verifying the new mount and preserving a protected backup, retire the old credential-bearing SQL file. Existing installations also need to confirm `docker-data/wireguard/wg_confs` is owned by WireGuard UID 1000 and API GID 1001 with directory mode `2770` when using the supplied container identities. Avoid recursive permission changes.
+
+Back up first, then update the source/Compose files from the release. For installations older than 9.12.2, the base Compose file sets PostgreSQL `max_connections=100` when its container starts; pulling images alone does not change an existing Compose definition. Review any explicit `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_ADMIN_POOL_SIZE` and `DB_ADMIN_MAX_OVERFLOW` overrides: they take precedence over the new defaults. Preserve custom deployment settings when updating Compose.
+
+For prebuilt production images, use the same Compose and environment options as the installation. For the standard production layout, after the storage upgrades and recovery checks:
+
+```bash
+TOD_VERSION=9.12.4 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod pull api frontend poller winbox-worker
+TOD_VERSION=9.12.4 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
+```
+
+If the environment file pins `TOD_VERSION`, update it to `9.12.4` for future commands. Recreate services with the updated Compose definition so the database limit is applied. Do not remove or reinitialize the database volume.
 
 For builds from source, update the release files first, then build the four application images one at a time with the source-build override:
 
 ```bash
-./scripts/backup.sh
-python3 scripts/upgrade_env.py
-TOD_VERSION=9.12.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build api
-TOD_VERSION=9.12.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build poller
-TOD_VERSION=9.12.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build frontend
-TOD_VERSION=9.12.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build winbox-worker
-TOD_VERSION=9.12.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod up -d
+TOD_VERSION=9.12.4 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build api
+TOD_VERSION=9.12.4 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build poller
+TOD_VERSION=9.12.4 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build frontend
+TOD_VERSION=9.12.4 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build winbox-worker
+TOD_VERSION=9.12.4 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod up -d
 ```
 
 When updating from before 9.12.0, `scripts/upgrade_env.py` adds the required `WINBOX_WORKER_TOKEN` to `.env.prod` if missing, backing the file up first. Use the same value in the API and worker. Remote WinBox uses `/api/`; custom reverse proxies must forward WebSocket upgrades there and no longer need a direct `/xpra/` route.
 
-Installations older than 9.11.0 also need the API firmware-cache mount described under [Storage Configuration](#storage-configuration). Pulling images alone does not add that mount. Existing migration history is applied automatically on API startup via Alembic; this patch adds none.
+Installations older than 9.11.0 also need the API firmware-cache mount described under [Storage Configuration](#storage-configuration). Pulling images alone does not add that mount. The migration job applies Alembic revisions before the API starts.
 
 ### WinBox Binary Updates
 
@@ -517,16 +547,16 @@ That prints a single `<sha256>  WinBox_Linux.zip` line straight from MikroTik --
 
 ```bash
 # All services
-docker compose logs -f
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod logs -f
 
 # Specific service
-docker compose logs -f api
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod logs -f api
 
 # Filter structured JSON logs with jq
-docker compose logs api --no-log-prefix 2>&1 | jq 'select(.event != null)'
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod logs api --no-log-prefix 2>&1 | jq 'select(.event != null)'
 
 # View audit logs (config editor operations)
-docker compose logs api --no-log-prefix 2>&1 | jq 'select(.event | startswith("routeros_"))'
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod logs api --no-log-prefix 2>&1 | jq 'select(.event | startswith("routeros_"))'
 ```
 
 ### Graceful Shutdown
@@ -539,10 +569,10 @@ All services handle SIGTERM for graceful shutdown:
 
 ```bash
 # Graceful stop (sends SIGTERM, waits 30s)
-docker compose stop
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod stop
 
 # Restart a single service
-docker compose restart api
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod restart api
 ```
 
 ## Troubleshooting
@@ -552,9 +582,9 @@ docker compose restart api
 | API won't start with secret error | Generate production secrets (see step 2 above) |
 | Build crashes with OOM | Build images one at a time (see step 3 above) |
 | Device shows offline | Check network access to device API port (8728/8729) |
-| Health check fails | Check `docker compose logs api` for startup errors |
+| Health check fails | Check `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod logs api` for startup errors |
 | Rate limited (429) | Wait 60 seconds or check Redis connectivity |
-| Migration fails | Check `docker compose logs api` for Alembic errors |
+| Migration fails | Check `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod logs migrate` for Alembic errors |
 | NATS subscriber won't start | Non-fatal -- API runs without NATS; check NATS container health |
 | Poller circuit breaker active | Device unreachable; check `CIRCUIT_BREAKER_*` env vars to tune backoff |
 | Frontend returns 502 after API restart | nginx caches upstream DNS at startup; the dynamic resolver (`resolver 127.0.0.11`) in `nginx-spa.conf` handles this automatically — if you see 502s, ensure the nginx config has not been overridden |
@@ -568,5 +598,22 @@ and recreate services with the updated Compose files so the PostgreSQL setting i
 applied. Existing `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_ADMIN_POOL_SIZE` and
 `DB_ADMIN_MAX_OVERFLOW` environment values still override the new defaults; review
 any custom values. See [Configuration](CONFIGURATION.md#database-connection-budget).
-Do not remove or reinitialize the database volume. This change requires no new
-migration or reinstall.
+Do not remove or reinitialize the database volume. The pool setting itself needs no migration. The 9.12.4 upgrade also requires the database and storage steps above.
+
+### Database roles for 9.12.4 upgrades
+
+Before starting the patched Compose stack, run `python3 scripts/upgrade_env.py .env.prod` (use `.env.staging` for staging). The script preserves the existing migration URL and generates an independent `TOD_SERVICE_DATABASE_URL` for the same host and database. Supply an explicit runtime URL before running the script when a managed installation uses a separately provisioned login. Keep the generated URL and backup owner-readable.
+
+The Compose `migrate` job and the Helm migration init container apply Alembic through the schema owner, install revision 044's explicit DML grants, and provision the `tod_service` login. The serving process starts after the migration succeeds, uses the service login for shared jobs, and continues to run tenant requests through the RLS application role. Restarting the migration job reapplies the configured service password. PostgreSQL role membership is cluster-wide. For several installations, use isolated clusters or configure database CONNECT privileges so each dedicated login reaches only its own database. For a custom service login, provision LOGIN and BYPASSRLS without schema ownership, database creation, role creation, replication or superuser rights. The migration grants it membership in the DML role. Use an isolated database or a trusted database administrator for external deployments. Keep the migration administrator credential in a protected deployment secret.
+
+Revision 043 preserves historical alerts and resolves any duplicate active event for the same tenant and rule. For earlier invalid owner relationships, inspect any migration warnings and reconcile those records before validating the named foreign keys. Polling and rule evaluation check tenant ownership while those records are being reconciled.
+
+### Trust settings for the 9.12.4 security patch
+
+- Run `python3 scripts/upgrade_env.py .env.prod` before switching production images. For staging, use `.env.staging` and give the two database roles distinct, URL-safe passwords through `STAGING_APP_PASSWORD` and `STAGING_POLLER_PASSWORD`. The role passwords in both database URLs must match the database. The staging bootstrap applies on a fresh staging data directory. Migrate an existing staging database from its own verified backup. Verify its host bind resolves to `docker-data/staging-postgres`.
+- Deploy the API, poller and NATS configuration together. The bundled bus uses separate API and poller credentials with subject permissions. Compose expects distinct URL-safe values for `NATS_API_PASSWORD` and `NATS_POLLER_PASSWORD`. For bundled Helm use `nats.apiPassword` and `nats.pollerPassword`. For external NATS use `nats.externalUrl` and `nats.externalPollerUrl` with equivalent service permissions. Restrict transport to a trusted private network or configure TLS externally.
+- The Go poller and browser SSH relay use trust on first use. Confirm the first connection is to the intended router and investigate any later fingerprint mismatch. For SSH backups, restores, upgrades or templates run by the Python API, place verified OpenSSH host public keys in `docker-data/ssh-trust/known_hosts`. Verify fingerprints independently with the device administrator. Use OpenSSH's `[hostname]:port` notation for nonstandard ports. Helm accepts a ConfigMap with the `known_hosts` key through `api.sshKnownHostsConfigMap`. The API rejects unknown and changed keys before sending credentials.
+- For site-to-site WireGuard, configure `TOD_VPN_SITE_ROUTES` on the API as a JSON mapping from tenant UUIDs to arrays of non-overlapping CIDRs. Helm exposes the same mapping at `api.vpnSiteRoutes`. A peer can advertise only prefixes inside its tenant's allocation. Inventory existing site routes before rollout. Unapproved historical routes are omitted on config regeneration. The automatic peer /32s continue to work.
+- Set `NOTIFICATION_DESTINATIONS` on the API to a JSON mapping from each tenant UUID to its approved receiver origins, such as `["https://hooks.slack.com",{"origin":"smtp://mail.example.org:587","addresses":["10.20.0.8"]}]`. Helm accepts this mapping at `api.notificationDestinations`. An approved DNS name uses public unicast addresses by default. Supply the receiver's exact approved addresses for a private host or to restrict a public host. An approved literal IP connects directly. Webhooks and channel SMTP connect to the checked address while retaining the configured name for TLS. Existing channels need approval before test or live delivery.
+- The optional observability overlay requires `GRAFANA_ADMIN_PASSWORD`. Grafana and Prometheus bind to loopback. For an existing Grafana database, rotate its stored administrator password separately. Keep the backup digest independently of the archive.
+- The browser uses Secret Key sign-in by default. Choose legacy password-only sign-in for an account awaiting SRP enrollment or after password recovery. Sign in once on each previously enrolled browser to replace its historical raw Secret Key record with password-encrypted storage. Preserve the Emergency Kit when replacing devices or clearing browser data.

@@ -13,16 +13,14 @@ function PrivacyPage() {
         </Link>
 
         <h1 className="text-2xl font-bold text-text-primary mb-2">Privacy Policy</h1>
-        <p className="text-sm text-text-muted mb-8">Last updated: March 2026</p>
+        <p className="text-sm text-text-muted mb-8">Last updated December 2026</p>
 
         <div className="prose prose-sm dark:prose-invert max-w-none space-y-6 text-text-secondary">
           <section>
             <h2 className="text-lg font-semibold text-text-primary">1. Overview</h2>
             <p>
-              The Other Dude is self-hosted software. All data is stored on infrastructure
-              you own and control. The authors do not collect, transmit, or have access to any
-              of your data. This privacy policy describes what data the Software stores locally
-              on your deployment.
+              The Other Dude stores fleet records on infrastructure you control. This page
+              describes what your installation stores and when it contacts outside services.
             </p>
           </section>
 
@@ -32,9 +30,8 @@ function PrivacyPage() {
             <ul className="list-disc pl-6 space-y-1">
               <li>
                 <strong>User accounts:</strong> Email addresses, names, and authentication data.
-                Passwords are never stored &mdash; The Other Dude uses SRP-6a zero-knowledge
-                authentication, meaning the server only stores a cryptographic verifier derived
-                from your password, never the password itself.
+                SRP login uses a password verifier. Legacy accounts use password hashes.
+                Legacy login and password resets send passwords to your server.
               </li>
               <li>
                 <strong>Encryption key material:</strong> Per-user encrypted key sets for
@@ -43,7 +40,7 @@ function PrivacyPage() {
               </li>
               <li>
                 <strong>Device credentials:</strong> RouterOS usernames and passwords for managed
-                devices, encrypted at rest with AES-256-GCM via per-tenant envelope encryption.
+                devices. New credentials use OpenBao Transit encryption with tenant-specific keys.
               </li>
               <li>
                 <strong>Device data:</strong> Hostnames, IP addresses, firmware versions, hardware
@@ -55,8 +52,8 @@ function PrivacyPage() {
               </li>
               <li>
                 <strong>Audit logs:</strong> Records of user actions within the portal (logins,
-                configuration changes, device management operations). Encrypted at rest with
-                zero-knowledge encryption.
+                configuration changes, device management operations). The server stores event
+                metadata separately from encrypted details.
               </li>
               <li>
                 <strong>Certificates:</strong> TLS certificates and encrypted private keys generated
@@ -66,13 +63,25 @@ function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">3. No External Transmission</h2>
+            <h2 className="text-lg font-semibold text-text-primary">3. External connections</h2>
             <p>
-              The Other Dude does not send any data to external servers, analytics services,
-              or third parties. All communication occurs between the portal and your MikroTik
-              devices over your local or private network. The only outbound connections are:
+              Diagnostics are optional. Other features can contact outside services even when
+              diagnostics are off.
             </p>
             <ul className="list-disc pl-6 space-y-1">
+              <li>
+                <strong>Fleet Map</strong> loads map tiles through your server. OpenStreetMap
+                receives your server’s public IP address, tile coordinates, zoom level and,
+                when available, the portal’s origin (scheme, hostname and port). This can
+                reveal the approximate area where your devices are located. Your browser
+                draws the device markers. Requests for optional map fonts go through your
+                server to protomaps.github.io. The bundled proxy keeps your portal cookies
+                and authorization headers private.
+              </li>
+              <li>
+                <strong>Diagnostics</strong> send setup results and system information to a
+                collector if your administrator opts in.
+              </li>
               <li>
                 <strong>Firmware checks:</strong> Queries the MikroTik download server to check
                 for RouterOS updates (no device data is sent).
@@ -101,11 +110,11 @@ function PrivacyPage() {
           <section>
             <h2 className="text-lg font-semibold text-text-primary">5. Security Measures</h2>
             <ul className="list-disc pl-6 space-y-1">
-              <li>SRP-6a zero-knowledge authentication (server never sees your password)</li>
-              <li>Zero-knowledge encryption for config backups and audit logs</li>
+              <li>SRP-6a login keeps your password in your browser</li>
+              <li>OpenBao Transit for encrypted configuration backups and audit details</li>
               <li>Per-tenant envelope encryption via KMS</li>
-              <li>Device credentials encrypted with AES-256-GCM</li>
-              <li>JWT tokens with short expiry (15 minutes) in httpOnly cookies</li>
+              <li>Support for reading legacy AES-256-GCM credentials</li>
+              <li>Short-lived access tokens (15 minutes by default)</li>
               <li>Rate limiting on authentication endpoints</li>
               <li>RBAC with four permission levels</li>
               <li>Security headers (CSP, X-Frame-Options, HSTS)</li>
@@ -124,17 +133,17 @@ function PrivacyPage() {
                 on the Settings page at any time.
               </li>
               <li>
-                <strong>Right to Data Portability (Art. 20):</strong> You can export all your
-                personal data in JSON format from Settings &gt; Export My Data.
+                <strong>Right to Data Portability (Art. 20):</strong> You can export account data
+                and up to 1,000 recent audit entries in JSON format from Settings &gt; Export My Data.
               </li>
               <li>
                 <strong>Right to Erasure (Art. 17):</strong> You can permanently delete your
-                account and all associated personal data from Settings &gt; Delete Account.
-                This action:
+                account from Settings &gt; Delete Account.
+                Deleting your account has the following effects.
                 <ul className="list-disc pl-6 mt-1 space-y-1">
                   <li>Hard-deletes your user account, encrypted key sets, and API keys</li>
-                  <li>Anonymizes your entries in the audit log (removes email/name, retains action records)</li>
-                  <li>Creates a deletion receipt for compliance verification</li>
+                  <li>Clears the user link, selected name and email fields, and encrypted details on your audit entries</li>
+                  <li>Attempts to record a deletion receipt</li>
                   <li>Is irreversible &mdash; there is no recovery after deletion</li>
                 </ul>
               </li>
@@ -182,7 +191,7 @@ function PrivacyPage() {
                   <tr className="border-b border-border/50">
                     <td className="py-2 pr-4">Audit logs</td>
                     <td className="py-2 pr-4">Indefinite</td>
-                    <td className="py-2">Anonymized on account deletion; action records retained</td>
+                    <td className="py-2">Action records and source IP addresses can remain after account deletion</td>
                   </tr>
                   <tr className="border-b border-border/50">
                     <td className="py-2 pr-4">API keys</td>
@@ -195,9 +204,9 @@ function PrivacyPage() {
                     <td className="py-2">Cascade-deleted with user account</td>
                   </tr>
                   <tr className="border-b border-border/50">
-                    <td className="py-2 pr-4">Session data (Redis)</td>
-                    <td className="py-2 pr-4">15 min (access) / 7 days (refresh)</td>
-                    <td className="py-2">Auto-expiring tokens</td>
+                    <td className="py-2 pr-4">Session tokens</td>
+                    <td className="py-2 pr-4">15 min (access) / 7 days (refresh) by default</td>
+                    <td className="py-2">Your administrator can adjust both lifetimes</td>
                   </tr>
                   <tr>
                     <td className="py-2 pr-4">Password reset tokens</td>
@@ -208,8 +217,8 @@ function PrivacyPage() {
               </table>
             </div>
             <p className="mt-4">
-              After account deletion, all personally identifiable information is permanently
-              erased. Anonymized audit log entries (with no PII) are retained for security compliance.
+              Account deletion retains event metadata, which may include source IP addresses
+              and resource IDs. Ask your administrator how long your deployment keeps these records.
             </p>
             <p>
               After tenant deactivation, all tenant data (devices, metrics, configurations, user
@@ -225,7 +234,7 @@ function PrivacyPage() {
           <section>
             <h2 className="text-lg font-semibold text-text-primary">8. Cookies</h2>
             <p>
-              The Other Dude uses a single httpOnly session cookie for authentication. No
+              The Other Dude uses HttpOnly cookies for access and refresh tokens. No
               tracking cookies, analytics cookies, or third-party cookies are used. The
               application also uses localStorage for user preferences (theme, sidebar state,
               configuration mode).

@@ -18,7 +18,7 @@ import logging
 import uuid
 from typing import NamedTuple, Optional
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -199,7 +199,7 @@ async def _require_tcp_reachable(ip_address: str, api_port: int, api_ssl_port: i
 async def _decrypt_profile_credentials(
     db: AsyncSession,
     tenant_id,
-    credential_profile_id: str,
+    credential_profile_id: str | uuid.UUID,
 ) -> Optional[tuple[str, str]]:
     """Return (username, password) from a credential profile, or None.
 
@@ -242,7 +242,7 @@ async def resolve_probe_credentials(
     tenant_id,
     username: Optional[str],
     password: Optional[str],
-    credential_profile_id: Optional[str],
+    credential_profile_id: str | uuid.UUID | None,
 ) -> Optional[tuple[str, str]]:
     """Work out which credentials the onboarding probe should use.
 
@@ -471,6 +471,35 @@ def initial_hostname(supplied: Optional[str], identity: Optional[str], ip_addres
     return (supplied or "").strip() or (identity or "").strip() or ip_address
 
 
+async def _require_credential_profile(
+    db: AsyncSession, tenant_id: uuid.UUID, profile_id: uuid.UUID
+):
+    from fastapi import HTTPException
+    from app.models.credential_profile import CredentialProfile
+
+    result = await db.execute(
+        select(CredentialProfile).where(
+            CredentialProfile.id == profile_id, CredentialProfile.tenant_id == tenant_id
+        )
+    )
+    profile = result.scalar_one_or_none()
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Credential profile not found")
+    return profile
+
+
+async def _require_snmp_profile(db: AsyncSession, tenant_id: uuid.UUID, profile_id: uuid.UUID):
+    from fastapi import HTTPException
+
+    result = await db.execute(
+        text("""SELECT id FROM snmp_profiles WHERE id = :id AND
+                ((tenant_id = :tenant_id AND NOT is_system) OR (tenant_id IS NULL AND is_system))"""),
+        {"id": profile_id, "tenant_id": tenant_id},
+    )
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="SNMP profile not found")
+
+
 async def create_device(
     db: AsyncSession,
     tenant_id: uuid.UUID,
@@ -485,6 +514,11 @@ async def create_device(
     - Status set to "unknown" until the poller runs a full check.
     """
     is_snmp = data.device_type == "snmp"
+
+    if data.credential_profile_id is not None:
+        await _require_credential_profile(db, tenant_id, data.credential_profile_id)
+    if data.snmp_profile_id is not None:
+        await _require_snmp_profile(db, tenant_id, data.snmp_profile_id)
 
     # Live handshake validation — only for RouterOS devices (SNMP uses UDP).
     # A device that cannot complete a RouterOS API handshake must not onboard.
@@ -527,12 +561,6 @@ async def create_device(
         credentials_json = json.dumps({"community": data.community, "type": "snmp_v2c"})
         transit_ciphertext = await encrypt_credentials_transit(credentials_json, str(tenant_id))
 
-    # Resolve credential_profile_id and snmp_profile_id (string -> UUID)
-    credential_profile_uuid = (
-        uuid.UUID(data.credential_profile_id) if data.credential_profile_id else None
-    )
-    snmp_profile_uuid = uuid.UUID(data.snmp_profile_id) if data.snmp_profile_id else None
-
     device = Device(
         tenant_id=tenant_id,
         hostname=initial_hostname(
@@ -552,8 +580,8 @@ async def create_device(
         # SNMP fields
         snmp_port=data.snmp_port if is_snmp else 161,
         snmp_version=data.snmp_version if is_snmp else None,
-        snmp_profile_id=snmp_profile_uuid,
-        credential_profile_id=credential_profile_uuid,
+        snmp_profile_id=data.snmp_profile_id,
+        credential_profile_id=data.credential_profile_id,
         # A RouterOS device that completed a live handshake is known to be
         # online right now, so say so rather than leaving it "unknown" until
         # the next poll cycle -- up to 120s later. Anything not positively
@@ -718,23 +746,12 @@ async def update_device(
     if data.snmp_version is not None:
         device.snmp_version = data.snmp_version
     if data.snmp_profile_id is not None:
+        await _require_snmp_profile(db, tenant_id, data.snmp_profile_id)
         device.snmp_profile_id = data.snmp_profile_id
 
     # Assign credential profile if provided
     if data.credential_profile_id is not None:
-        from app.models.credential_profile import CredentialProfile
-
-        cp_result = await db.execute(
-            select(CredentialProfile).where(
-                CredentialProfile.id == data.credential_profile_id,
-                CredentialProfile.tenant_id == tenant_id,
-            )
-        )
-        if not cp_result.scalar_one_or_none():
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Credential profile not found",
-            )
+        await _require_credential_profile(db, tenant_id, data.credential_profile_id)
         device.credential_profile_id = data.credential_profile_id
 
     # Re-encrypt credentials if new ones are provided
@@ -840,23 +857,8 @@ async def bulk_add_with_profile(
 ) -> BulkAddWithProfileResult:
     """Add multiple devices using a credential profile. Partial success allowed."""
     from fastapi import HTTPException, status
-    from sqlalchemy import text
 
-    from app.models.credential_profile import CredentialProfile
-
-    # 1. Validate credential profile exists and belongs to tenant
-    profile_row = await db.execute(
-        select(CredentialProfile).where(
-            CredentialProfile.id == data.credential_profile_id,
-            CredentialProfile.tenant_id == tenant_id,
-        )
-    )
-    profile = profile_row.scalar_one_or_none()
-    if not profile:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Credential profile not found or does not belong to this tenant",
-        )
+    profile = await _require_credential_profile(db, tenant_id, data.credential_profile_id)
 
     # 2. Validate credential_type matches device_type
     valid_types_for_device = {
@@ -875,15 +877,7 @@ async def bulk_add_with_profile(
     # 3. If SNMP and snmp_profile_id provided in defaults, validate it exists
     snmp_profile_id = None
     if data.device_type == "snmp" and data.defaults and data.defaults.snmp_profile_id:
-        snmp_check = await db.execute(
-            text(
-                "SELECT id FROM snmp_profiles"
-                " WHERE id = :id AND (tenant_id = :tenant_id OR tenant_id IS NULL)"
-            ),
-            {"id": str(data.defaults.snmp_profile_id), "tenant_id": str(tenant_id)},
-        )
-        if not snmp_check.scalar_one_or_none():
-            raise HTTPException(status_code=404, detail="SNMP profile not found")
+        await _require_snmp_profile(db, tenant_id, data.defaults.snmp_profile_id)
         snmp_profile_id = data.defaults.snmp_profile_id
 
     # 4. Process each device

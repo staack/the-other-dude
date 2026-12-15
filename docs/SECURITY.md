@@ -2,22 +2,27 @@
 
 ## Overview
 
-TOD (The Other Dude) implements a 1Password-inspired zero-knowledge security architecture. The server never stores or sees user passwords. All data is stored on infrastructure you own and control — the application sends no telemetry or data to external services unless you explicitly opt in.
+The Other Dude stores fleet records on infrastructure you control. SRP login keeps the password on the client. Legacy bcrypt login and password recovery use separate flows. Diagnostics are opt-in. Features such as Fleet Map make external requests independently of that choice.
 
-> **Website vs. Application:** The theotherdude.net marketing website uses a lightweight, self-hosted analytics pixel to measure page views. It uses no cookies, stores no IP addresses, and sends no data to third parties. The TOD application itself does not collect or transmit any data unless the operator explicitly enables opt-in telemetry.
+The marketing site at theotherdude.net uses a self-hosted analytics pixel. Its page views are separate from the diagnostics setting in your installation.
 
 ## Authentication: SRP-6a Zero-Knowledge Proof
 
-TOD uses the Secure Remote Password (SRP-6a) protocol for authentication, ensuring the server never receives, transmits, or stores user passwords.
+During SRP-6a login the browser proves knowledge of the password using a verifier held by the server. The browser sends a proof instead of the password. Legacy bcrypt login and password reset submit passwords to the API and require HTTPS for transport protection.
 
-- **SRP-6a protocol:** Password is verified via a zero-knowledge proof — only a cryptographic verifier derived from the password is stored on the server, never the password itself.
 - **Two-Secret Key Derivation (2SKD):** Combines the user password with a 128-bit Secret Key using a multi-step derivation process, ensuring that compromise of either factor alone is insufficient.
 - **Key derivation pipeline:** PBKDF2 with 650,000 iterations + HKDF expansion + XOR combination of both factors.
-- **Secret Key format:** `A3-XXXXXX` (128-bit), stored exclusively in the browser's IndexedDB. The server never sees or stores the Secret Key.
+- **Secret Key format:** `A3-XXXXXX` (128-bit), kept in the Emergency Kit. To save a password-encrypted copy in browser IndexedDB, select **Remember this device** at enrollment or sign-in. The choice defaults off on new devices. A successful sign-in with a previously stored key upgrades historical raw records. **Settings → Password & Security → Forget this device** removes the saved copy for the current account. On an unremembered device, use the Emergency Kit for sign-in and sensitive account changes. The server never receives the Secret Key.
 - **Emergency Kit:** Downloadable PDF containing the Secret Key for account recovery. Generated client-side.
 - **Vault key decryption on login:** After successful SRP authentication, the client decrypts the user's vault key using the derived session key. This enables client-side decryption of encrypted data without the server ever handling the plaintext vault key.
-- **Session management:** JWT tokens with 15-minute access token lifetime and 7-day refresh token lifetime. Access tokens are returned in the response body; refresh tokens are delivered via httpOnly cookies to enable silent token refresh without exposing the refresh token to JavaScript.
-- **SRP session state:** Ephemeral SRP handshake data stored in Redis with automatic expiration.
+
+### Session tokens
+
+The default access token lifetime is 15 minutes and the default refresh token lifetime is 7 days. The API derives JWT expirations and cookie lifetimes from `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` and `JWT_REFRESH_TOKEN_EXPIRE_DAYS`. The SRP handshake expires after 60 seconds in Redis and is consumed atomically on verification.
+
+- **Browser sessions** use `?cookie_only=true` on `POST /api/auth/login` and `POST /api/auth/srp/verify` to keep the refresh token out of the JSON response. The access token remains available in JSON. The browser sends the HttpOnly refresh cookie to `POST /api/auth/refresh` without a request body. Cookie-based refresh never returns a refresh token in JSON.
+- **API clients** that need JSON tokens can use the login or SRP verification endpoint without the cookie-only flag and submit `{"refresh_token":"…"}` on refresh. Requests with `Origin` or `Sec-Fetch-Mode` always suppress the JSON refresh token. Preserve these headers when proxying browser traffic. Accounts that require an SRP upgrade receive no usable refresh token until they complete the upgrade.
+- **Logout** clears cookies and sets a per-user revocation timestamp in Redis for refresh tokens. Existing access tokens can remain valid until expiration. Issuing a new refresh token does not by itself revoke an older one.
 
 ### Authentication Flow
 
@@ -35,29 +40,20 @@ Client                                Server
   |  POST /auth/srp/verify {A, M1}      |
   |------------------------------------>|
   |  [Server verifies M1 proof]         |
-  |  {M2, access_token, refresh_token}  |
+  |  {M2, access_token} + cookies       |
   |<------------------------------------|
 ```
 
 ## Credential Encryption
 
-Device credentials (RouterOS usernames and passwords) are encrypted at rest using envelope encryption:
-
-- **Encryption algorithm:** Fernet symmetric encryption (AES-128-CBC + HMAC-SHA256).
-- **Key management:** OpenBao Transit secrets engine provides the master encryption keys.
-- **Per-tenant isolation:** Each tenant has its own encryption key in OpenBao Transit.
-- **Envelope encryption:** Data is encrypted with a data encryption key (DEK), which is itself encrypted by the tenant's Transit key.
-- **Go poller decryption:** The poller service decrypts credentials at runtime via the Transit API, with an LRU cache (1,024 entries, 5-minute TTL) to reduce KMS round-trips.
-- **CA private keys:** Encrypted with AES-256-GCM before database storage. PEM key material is never logged.
+The API sends new RouterOS credentials and CA private keys to OpenBao Transit for encryption. Each tenant has a credential key and a separate data key. The API requests `aes256-gcm96` for new credential keys and stores the returned ciphertext. Older records can still use the legacy AES-256-GCM application key. The poller decrypts credentials at runtime.
 
 ## Tenant Isolation
 
-Multi-tenancy is enforced at the database level, making cross-tenant data access structurally impossible:
+Tenant isolation combines application authorization and PostgreSQL row-level security (RLS).
 
-- **PostgreSQL Row-Level Security (RLS):** All data tables have RLS policies that filter rows by `tenant_id`.
-- **`app_user` database role:** All application queries run through a non-superuser role that enforces RLS. Even a SQL injection attack cannot cross tenant boundaries.
-- **Session context:** `tenant_id` is set via PostgreSQL session variables (`SET app.current_tenant`) on every request, derived from the authenticated user's JWT.
-- **`super_admin` role:** Users with NULL `tenant_id` can access all tenants for platform administration. Represented as `'super_admin'` in the RLS context.
+- **Tenant-scoped requests** use `app_user` with RLS. After validating a JWT or API key, the API sets `SET LOCAL app.current_tenant` for the current transaction.
+- **Privileged operations** include a dedicated `super_admin` context for cross-tenant administration. The backend also uses separate privileged database sessions for tasks such as login and background work. These paths rely on application-level authorization and explicit tenant filters.
 - **`poller_user` role:** Bypasses RLS by design — the polling service needs cross-tenant device access to poll all devices. This is an intentional security trade-off documented in the architecture.
 
 ## Role-Based Access Control (RBAC)
@@ -93,29 +89,39 @@ TOD includes on-demand WinBox tunnels and browser-based SSH terminals for device
 
 - **Single-use session tokens:** SSH sessions are initiated with a short-lived token stored in Redis (`GETDEL`, 120-second TTL). The token is consumed on first use and cannot be replayed.
 - **RBAC enforcement:** Opening a tunnel or starting an SSH session requires the `operator` role or higher. `viewer` accounts have no access to remote access features.
-- **Audit trail:** Tunnel open/close events and SSH session start/end events are recorded in the immutable audit log with device ID, user ID, source IP, and timestamp.
+- **Audit trail:** Tunnel open/close events and SSH session start/end events are recorded in the audit log with device ID, user ID, source IP, and timestamp.
 - **WinBox tunnel binding:** TCP proxies for WinBox connections are bound to `127.0.0.1` only. Tunnels are never exposed on `0.0.0.0` and cannot be reached from outside the host without explicit port forwarding.
 - **Idle-timeout cleanup:** Inactive tunnels are closed automatically after `TUNNEL_IDLE_TIMEOUT` seconds (default 300). SSH sessions time out after `SSH_IDLE_TIMEOUT` seconds (default 900). Resources are reclaimed immediately on disconnect.
 - **WinBox Browser sessions:** WinBox sessions use single-use session IDs stored in Redis with a short TTL. The browser connects via a WebSocket proxy -- never directly to the device. Sessions follow a strict lifecycle (`creating` -> `active` -> `grace` -> `terminated`) with automatic cleanup at each stage. Device credentials are decrypted server-side via the OpenBao Transit engine and are never sent to the browser. Session creation allows 10 attempts per minute per user, including failed launches. A separate request limit allows 30 requests per minute per client IP. The per-user limit returns the remaining wait in the error and a `Retry-After` header. Closing a session does not reset the counters; duplicate-session checks and worker capacity limits still apply.
 
 ## Network Security
 
+The migration job holds the schema owner credential. Shared API jobs run as `tod_service`, and tenant queries use the row-filtered `app_user` role. API and poller processes have separate NATS identities and separate OpenBao Transit tokens. Keep the bootstrap credential and unseal key in protected storage.
+
+The poller and SSH relay use trust on first use and reject changed device fingerprints. Python API SSH jobs check an operator-maintained OpenSSH `known_hosts` file and reject unknown keys as well.
+
+Before upgrading, review [SSH host trust, notification destinations and site route allocations](DEPLOYMENT.md#trust-settings-for-the-9124-security-patch). Test restores with a separately recorded archive digest and confirm that historical credentials and configuration bodies decrypt. See [backup and restore](DEPLOYMENT.md#backup-and-restore).
+
 - **RouterOS communication:** All device communication uses the RouterOS binary API over TLS (port 8729). InsecureSkipVerify is enabled by default because RouterOS devices typically use self-signed certificates. To eliminate this risk, use the Internal Certificate Authority feature to issue verified TLS certificates to your devices.
 - **CORS enforcement:** Strict CORS policy in production, configured via `CORS_ORIGINS` environment variable.
-- **Rate limiting:** Authentication endpoints are rate-limited to 5 requests per minute per IP to prevent brute-force attacks.
-- **Cookie security:** httpOnly cookies prevent JavaScript access to session tokens. The `Secure` flag is auto-detected based on whether CORS origins use HTTPS. If you switch from HTTP to HTTPS, existing sessions will be invalidated — users will need to log in again.
+- **Rate limits** allow 5 login attempts and 10 token refresh requests per minute per client IP.
+- **Cookie security** uses HttpOnly and SameSite=Lax. The API sets Secure when every configured CORS origin uses HTTPS. For production, serve the UI and API over HTTPS and avoid mixing HTTP and HTTPS in `CORS_ORIGINS`.
 
 ## Data Protection
 
 - **Config backups:** Encrypted at rest via OpenBao Transit envelope encryption before database storage.
-- **Audit logs:** Encrypted at rest via Transit encryption — audit log content is protected even from database administrators.
+- **Audit logs** retain searchable metadata such as actions and timestamps. The shared audit writer encrypts non-empty details via Transit. If encryption fails, it records an omission marker instead of the details. Older records may still contain plaintext details. The audit reader redacts configuration command and property values in JSON and CSV exports.
 - **Subresource Integrity (SRI):** SHA-384 hashes on JavaScript bundles prevent tampering with frontend code.
-- **Content Security Policy (CSP):** Strict CSP headers prevent XSS, code injection, and unauthorized resource loading.
-- **No external dependencies:** Fully self-hosted with no external CDNs or third-party services. The application does not phone home or transmit telemetry unless the operator explicitly opts in. The only outbound connections are:
-  - RouterOS firmware update checks (no device data sent)
-  - SMTP for email notifications (if configured)
-  - Webhooks for alerts (if configured)
-  - Anonymous telemetry (if opted in -- see below)
+- Content Security Policy limits which scripts and resources the browser can load.
+
+### Outbound connections
+
+The default frontend serves its JavaScript and styles locally. Depending on feature use, the installation can also contact these services.
+
+- **Fleet Map** requests raster tiles through the bundled nginx proxy at `/osm-tiles/`. OpenStreetMap receives the server's public IP, tile coordinates, zoom and, when available, the referring site's origin (scheme, hostname and port). The displayed area can reveal approximate device locations. The browser draws the markers. The optional `/map-fonts/` proxy contacts `protomaps.github.io` for requested glyphs. Neither proxy forwards portal cookies or authorization headers. These requests are independent of telemetry.
+- **Firmware** checks for RouterOS updates and downloads packages from MikroTik.
+- **Notifications** send alerts to configured SMTP servers and webhook destinations.
+- **Diagnostics** send operational metadata to a collector when the operator opts in.
 
 ### Telemetry
 
@@ -123,24 +129,25 @@ Telemetry is strictly opt-in. During `setup.py`, you are asked whether to enable
 
 ## Security Headers
 
-The following security headers are enforced on all responses:
+The bundled nginx frontend applies the browser policies below to the SPA and proxied API. Production API responses also include HSTS. Configure HSTS at your HTTPS reverse proxy to cover the entire site.
 
 | Header | Value | Purpose |
 |--------|-------|---------|
 | `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` | Force HTTPS connections |
 | `X-Content-Type-Options` | `nosniff` | Prevent MIME-type sniffing |
-| `X-Frame-Options` | `DENY` | Prevent clickjacking via iframes |
-| `Content-Security-Policy` | Strict policy | Prevent XSS and code injection |
+| `X-Frame-Options` | `DENY` by default, `SAMEORIGIN` for Xpra | Only the Remote WinBox client allows same-origin framing |
+| `Content-Security-Policy` | `script-src 'self'` and `frame-ancestors 'none'` by default | The Xpra client alone allows inline scripts, evaluation and same-origin framing |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` | Limit referrer information leakage |
 
 ## Audit Trail
 
-- **Immutable audit log:** All significant actions are recorded in the `audit_logs` table — logins, configuration changes, device operations, admin actions.
-- **Fire-and-forget logging:** The `log_action()` function records audit events asynchronously without blocking the main request. Each call opens a dedicated database session and self-commits, ensuring audit entries are persisted regardless of whether the caller's transaction commits or rolls back.
-- **Per-tenant access:** Tenants can only view their own audit logs (enforced by RLS).
-- **Encryption at rest:** Audit log content is encrypted via OpenBao Transit.
-- **CSV export:** Audit logs can be exported in CSV format for compliance and reporting.
-- **Account deletion:** When a user deletes their account, audit log entries are anonymized (PII removed) but the action records are retained for security compliance.
+The `audit_logs` table records events such as logins, configuration changes and device operations. Operators and administrators can view and export records for their tenant. Super administrators can select a tenant.
+
+Audit writes are best effort. By default, `log_action()` uses a separate database session with a five-second lock timeout. When a caller sets `transactional=True`, the event shares its transaction and rolls back with the edit. A failed insert logs a warning and can leave a gap in the trail.
+
+Event metadata, including timestamps, actions, resource IDs and source IP addresses, remains searchable in plaintext. See [Data Protection](#data-protection) for detail encryption and redaction. Treat JSON and CSV exports as sensitive.
+
+Account deletion clears the user link, encrypted audit details and selected name and email fields on that user's events. Action records, resource IDs and source IP addresses can remain. Review their retention separately.
 
 ## Data Retention
 
@@ -149,10 +156,10 @@ The following security headers are enforced on all responses:
 | User accounts | Until deleted | Users can self-delete from Settings |
 | Device metrics | 90 days | Purged by TimescaleDB retention policy |
 | Configuration backups | Indefinite | Stored in git repositories on your server |
-| Audit logs | Indefinite | Anonymized on account deletion |
+| Audit logs | Indefinite | Account deletion removes selected fields. See [Audit Trail](#audit-trail). |
 | API keys | Until revoked | Cascade-deleted with user account |
 | Encrypted key material | Until user deleted | Cascade-deleted with user account |
-| Session data (Redis) | 15 min / 7 days | Auto-expiring access/refresh tokens |
+| Session JWTs | 15 min / 7 days by default | Redis stores a revocation timestamp for at least seven days on logout |
 | Password reset tokens | 30 minutes | Auto-expire |
 | SRP session state | Short-lived | Auto-expire in Redis |
 
@@ -161,8 +168,12 @@ The following security headers are enforced on all responses:
 TOD provides built-in tools for GDPR compliance:
 
 - **Right of Access (Art. 15):** Users can view their account information on the Settings page.
-- **Right to Data Portability (Art. 20):** Users can export all personal data in JSON format from Settings.
-- **Right to Erasure (Art. 17):** Users can permanently delete their account and all associated data. Audit logs are anonymized (PII removed) with a deletion receipt generated for compliance verification.
+- **Right to Data Portability (Art. 20):** Users can export account data and up to 1,000 recent audit entries in JSON format from Settings.
+- **Right to Erasure (Art. 17):** Users can delete their account from Settings. The service attempts to record a deletion receipt and retains the audit metadata described above.
 - **Right to Rectification (Art. 16):** Account information can be updated by the tenant administrator.
 
 As a self-hosted application, the deployment operator is the data controller and is responsible for compliance with applicable data protection laws.
+
+## WireGuard peer key access
+
+Operators can create and remove peers. Only a human tenant administrator or global administrator can retrieve private peer configuration and key-bearing setup commands. Operator onboarding returns device and peer identifiers so an administrator can complete router setup. Each credential disclosure records the administrator, tenant and peer before the response is sent. Audit records contain no keys or commands.

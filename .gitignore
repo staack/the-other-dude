@@ -1,6 +1,10 @@
 # Environment files with secrets
 .env
 .env.prod
+.env.staging
+.env*.backup.*
+/scripts/init-postgres-prod.sql
+/review/
 .env.local
 .env.*.local
 
@@ -59,3 +63,7 @@ tools/dev/
 frontend/public/tiles/*.pmtiles
 fleet-dashboard.png
 frontend/public/map-assets/
+
+# Database, key store and environment backup archives
+/backups/
+/scripts/init-postgres-staging.sql

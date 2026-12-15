@@ -122,9 +122,6 @@ class TestTemplatesCRUD:
         assert "variables" in data
         assert len(data["variables"]) == 2
 
-    @pytest.mark.xfail(
-        reason="Template tag update fails under RLS — config_template_tags policy needs investigation",
-    )
     async def test_update_template(
         self,
         client,
@@ -229,9 +226,6 @@ class TestTemplatesCRUD:
 class TestTemplatePreview:
     """Template preview endpoint."""
 
-    @pytest.mark.xfail(
-        reason="Template preview can't resolve device under RLS — app_user visibility issue",
-    )
     async def test_template_preview(
         self,
         client,
@@ -256,7 +250,7 @@ class TestTemplatePreview:
         # Create template
         template_data = {
             "name": f"Preview Test {uuid.uuid4().hex[:6]}",
-            "content": "/system identity set name={{ hostname }}\n",
+            "content": "/system identity set name={{ device.hostname }}\n",
             "variables": [],
             "tags": [],
         }

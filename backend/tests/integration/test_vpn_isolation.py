@@ -1,4 +1,4 @@
-"""Integration tests for per-tenant VPN network isolation.
+""" "Integration tests for per-tenant VPN network isolation.
 
 Tests subnet allocation, global server key, config generation,
 tenant deletion cleanup, and allowed-IPs validation.
@@ -14,16 +14,11 @@ from app.services.vpn_service import (
     add_peer,
     get_peer_config,
     get_vpn_config,
+    onboard_device,
     setup_vpn,
 )
 
-pytestmark = [
-    pytest.mark.integration,
-    pytest.mark.xfail(
-        reason="VPN tests have event loop + subnet_index conflicts with NullPool test engines",
-        raises=(RuntimeError, Exception),
-    ),
-]
+pytestmark = pytest.mark.integration
 
 
 @pytest.fixture(autouse=True)
@@ -36,15 +31,17 @@ def wireguard_tmp_dir(tmp_path):
 
 
 @pytest.fixture(autouse=True)
-def _no_commit_and_sync():
-    """Patch _commit_and_sync to a no-op in service calls.
+def vpn_database(service_engine, monkeypatch):
+    """Keep service connections on this test loop and commit real subnet allocations."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+    from app import database
 
-    _commit_and_sync commits the transaction then opens a separate DB session
-    to regenerate wg0.conf. In tests, committing breaks transaction rollback
-    isolation, and the separate session can't see test data. Patching this
-    single function prevents both issues.
-    """
-    with patch("app.services.vpn_service._commit_and_sync", new_callable=AsyncMock):
+    monkeypatch.setattr(
+        database,
+        "AdminAsyncSessionLocal",
+        async_sessionmaker(service_engine, expire_on_commit=False),
+    )
+    with patch("app.services.vpn_service.sync_wireguard_config", new_callable=AsyncMock):
         yield
 
 
@@ -75,7 +72,7 @@ class TestSubnetAllocation:
 
         # Delete first tenant's VPN config
         await admin_session.delete(c1)
-        await admin_session.flush()
+        await admin_session.commit()
 
         # New tenant should get index 1 (gap-fill)
         t3 = await create_test_tenant(admin_session, name="tenant-gap-c")
@@ -168,11 +165,12 @@ class TestAllowedIpsValidation:
 
     @pytest.mark.asyncio
     async def test_non_vpn_subnet_accepted(
-        self, admin_session, create_test_tenant, create_test_device
+        self, admin_session, create_test_tenant, create_test_device, monkeypatch
     ):
         t = await create_test_tenant(admin_session)
         await setup_vpn(admin_session, t.id)
         d = await create_test_device(admin_session, t.id)
+        monkeypatch.setenv("TOD_VPN_SITE_ROUTES", f'{{"{t.id}": ["192.168.1.0/24"]}}')
         peer = await add_peer(admin_session, t.id, d.id, additional_allowed_ips="192.168.1.0/24")
         assert peer.additional_allowed_ips == "192.168.1.0/24"
 
@@ -188,12 +186,34 @@ class TestPeerConfig:
         peer = await add_peer(admin_session, t.id, d.id)
 
         peer_config = await get_peer_config(admin_session, t.id, peer.id)
-        # allowed-address should be tenant-specific subnet, not 10.10.0.0/24
         commands_str = " ".join(peer_config["routeros_commands"])
-        assert "10.10.1.0/24" in commands_str
-        assert "10.10.0.0/24" not in commands_str
+        assert f"allowed-address={config.subnet}" in commands_str.split()
+        assert "10.10.0.0/16" not in commands_str
         # Server public key should be the global key
         assert peer_config["server_public_key"] == config.server_public_key
+
+    @pytest.mark.asyncio
+    async def test_onboarding_uses_second_tenants_subnet(self, admin_session, create_test_tenant):
+        first = await create_test_tenant(admin_session, name="onboard-a")
+        second = await create_test_tenant(admin_session, name="onboard-b")
+        await setup_vpn(admin_session, first.id)
+        config = await setup_vpn(admin_session, second.id, endpoint="vpn.example.com:51820")
+        with (
+            patch("app.services.vpn_service.encrypt_credentials_transit", return_value="fixture"),
+            patch("app.services.vpn_service.record_peer_key_disclosure"),
+        ):
+            result = await onboard_device(
+                admin_session,
+                second.id,
+                "onboard-router",
+                "fixture",
+                "fixture",
+                disclose_to=second.id,
+            )
+        commands = " ".join(result["routeros_commands"])
+        assert config.subnet == "10.10.2.0/24"
+        assert f"allowed-address={config.subnet}" in commands.split()
+        assert "10.10.0.0/16" not in commands
 
 
 class TestTenantDeletion:

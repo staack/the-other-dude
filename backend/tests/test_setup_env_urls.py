@@ -49,6 +49,7 @@ def _write_env(setup_mod, tmp_path, password):
             "postgres_db": "tod",
             "postgres_password": password,
             "app_user_password": password,
+            "service_user_password": password,
             "poller_user_password": password,
             "jwt_secret": "jwt",
             "encryption_key": "key",
@@ -71,7 +72,7 @@ def _write_env(setup_mod, tmp_path, password):
 @pytest.mark.parametrize("password", NASTY_PASSWORDS)
 @pytest.mark.parametrize(
     "url_key",
-    ["DATABASE_URL", "SYNC_DATABASE_URL", "APP_USER_DATABASE_URL"],
+    ["DATABASE_URL", "SYNC_DATABASE_URL", "APP_USER_DATABASE_URL", "TOD_SERVICE_DATABASE_URL"],
 )
 def test_sqlalchemy_urls_round_trip_special_characters(setup_module_, tmp_path, password, url_key):
     url = make_url(_write_env(setup_module_, tmp_path, password)[url_key])

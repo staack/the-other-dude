@@ -197,11 +197,6 @@ export const alertsApi = {
       .get<AlertsListResponse>(`/api/tenants/${tenantId}/alerts`, { params })
       .then((r) => r.data),
 
-  getActiveAlertCount: (tenantId: string) =>
-    api
-      .get<{ count: number }>(`/api/tenants/${tenantId}/alerts/active-count`)
-      .then((r) => r.data),
-
   acknowledgeAlert: (tenantId: string, alertId: string) =>
     api
       .post<{ status: string; message: string }>(

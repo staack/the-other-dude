@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db, set_tenant_context
 from app.middleware.tenant_context import CurrentUser, get_current_user
+from app.services.audit_service import redact_config_details
 
 logger = logging.getLogger(__name__)
 
@@ -105,11 +106,14 @@ async def _decrypt_details_batch(
 
     async def _decrypt_one(row: Any) -> dict[str, Any]:
         async with semaphore:
-            return await _decrypt_audit_details(
+            details = await _decrypt_audit_details(
                 row.get("encrypted_details"),
                 row.get("details"),
                 tenant_id,
             )
+
+        # Apply the same policy to historical records for JSON and CSV.
+        return redact_config_details(row.get("action", ""), details)
 
     return list(await asyncio.gather(*[_decrypt_one(row) for row in rows]))
 

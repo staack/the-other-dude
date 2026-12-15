@@ -8,11 +8,7 @@ This service handles:
 All functions are async (asyncssh is asyncio-native).
 
 Security policy:
-    known_hosts=None is intentional — RouterOS devices use self-signed SSH host keys
-    that change on reset or key regeneration. This mirrors InsecureSkipVerify=true
-    used in the poller's TLS connection. The threat model accepts device impersonation
-    risk in exchange for operational simplicity (no pre-enrollment of host keys needed).
-    See Pitfall 2 in 04-RESEARCH.md.
+    Automated SSH jobs require an administrator-verified OpenSSH known_hosts file.
 
 pygit2 calls are synchronous C bindings and MUST be wrapped in run_in_executor.
 See Pitfall 3 in 04-RESEARCH.md.
@@ -136,7 +132,7 @@ async def capture_export(
         agent_path=None,
         config=None,
         preferred_auth=("publickey", "password"),
-        known_hosts=None,  # RouterOS self-signed host keys — see module docstring
+        known_hosts=settings.SSH_KNOWN_HOSTS,
         connect_timeout=30,
     ) as conn:
         result = await conn.run("/export compact", check=True)
@@ -180,7 +176,7 @@ async def capture_binary_backup(
         agent_path=None,
         config=None,
         preferred_auth=("publickey", "password"),
-        known_hosts=None,
+        known_hosts=settings.SSH_KNOWN_HOSTS,
         connect_timeout=30,
     ) as conn:
         # Step 1: Trigger backup creation on device flash.

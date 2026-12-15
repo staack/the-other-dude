@@ -28,6 +28,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -38,7 +39,8 @@ import urllib.request
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent
 ENV_PROD = PROJECT_ROOT / ".env.prod"
 INIT_SQL_TEMPLATE = PROJECT_ROOT / "scripts" / "init-postgres.sql"
-INIT_SQL_PROD = PROJECT_ROOT / "scripts" / "init-postgres-prod.sql"
+INIT_SQL_RELATIVE = "./docker-data/postgres-init/init.sql"
+INIT_SQL_PROD = PROJECT_ROOT / INIT_SQL_RELATIVE
 COMPOSE_BASE = "docker-compose.yml"
 COMPOSE_PROD = "docker-compose.prod.yml"
 COMPOSE_BUILD_OVERRIDE = "docker-compose.build.yml"
@@ -52,12 +54,9 @@ COMPOSE_CMD = [
 ]
 
 REQUIRED_PORTS = {
-    5432: "PostgreSQL",
-    6379: "Redis",
-    4222: "NATS",
-    8001: "API",
-    3000: "Frontend",
-    51820: "WireGuard (UDP)",
+    8001: ("API", socket.SOCK_STREAM),
+    3000: ("Frontend", socket.SOCK_STREAM),
+    51820: ("WireGuard (UDP)", socket.SOCK_DGRAM),
 }
 
 
@@ -464,17 +463,35 @@ def check_ram() -> None:
 
 
 def check_ports() -> None:
-    for port, service in REQUIRED_PORTS.items():
+    import errno
+
+    for port, (service, kind) in REQUIRED_PORTS.items():
         try:
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                s.settimeout(1)
-                result = s.connect_ex(("127.0.0.1", port))
-                if result == 0:
-                    warn(f"Port {port} ({service}) is already in use")
-                else:
-                    ok(f"Port {port} ({service}) is free")
-        except Exception:
-            info(f"Could not check port {port} ({service})")
+            # A UDP connect doesn't verify availability. Probe Docker's IPv4
+            # wildcard bind and release immediately, without sending packets.
+            with socket.socket(socket.AF_INET, kind) as probe:
+                probe.bind(("0.0.0.0", port))
+            ok(f"Port {port} ({service}) is free")
+        except OSError as exc:
+            if exc.errno == errno.EADDRINUSE:
+                warn(f"Port {port} ({service}) is already in use")
+            else:
+                info(f"Could not check port {port} ({service}): {exc}")
+
+
+def _write_private(path: pathlib.Path, content: bytes) -> None:
+    """Publish a complete owner-only file without following destination symlinks."""
+    tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    temp_path = pathlib.Path(tmp.name)
+    try:
+        with tmp:
+            os.fchmod(tmp.fileno(), 0o600)
+            tmp.write(content)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        temp_path.replace(path)
+    finally:
+        temp_path.unlink(missing_ok=True)
 
 
 def check_existing_env(args: argparse.Namespace) -> str:
@@ -483,9 +500,9 @@ def check_existing_env(args: argparse.Namespace) -> str:
         return "overwrite"
 
     if args.non_interactive:
-        ts = datetime.datetime.now().strftime("%Y%m%dT%H%M%S")
+        ts = datetime.datetime.now().strftime("%Y%m%dT%H%M%S%f")
         backup = ENV_PROD.with_name(f".env.prod.backup.{ts}")
-        shutil.copy2(ENV_PROD, backup)
+        _write_private(backup, ENV_PROD.read_bytes())
         ok(f"Backed up existing .env.prod to {backup.name}")
         return "overwrite"
 
@@ -503,9 +520,9 @@ def check_existing_env(args: argparse.Namespace) -> str:
         if choice == "1":
             return "overwrite"
         elif choice == "2":
-            ts = datetime.datetime.now().strftime("%Y%m%dT%H%M%S")
+            ts = datetime.datetime.now().strftime("%Y%m%dT%H%M%S%f")
             backup = ENV_PROD.with_name(f".env.prod.backup.{ts}")
-            shutil.copy2(ENV_PROD, backup)
+            _write_private(backup, ENV_PROD.read_bytes())
             ok(f"Backed up to {backup.name}")
             return "overwrite"
         elif choice == "3":
@@ -574,7 +591,9 @@ def generate_admin_password() -> str:
 
 def wizard_database(config: dict, args: argparse.Namespace) -> None:
     section("Database")
-    info("PostgreSQL superuser password — used for migrations and admin operations.")
+    info(
+        "PostgreSQL superuser password — used only by PostgreSQL and the migration job."
+    )
     info("The app and poller service passwords will be auto-generated.")
     print()
 
@@ -593,6 +612,7 @@ def wizard_database(config: dict, args: argparse.Namespace) -> None:
 
     config["app_user_password"] = generate_db_password()
     config["poller_user_password"] = generate_db_password()
+    config["service_user_password"] = generate_db_password()
     config["postgres_db"] = "tod"
 
     ok("Database passwords configured")
@@ -1228,6 +1248,10 @@ def write_env_prod(config: dict) -> None:
             value = value.strip()
             if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
                 value = value[1:-1]
+            if sep and name == "CREDENTIAL_ENCRYPTION_KEY":
+                if not value:
+                    raise ValueError("Existing credential encryption key is empty")
+                config["encryption_key"] = value
             if (
                 sep
                 and name in bao_credentials
@@ -1249,6 +1273,9 @@ def write_env_prod(config: dict) -> None:
     pg_pw_url = _url_quote(pg_pw)
     app_pw_url = _url_quote(app_pw)
     poll_pw_url = _url_quote(poll_pw)
+    service_pw_url = _url_quote(
+        config.get("service_user_password") or generate_db_password()
+    )
 
     smtp_block = ""
     if config.get("smtp_configured"):
@@ -1279,8 +1306,10 @@ SMTP_FROM_ADDRESS=noreply@example.com"""
 POSTGRES_DB={db}
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD={pg_pw}
+TOD_INIT_SQL_PATH={INIT_SQL_RELATIVE}
 DATABASE_URL=postgresql+asyncpg://postgres:{pg_pw_url}@postgres:5432/{db}
 SYNC_DATABASE_URL=postgresql+psycopg2://postgres:{pg_pw_url}@postgres:5432/{db}
+TOD_SERVICE_DATABASE_URL=postgresql+asyncpg://tod_service:{service_pw_url}@postgres:5432/{db}
 APP_USER_DATABASE_URL=postgresql+asyncpg://app_user:{app_pw_url}@postgres:5432/{db}
 POLLER_DATABASE_URL=postgres://poller_user:{poll_pw_url}@postgres:5432/{db}?sslmode=disable
 
@@ -1321,7 +1350,8 @@ CONFIG_RETENTION_DAYS=90
 
 # --- Redis & NATS ---
 REDIS_URL=redis://redis:6379/0
-NATS_URL=nats://nats:4222
+NATS_API_PASSWORD={secrets.token_urlsafe(32)}
+NATS_POLLER_PASSWORD={secrets.token_urlsafe(32)}
 
 # --- Poller ---
 POLL_INTERVAL_SECONDS=60
@@ -1345,8 +1375,7 @@ TELEMETRY_ENABLED={"true" if config.get("telemetry_enabled") else "false"}
 TELEMETRY_COLLECTOR_URL={_TELEMETRY_COLLECTOR}
 """
 
-    ENV_PROD.write_text(content)
-    ENV_PROD.chmod(0o600)
+    _write_private(ENV_PROD, content.encode())
     ok(f"Wrote {ENV_PROD.name}")
 
 
@@ -1384,8 +1413,24 @@ GRANT CONNECT ON DATABASE {db} TO poller_user;
 GRANT USAGE ON SCHEMA public TO poller_user;
 """
 
-    INIT_SQL_PROD.write_text(content)
-    INIT_SQL_PROD.chmod(0o644)  # postgres container needs to read this
+    # The directory is private to the installer. Docker mounts only the
+    # individual file, so the image-specific postgres UID can read it.
+    parent = INIT_SQL_PROD.parent
+    parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if parent.is_symlink() or parent.stat().st_uid != os.geteuid():
+        raise PermissionError(f"Expected installer-owned directory: {parent}")
+    parent.chmod(0o700)
+    tmp = tempfile.NamedTemporaryFile(
+        dir=parent, mode="w", encoding="utf-8", delete=False
+    )
+    temp_path = pathlib.Path(tmp.name)
+    try:
+        with tmp:
+            tmp.write(content)
+        temp_path.chmod(0o644)
+        temp_path.replace(INIT_SQL_PROD)
+    finally:
+        temp_path.unlink(missing_ok=True)
     ok(f"Wrote {INIT_SQL_PROD.name}")
 
 
@@ -1400,7 +1445,9 @@ API_WRITABLE_DIRS = [
     "docker-data/firmware-cache",
 ]
 
-# Directories that need broad write access (shared between containers)
+# WireGuard uses PUID 1000. The API runs under GID 1001. Inherit the API
+# group for new configuration files without opening the directory to others.
+WIREGUARD_UID = 1000
 SHARED_WRITABLE_DIRS = [
     "docker-data/wireguard/wg_confs",
 ]
@@ -1420,7 +1467,7 @@ def prepare_data_dirs() -> None:
     section("Preparing Data Directories")
 
     # Create all directories
-    for d in DATA_DIRS + API_WRITABLE_DIRS + SHARED_WRITABLE_DIRS:
+    for d in DATA_DIRS + API_WRITABLE_DIRS:
         path = PROJECT_ROOT / d
         path.mkdir(parents=True, exist_ok=True)
 
@@ -1442,22 +1489,23 @@ def prepare_data_dirs() -> None:
             except Exception:
                 warn(f"{d} — could not set ownership, backups/firmware may fail")
 
-    # Set permissions for shared dirs (API + WireGuard container both write)
     for d in SHARED_WRITABLE_DIRS:
         path = PROJECT_ROOT / d
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if path.is_symlink():
+            raise PermissionError(f"Refusing symlink for shared configuration: {path}")
         try:
-            path.chmod(0o777)
-            ok(f"{d} (world-writable for container sharing)")
+            os.chown(path, WIREGUARD_UID, APPUSER_UID)
+            path.chmod(0o2770)
         except PermissionError:
-            try:
-                subprocess.run(
-                    ["sudo", "chmod", "-R", "777", str(path)],
-                    check=True,
-                    timeout=10,
-                )
-                ok(f"{d} (world-writable via sudo)")
-            except Exception:
-                warn(f"{d} — could not set permissions, VPN config sync may fail")
+            # Restrict the directory only. Preserve existing file modes.
+            subprocess.run(
+                ["sudo", "chown", f"{WIREGUARD_UID}:{APPUSER_UID}", str(path)],
+                check=True,
+                timeout=10,
+            )
+            subprocess.run(["sudo", "chmod", "2770", str(path)], check=True, timeout=10)
+        ok(f"{d} (WireGuard owner and API group)")
 
     # Create/update WireGuard forwarding init script (always overwrite for isolation rules)
     fwd_script = (
@@ -1509,102 +1557,110 @@ def run_compose(
     )
 
 
+def _finish_openbao_bootstrap() -> None:
+    """Consume a pending handoff only after confirming a restart with the saved key."""
+    handoff = "/run/tod-bootstrap/init.json"
+    execute = ("exec", "-T", "openbao")
+    content = ENV_PROD.read_text()
+    credentials = {}
+    for name in ("OPENBAO_TOKEN", "BAO_UNSEAL_KEY"):
+        values = re.findall(rf"^{name}=(.*)$", content, re.MULTILINE)
+        if len(values) != 1 or not values[0]:
+            raise ValueError("Missing or ambiguous credential field")
+        credentials[name] = values[0]
+
+    placeholder = "PLACEHOLDER_RUN_SETUP"
+    if placeholder not in credentials.values():
+        # A previous run may have persisted the pair but failed during cleanup.
+        pending = run_compose(
+            *execute, "test", "-f", handoff, check=False, capture=True, timeout=30
+        )
+        if pending.returncode == 1:
+            return
+        pending.check_returncode()
+
+    result = run_compose(*execute, "cat", handoff, capture=True, timeout=30)
+    payload = json.loads(result.stdout)
+    keys = payload["unseal_keys_b64"]
+    token = payload["root_token"]
+    if (
+        not isinstance(keys, list)
+        or len(keys) != 1
+        or not isinstance(keys[0], str)
+        or len(base64.b64decode(keys[0], validate=True)) not in (32, 33)
+        or not isinstance(token, str)
+        or token == placeholder
+        or not re.fullmatch(r"[A-Za-z0-9_.-]+", token)
+    ):
+        raise ValueError("Invalid bootstrap payload")
+
+    for name, value in (("OPENBAO_TOKEN", token), ("BAO_UNSEAL_KEY", keys[0])):
+        if credentials[name] not in (placeholder, value):
+            raise ValueError("Retained credentials disagree with bootstrap payload")
+        content = re.sub(
+            rf"^{name}=.*$", f"{name}={value}", content, flags=re.MULTILINE
+        )
+    _write_private(ENV_PROD, content.encode())
+    run_compose(
+        "up",
+        "-d",
+        "--force-recreate",
+        "--wait",
+        "--no-deps",
+        "openbao",
+        capture=True,
+        timeout=180,
+    )
+    run_compose(*execute, "rm", "-f", handoff, capture=True, timeout=30)
+
+
 def bootstrap_openbao(config: dict) -> bool:
-    """Start OpenBao, capture credentials, update .env.prod."""
+    """Start OpenBao without exposing bootstrap credentials in logs or telemetry."""
     config.pop("openbao_error", None)
     section("OpenBao Bootstrap")
     info("Starting PostgreSQL and OpenBao containers...")
-
     try:
-        run_compose("up", "-d", "postgres", "openbao")
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+        run_compose("up", "-d", "postgres", "openbao", capture=True)
+    except (OSError, subprocess.SubprocessError, UnicodeError) as e:
         config["openbao_error"] = (
             f"Starting OpenBao containers failed ({type(e).__name__})"
         )
         fail("Failed to start OpenBao containers.")
-        info(str(e))
         return False
 
     info("Waiting for OpenBao health after container startup (up to 60s)...")
+    deadline = time.monotonic() + 60
+    try:
+        while time.monotonic() < deadline:
+            result = subprocess.run(
+                [
+                    "docker",
+                    "inspect",
+                    "--format",
+                    "{{.State.Health.Status}}",
+                    "tod_openbao",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if result.returncode == 0 and result.stdout.strip() == "healthy":
+                break
+            time.sleep(2)
+        else:
+            config["openbao_error"] = "OpenBao health check timed out after 60 seconds"
+            fail(config["openbao_error"])
+            return False
 
-    # Wait for the container to be healthy
-    deadline = time.time() + 60
-    healthy = False
-    status = "unknown"
-    while time.time() < deadline:
-        result = subprocess.run(
-            [
-                "docker",
-                "inspect",
-                "--format",
-                "{{.State.Health.Status}}",
-                "tod_openbao",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-        status = result.stdout.strip()
-        if status == "healthy":
-            healthy = True
-            break
-        time.sleep(2)
-
-    if not healthy:
+        _finish_openbao_bootstrap()
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
         config["openbao_error"] = (
-            f"OpenBao health check timed out 60 seconds after container startup (last status: {status or 'unknown'})"
+            "Could not verify or complete the OpenBao credential handoff"
         )
         fail(config["openbao_error"])
-        warn("Your .env.prod has placeholder tokens. To fix manually:")
-        info("  docker compose logs openbao")
-        info("  Look for BAO_UNSEAL_KEY and OPENBAO_TOKEN lines")
-        info("  Update .env.prod with those values")
         return False
-
-    ok("OpenBao is healthy")
-
-    # Parse credentials from container logs
-    info("Capturing OpenBao credentials from logs...")
-    result = run_compose("logs", "openbao", check=False, capture=True, timeout=30)
-
-    logs = result.stdout + result.stderr
-    unseal_match = re.search(r"BAO_UNSEAL_KEY=(\S+)", logs)
-    token_match = re.search(r"OPENBAO_TOKEN=(\S+)", logs)
-
-    if unseal_match and token_match:
-        unseal_key = unseal_match.group(1)
-        root_token = token_match.group(1)
-
-        # Update .env.prod
-        env_content = ENV_PROD.read_text()
-        env_content = env_content.replace(
-            "OPENBAO_TOKEN=PLACEHOLDER_RUN_SETUP", f"OPENBAO_TOKEN={root_token}"
-        )
-        env_content = env_content.replace(
-            "BAO_UNSEAL_KEY=PLACEHOLDER_RUN_SETUP", f"BAO_UNSEAL_KEY={unseal_key}"
-        )
-        ENV_PROD.write_text(env_content)
-        ENV_PROD.chmod(0o600)
-
-        ok("OpenBao credentials captured and saved to .env.prod")
-        info(f"OPENBAO_TOKEN={mask_secret(root_token)}")
-        info(f"BAO_UNSEAL_KEY={mask_secret(unseal_key)}")
-        return True
-    else:
-        # OpenBao was already initialized — check if .env.prod has real values
-        env_content = ENV_PROD.read_text()
-        if "PLACEHOLDER_RUN_SETUP" in env_content:
-            config["openbao_error"] = (
-                "OpenBao is healthy but bootstrap credentials are missing"
-            )
-            warn(
-                "Could not find credentials in logs (OpenBao may already be initialized)."
-            )
-            warn("Check 'docker compose logs openbao' and update .env.prod manually.")
-            return False
-        else:
-            ok("OpenBao already initialized — existing credentials in .env.prod")
-            return True
+    ok("OpenBao is healthy and credentials are saved in .env.prod")
+    return True
 
 
 def pull_images() -> bool:
@@ -1962,6 +2018,20 @@ def main() -> int:
         )
         raise
 
+    # Build before bootstrapping either persistent service. Reuse locally
+    # preloaded images on hosts without build resources or network access.
+    try:
+        for service in ("postgres", "redis", "openbao"):
+            image = f"tod-local/{service}:{_read_version()}"
+            if subprocess.run(
+                ["docker", "image", "inspect", image], capture_output=True
+            ).returncode:
+                info(f"Building {service} from the pinned dependency recipe")
+                run_compose("build", service, timeout=3600)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        fail(f"Dependency build failed for {service}. Check the Docker build log.")
+        return 1
+
     # Phase 4: OpenBao
     t0 = time.monotonic()
     bao_ok = bootstrap_openbao(config)
@@ -1975,18 +2045,16 @@ def main() -> int:
             duration_ms=duration_ms,
             error_message=config.get("openbao_error", "OpenBao bootstrap failed"),
         )
-        if not ask_yes_no(
-            "Continue without OpenBao credentials? (stack will need manual fix)",
-            default=False,
-        ):
-            warn("Fix OpenBao credentials in .env.prod and re-run setup.py.")
-            telem.step(
-                "setup_total",
-                "failure",
-                duration_ms=int((time.monotonic() - setup_start) * 1000),
-                error_message="Aborted after OpenBao failure",
-            )
-            return 1
+        warn(
+            "Keep the OpenBao volumes intact and retry setup after resolving the error."
+        )
+        telem.step(
+            "setup_total",
+            "failure",
+            duration_ms=int((time.monotonic() - setup_start) * 1000),
+            error_message="Aborted after OpenBao failure",
+        )
+        return 1
 
     # Phase 5: Build or Pull
     t0 = time.monotonic()

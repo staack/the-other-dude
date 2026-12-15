@@ -1,30 +1,29 @@
 # Quick Start
 
-Get The Other Dude running in minutes.
+For a new installation, follow the steps below. For an existing installation, [plan a maintenance window and migrate the data stores](docs/DEPLOYMENT.md#updating) before starting 9.12.4.
 
 ## Prerequisites
 
-- **Docker** and **Docker Compose** (v2+)
-- **Python 3.6+** (for the setup wizard)
+- **Docker Engine 24+** with BuildKit and **Docker Compose** (v2+)
+- **Python 3.10+** (for the setup wizard)
 - **Git**
 
 ## Install
 
 ```bash
-git clone https://github.com/staack/the-other-dude.git
+git clone --branch v9.12.4 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py
 ```
 
 The setup wizard walks you through everything:
 
-1. Configures your environment (database credentials, encryption keys, reverse proxy)
-2. Initializes the secret management service (OpenBao)
-3. Builds Docker images (API, poller, frontend)
-4. Starts the full stack
-5. Verifies all services are healthy
+1. Generates production credentials and writes `.env.prod`.
+2. Builds missing local PostgreSQL, Redis and OpenBao images. The first build needs network access and can take several minutes. Smaller hosts can [preload verified builds](docs/DEPLOYMENT.md#9124-security-rebuild).
+3. Initializes OpenBao, pulls or builds the four application images and runs migrations.
+4. Starts the stack and checks readiness.
 
-No manual `.env` editing required.
+Protect `.env.prod` and its backups. Follow the [backup and restore procedure](docs/DEPLOYMENT.md#backup-and-restore) before you rely on stored credentials.
 
 ## First Login
 
@@ -32,7 +31,7 @@ Once the stack is running:
 
 1. Open the URL shown by the setup wizard in your browser.
 2. Log in with the admin credentials created during setup.
-3. Complete security enrollment — your password never leaves your browser.
+3. Enroll in Secret Key sign-in. Use HTTPS for initial login and recovery.
 4. **Save your Emergency Kit PDF.** You need this to log in from new browsers or devices.
 5. Follow the Setup Wizard to create your first organization and add your first device.
 

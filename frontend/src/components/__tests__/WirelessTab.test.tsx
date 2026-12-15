@@ -49,6 +49,24 @@ describe('Wireless monitoring states', () => {
     }
   })
 
+  it('keeps latest radios first and groups interleaved history in its original order', async () => {
+    api.latest.mockResolvedValue([radio('wifi2', 8), radio('wifi1', 1), radio('wifi2', 99)])
+    api.history.mockResolvedValue([
+      { interface: 'historic', bucket: 'a', avg_clients: 4 },
+      { interface: 'wifi1', bucket: 'b', avg_clients: 7 },
+      { interface: 'historic', bucket: 'c', avg_clients: 2 },
+    ])
+    render(<WirelessTab tenantId="tenant" deviceId="device" />)
+    await screen.findByRole('heading', { name: 'historic' })
+    expect(screen.getAllByRole('heading').map((el) => el.textContent)).toEqual(['wifi2', 'wifi1', 'historic'])
+    expect(screen.getByText('8')).toBeInTheDocument()
+    expect(screen.queryByText('99')).not.toBeInTheDocument()
+    expect(screen.getAllByTestId('client-chart').map((el) => JSON.parse(el.textContent!))).toEqual([
+      [{ bucket: 'b', clients: 7 }],
+      [{ bucket: 'a', clients: 4 }, { bucket: 'c', clients: 2 }],
+    ])
+  })
+
   it.each([1, null])('does not claim zero clients for a reading of %s', async (count) => {
     api.latest.mockResolvedValue([radio('wifi1', count)])
     render(<WirelessTab tenantId="tenant" deviceId="device" />)

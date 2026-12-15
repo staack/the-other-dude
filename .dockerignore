@@ -8,3 +8,13 @@ docker-data/
 docs/superpowers/
 tools/dev/
 *.pmtiles
+# Local credentials, generated SQL and development artifacts
+**/.env
+**/.env.*
+**/.venv/
+scripts/init-postgres-prod.sql
+infrastructure/helm/values-local.yaml
+review/
+
+backups/
+scripts/init-postgres-staging.sql

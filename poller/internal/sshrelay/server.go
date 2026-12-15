@@ -41,6 +41,7 @@ type Server struct {
 	deviceStore  *store.DeviceStore
 	publisher    *bus.Publisher
 	sessions     map[string]*Session
+	pending      map[string]*Session
 	mu           sync.Mutex
 	idleTime     time.Duration
 	maxSessions  int
@@ -181,11 +182,17 @@ func (s *Server) handleSSH(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Check session limits before upgrading
-	if err := s.checkLimits(payload.UserID, payload.DeviceID); err != nil {
+	reservation := &Session{ID: uuid.NewString(), UserID: payload.UserID, DeviceID: payload.DeviceID}
+	if err := s.reserve(reservation); err != nil {
 		http.Error(w, err.Error(), http.StatusTooManyRequests)
 		return
 	}
 
+	defer func() {
+		s.mu.Lock()
+		delete(s.pending, reservation.ID)
+		s.mu.Unlock()
+	}()
 	// Upgrade to WebSocket
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{
 		OriginPatterns: []string{"*"}, // nginx handles origin validation
@@ -322,7 +329,7 @@ func (s *Server) handleSSH(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	sess := &Session{
-		ID:         uuid.New().String(),
+		ID:         reservation.ID,
 		DeviceID:   payload.DeviceID,
 		TenantID:   payload.TenantID,
 		UserID:     payload.UserID,
@@ -337,6 +344,7 @@ func (s *Server) handleSSH(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.mu.Lock()
+	delete(s.pending, reservation.ID)
 	s.sessions[sess.ID] = sess
 	s.mu.Unlock()
 
@@ -390,18 +398,37 @@ func (s *Server) checkLimits(userID, deviceID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if len(s.sessions) >= s.maxSessions {
+	return s.checkLimitsLocked(userID, deviceID)
+}
+
+func (s *Server) reserve(sess *Session) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.checkLimitsLocked(sess.UserID, sess.DeviceID); err != nil {
+		return err
+	}
+	if s.pending == nil {
+		s.pending = make(map[string]*Session)
+	}
+	s.pending[sess.ID] = sess
+	return nil
+}
+
+func (s *Server) checkLimitsLocked(userID, deviceID string) error {
+	if len(s.sessions)+len(s.pending) >= s.maxSessions {
 		return fmt.Errorf("max sessions exceeded")
 	}
 
 	userCount := 0
 	deviceCount := 0
-	for _, sess := range s.sessions {
-		if sess.UserID == userID {
-			userCount++
-		}
-		if sess.DeviceID == deviceID {
-			deviceCount++
+	for _, pool := range []map[string]*Session{s.sessions, s.pending} {
+		for _, sess := range pool {
+			if sess.UserID == userID {
+				userCount++
+			}
+			if sess.DeviceID == deviceID {
+				deviceCount++
+			}
 		}
 	}
 	if userCount >= s.maxPerUser {

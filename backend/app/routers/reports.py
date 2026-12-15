@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db, set_tenant_context
 from app.middleware.tenant_context import CurrentUser, get_current_user
-from app.services.report_service import generate_report
+from app.services.report_service import ReportBusyError, generate_report
 
 logger = structlog.get_logger(__name__)
 
@@ -127,6 +127,12 @@ async def generate_report_endpoint(
             date_to=body.date_to,
             fmt=body.format.value,
         )
+    except ReportBusyError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="A report is already being generated. Try again shortly.",
+            headers={"Retry-After": "5"},
+        ) from None
     except Exception as exc:
         logger.error("report_generation_failed", error=str(exc), report_type=body.type.value)
         raise HTTPException(

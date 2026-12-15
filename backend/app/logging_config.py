@@ -66,6 +66,9 @@ def configure_logging() -> None:
     root_logger = logging.getLogger()
     root_logger.handlers.clear()
     root_logger.addHandler(handler)
+    # HTTPX request summaries include full URLs, sometimes containing webhook secrets.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
     root_logger.setLevel(log_level)
 
     # Quiet down noisy libraries in dev

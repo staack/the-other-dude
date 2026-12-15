@@ -26,6 +26,7 @@ func DefaultSNMPConfig() SNMPConfig {
 // CompiledProfile is an in-memory representation of an snmp_profiles row
 // with its JSONB profile_data parsed into typed Go structs.
 type CompiledProfile struct {
+	TenantID   string // Empty only on verified system profiles.
 	ID         string
 	Name       string
 	PollGroups map[string]*PollGroup

@@ -114,3 +114,25 @@ func TestNormalizeConfig_Idempotency(t *testing.T) {
 func TestNormalizationVersion(t *testing.T) {
 	require.Equal(t, 1, NormalizationVersion, "NormalizationVersion should be 1")
 }
+
+func TestNormalizeConfig_BlankBoundaries(t *testing.T) {
+	for _, tt := range []struct{ input, want string }{
+		{"", ""},
+		{"\r\n  \n\t\n", ""},
+		{"\n \t\n  /ip route\t \n \n", "\n  /ip route\n"},
+		{"a\r\n \t\r\n\r\nb", "a\n\nb\n"},
+		{"# 2024/01/15 10:30:00 by RouterOS 7.14\r\n\r\n", ""},
+	} {
+		assert.Equal(t, tt.want, NormalizeConfig(tt.input), "input %q", tt.input)
+	}
+}
+
+func BenchmarkNormalizeConfig(b *testing.B) {
+	raw := "# 2024/01/15 10:30:00 by RouterOS 7.14\r\n\r\n" +
+		strings.Repeat("/ip route\r\nadd dst-address=10.0.0.0/24 gateway=192.0.2.1  \r\n\r\n\r\n", 1024)
+	b.ReportAllocs()
+	b.SetBytes(int64(len(raw)))
+	for b.Loop() {
+		NormalizeConfig(raw)
+	}
+}

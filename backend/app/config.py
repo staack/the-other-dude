@@ -14,14 +14,25 @@ KNOWN_INSECURE_DEFAULTS: dict[str, list[str]] = {
     "JWT_SECRET_KEY": [
         "change-this-in-production-use-a-long-random-string",
         "dev-jwt-secret-change-in-production",
+        "dev-jwt-secret-do-not-use-in-production-replace-me",
+        "CHANGE_ME_STAGING",
+        "",
         "CHANGE_ME_IN_PRODUCTION",
     ],
     "CREDENTIAL_ENCRYPTION_KEY": [
         "LLLjnfBZTSycvL2U07HDSxUeTtLxb9cZzryQl0R9E4w=",
         "CHANGE_ME_IN_PRODUCTION",
     ],
+    "WINBOX_WORKER_TOKEN": [
+        "dev-winbox-worker-token-replace-me",
+        "CHANGE_ME_IN_PRODUCTION",
+        "CHANGE_ME_STAGING",
+        "",
+    ],
     "OPENBAO_TOKEN": [
         "dev-openbao-token",
+        "CHANGE_ME_IN_PRODUCTION",
+        "CHANGE_ME_STAGING",
         "",
     ],
 }
@@ -37,13 +48,19 @@ def validate_production_settings(settings: "Settings") -> None:
         return
 
     for field, insecure_values in KNOWN_INSECURE_DEFAULTS.items():
-        actual = getattr(settings, field, None)
-        if actual in insecure_values:
+        actual = getattr(settings, field)
+        if field == "OPENBAO_TOKEN" and not actual and getattr(settings, "OPENBAO_TOKEN_FILE", ""):
+            continue
+        # The worker is optional. A configured token must not be a sample or whitespace.
+        if field == "WINBOX_WORKER_TOKEN" and actual == "":
+            continue
+        if actual.strip() in insecure_values:
             print(
                 f"FATAL: {field} uses a known insecure default in '{settings.ENVIRONMENT}' environment.\n"
                 f"Generate a secure value and set it in your .env.prod file.\n"
                 f'For JWT_SECRET_KEY: python -c "import secrets; print(secrets.token_urlsafe(64))"\n'
                 f'For CREDENTIAL_ENCRYPTION_KEY: python -c "import secrets, base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"\n'
+                f"For WINBOX_WORKER_TOKEN: generate a random shared token for API and worker.\n"
                 f"For OPENBAO_TOKEN: use the token from your OpenBao server (not the dev token)",
                 file=sys.stderr,
             )
@@ -61,10 +78,12 @@ class Settings(BaseSettings):
     # Environment (dev | staging | production)
     ENVIRONMENT: str = "dev"
 
+    NOTIFICATION_DESTINATIONS: dict[str, list[str | dict[str, str | list[str]]]] = {}
+    SSH_KNOWN_HOSTS: str = "/etc/tod/ssh-trust/known_hosts"
     # Database
-    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/tod"
+    DATABASE_URL: str = "postgresql+asyncpg://tod_service:service_password@localhost:5432/tod"
     # Sync URL used by Alembic only
-    SYNC_DATABASE_URL: str = "postgresql+psycopg2://postgres:postgres@localhost:5432/tod"
+    SYNC_DATABASE_URL: str = ""
 
     # App user for RLS enforcement (cannot bypass RLS)
     APP_USER_DATABASE_URL: str = "postgresql+asyncpg://app_user:app_password@localhost:5432/tod"
@@ -85,8 +104,8 @@ class Settings(BaseSettings):
     # JWT configuration
     JWT_SECRET_KEY: str = "change-this-in-production-use-a-long-random-string"
     JWT_ALGORITHM: str = "HS256"
-    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
-    JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=15, ge=1)
+    JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, ge=1)
 
     # Credential encryption key — must be 32 bytes, base64-encoded in env
     # Generate with: python -c "import secrets, base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"
@@ -95,6 +114,7 @@ class Settings(BaseSettings):
     # OpenBao Transit (KMS for per-tenant credential encryption)
     OPENBAO_ADDR: str = "http://localhost:8200"
     OPENBAO_TOKEN: str = ""
+    OPENBAO_TOKEN_FILE: str = ""
 
     # Shared secret the API presents to the WinBox worker's control API.
     # The worker refuses to start without one; keep the two in step.
@@ -153,7 +173,7 @@ class Settings(BaseSettings):
 
     # App settings
     APP_NAME: str = "TOD - The Other Dude"
-    APP_VERSION: str = "9.12.3"
+    APP_VERSION: str = "9.12.4"
     DEBUG: bool = False
 
     @field_validator("CREDENTIAL_ENCRYPTION_KEY")
@@ -182,6 +202,19 @@ class Settings(BaseSettings):
     def get_encryption_key_bytes(self) -> bytes:
         """Return the encryption key as raw bytes."""
         return base64.b64decode(self.CREDENTIAL_ENCRYPTION_KEY)
+
+    @property
+    def access_token_seconds(self) -> int:
+        return self.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60
+
+    @property
+    def refresh_token_seconds(self) -> int:
+        return self.JWT_REFRESH_TOKEN_EXPIRE_DAYS * 86400
+
+    @property
+    def secure_cookies(self) -> bool:
+        """Allow plain HTTP only when an origin requires it (including local dev)."""
+        return all(origin.lower().startswith("https://") for origin in self.get_cors_origins())
 
     def get_cors_origins(self) -> list[str]:
         """Return CORS origins as a list."""

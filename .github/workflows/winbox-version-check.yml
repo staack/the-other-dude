@@ -23,30 +23,28 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
-  check-and-open-pr:
-    name: Check for a new WinBox release
+  detect:
     runs-on: ubuntu-latest
-
+    outputs:
+      updated: ${{ steps.check.outputs.updated }}
+      version: ${{ steps.check.outputs.version }}
+      previous_version: ${{ steps.check.outputs.previous_version }}
+      sha256: ${{ steps.check.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
-
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}
 
       - name: Install dependencies
         working-directory: scripts/winbox_update
         run: |
-          pip install -r requirements.txt
+          pip install --only-binary=:all: --require-hashes -r requirements.lock
           python -m playwright install --with-deps chromium
 
       # Fails the job (non-zero exit) if MikroTik's download page doesn't
@@ -58,22 +56,52 @@ jobs:
         working-directory: scripts/winbox_update
         run: python check_version.py
 
-      - name: Create Pull Request
-        if: steps.check.outputs.updated == 'true'
-        uses: peter-evans/create-pull-request@v8
+  propose:
+    needs: detect
+    if: needs.detect.outputs.updated == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          persist-credentials: false
+      - name: Validate release metadata and update the pin
+        env:
+          VERSION_NEW: ${{ needs.detect.outputs.version }}
+          DIGEST: ${{ needs.detect.outputs.sha256 }}
+        run: |
+          python - <<'PYTHON'
+          import os, re, sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts/winbox_update")
+          from versioning import DockerfilePin, is_newer, read_dockerfile_pin, write_dockerfile_pin
+          path = Path("winbox-worker/Dockerfile")
+          version, digest = os.environ["VERSION_NEW"], os.environ["DIGEST"]
+          if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", version) or not re.fullmatch("[0-9a-f]{64}", digest):
+              raise SystemExit("Invalid release metadata")
+          if not is_newer(version, read_dockerfile_pin(path).version):
+              raise SystemExit("Release is already current")
+          write_dockerfile_pin(path, DockerfilePin(version, digest))
+          PYTHON
+
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03
+        with:
+          add-paths: winbox-worker/Dockerfile
           token: ${{ secrets.GITHUB_TOKEN }}
-          commit-message: "chore(winbox-worker): bump WinBox to ${{ steps.check.outputs.version }}"
+          commit-message: "chore(winbox-worker): bump WinBox to ${{ needs.detect.outputs.version }}"
           committer: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
-          branch: winbox-update/${{ steps.check.outputs.version }}
+          branch: winbox-update/${{ needs.detect.outputs.version }}
           delete-branch: true
-          title: "chore(winbox-worker): bump WinBox ${{ steps.check.outputs.previous_version }} -> ${{ steps.check.outputs.version }}"
+          title: "chore(winbox-worker): bump WinBox ${{ needs.detect.outputs.previous_version }} -> ${{ needs.detect.outputs.version }}"
           body: |
             Automated version bump opened by `.github/workflows/winbox-version-check.yml`.
 
-            - Previous version: `${{ steps.check.outputs.previous_version }}`
-            - New version: `${{ steps.check.outputs.version }}`
-            - SHA256 (verified against MikroTik's published `WinBox_Linux.zip.sha256` before this PR was opened): `${{ steps.check.outputs.sha256 }}`
+            - Previous version: `${{ needs.detect.outputs.previous_version }}`
+            - New version: `${{ needs.detect.outputs.version }}`
+            - SHA256 (verified against MikroTik's published `WinBox_Linux.zip.sha256` before this PR was opened): `${{ needs.detect.outputs.sha256 }}`
 
             The image build re-verifies this checksum independently --
             `winbox-worker/Dockerfile`'s `sha256sum -c` step fails the build

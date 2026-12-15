@@ -139,7 +139,7 @@ async def start_session_audit_subscriber() -> Optional[NATSClient]:
     """
     global _session_audit_client
 
-    logger.info("NATS session audit: connecting to %s", settings.NATS_URL)
+    logger.info("NATS session audit: connecting")
 
     nc = await nats.connect(
         settings.NATS_URL,
@@ -150,7 +150,7 @@ async def start_session_audit_subscriber() -> Optional[NATSClient]:
         disconnected_cb=_on_disconnected,
     )
 
-    logger.info("NATS session audit: connected to %s", settings.NATS_URL)
+    logger.info("NATS session audit: connected")
 
     js = nc.jetstream()
     await _subscribe_with_retry(js)

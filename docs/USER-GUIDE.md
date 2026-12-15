@@ -10,7 +10,7 @@ Fleet management platform for MikroTik RouterOS devices.
 
 1. Navigate to the portal URL provided by your administrator.
 2. Log in with the admin credentials created during initial deployment.
-3. Complete **security enrollment** — the portal uses zero-knowledge authentication, meaning your password never leaves your browser, so a unique Secret Key is generated for your account.
+3. Enroll in **Secret Key** sign-in. Use the password-only option for an eligible account awaiting enrollment or after recovery. Always use HTTPS.
 4. **Save your Emergency Kit PDF immediately.** This PDF contains your Secret Key, which you will need to log in from any new browser or device. Without it, you cannot recover access.
 5. Complete the **Setup Wizard** to create your first organization and add your first device.
 
@@ -159,6 +159,8 @@ Create threshold-based rules that fire when device metrics cross defined boundar
 
 ### Notification Channels
 
+Ask the operator to [approve each destination](DEPLOYMENT.md#trust-settings-for-the-9124-security-patch) for your organization. Test each channel after an upgrade, including existing webhook and SMTP channels.
+
 Alerts can be delivered through multiple channels:
 
 | Channel | Description |
@@ -196,6 +198,10 @@ Reports are generated as downloadable PDFs using server-side rendering.
 ---
 
 ## Security
+
+**Remember this device** saves a password-encrypted copy of the Secret Key in this browser. It defaults off on new devices. Sign in once on each previously enrolled browser to update older saved keys. Use **Settings → Password & Security → Forget this device** to remove a saved key. Keep your Emergency Kit offline.
+
+For automated SSH jobs, ask the operator to verify the router host key before the first connection and again after a replacement. A changed key stops the job.
 
 ### Zero-Knowledge Architecture
 

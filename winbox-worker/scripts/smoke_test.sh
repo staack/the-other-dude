@@ -29,8 +29,11 @@ cleanup() {
 trap cleanup EXIT
 
 echo "starting $IMAGE_REF as $CONTAINER_NAME"
-docker run -d --name "$CONTAINER_NAME" -p "${HOST_PORT}:9090" \
+docker run -d --name "$CONTAINER_NAME" -p "127.0.0.1:${HOST_PORT}:9090" \
   -e WINBOX_WORKER_TOKEN=smoke-test-token "$IMAGE_REF" >/dev/null
+
+echo "checking the worker does not ship Xpra TLS credentials"
+docker exec --user 0 "$CONTAINER_NAME" sh -ec 'test ! -e /etc/xpra/key.pem && test ! -e /etc/xpra/ssl-cert.pem'
 
 echo "waiting for /healthz"
 for _ in $(seq 1 30); do
@@ -64,6 +67,62 @@ if [ "$STATUS" != "active" ]; then
   echo "error: session did not reach active state (got: ${STATUS:-<none>})" >&2
   exit 1
 fi
+
+echo "checking Xpra HTML and binary WebSocket upgrade inside the worker"
+XPRA_PORT="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["xpra_ws_port"])' <<<"$CREATE_RESPONSE")"
+# Exercise the same endpoints as the API proxy without publishing a session port.
+docker exec -i "$CONTAINER_NAME" python3 - "$XPRA_PORT" <<'PY'
+import base64
+import hashlib
+import http.client
+import os
+import sys
+import time
+from contextlib import closing
+
+port = int(sys.argv[1])
+if not 1 <= port <= 65535:
+    sys.exit("invalid Xpra port")
+
+
+def check_xpra():
+    with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=2)) as conn:
+        conn.request("GET", "/index.html")
+        page = conn.getresponse()
+        if page.status != 200 or b"client.js" not in page.read().lower():
+            raise ValueError(f"missing Xpra HTML client (HTTP {page.status})")
+
+    key = base64.b64encode(os.urandom(16)).decode()
+    expected = base64.b64encode(hashlib.sha1(
+        (key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()
+    ).digest()).decode()
+    with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=2)) as conn:
+        conn.request("GET", "/", headers={
+            "Connection": "Upgrade",
+            "Upgrade": "websocket",
+            "Sec-WebSocket-Version": "13",
+            "Sec-WebSocket-Protocol": "binary",
+            "Sec-WebSocket-Key": key,
+        })
+        response = conn.getresponse()
+        if (response.status != 101
+                or response.getheader("Upgrade", "").lower() != "websocket"
+                or response.getheader("Sec-WebSocket-Accept") != expected
+                or response.getheader("Sec-WebSocket-Protocol") != "binary"):
+            raise ValueError(f"invalid Xpra binary WebSocket upgrade (HTTP {response.status})")
+
+
+# The worker marks the session active as soon as its TCP port accepts connections.
+deadline = time.monotonic() + 10
+while True:
+    try:
+        check_xpra()
+        break
+    except (OSError, http.client.HTTPException, ValueError) as error:
+        if time.monotonic() >= deadline:
+            sys.exit(f"Xpra readiness failed: {error}")
+        time.sleep(0.25)
+PY
 
 echo "confirming the WinBox process is actually running inside the container"
 if ! docker exec "$CONTAINER_NAME" pgrep -f WinBox >/dev/null 2>&1; then

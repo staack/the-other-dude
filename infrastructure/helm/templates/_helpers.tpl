@@ -64,36 +64,62 @@ Component selector labels — call with: include "tod.componentSelectorLabels" (
 app.kubernetes.io/component: {{ .component }}
 {{- end }}
 
+{{- define "tod.apiTokenSecret" -}}
+{{- default (printf "%s-openbao-api" (include "tod.fullname" .)) .Values.openbao.apiTokenSecret }}
+{{- end }}
+
+{{- define "tod.pollerTokenSecret" -}}
+{{- default (printf "%s-openbao-poller" (include "tod.fullname" .)) .Values.openbao.pollerTokenSecret }}
+{{- end }}
+
+{{/* Require explicit, distinct login roles. Never include DSNs in validation errors. */}}
+{{- define "tod.validateExternalDatabase" -}}
+{{- $roles := dict }}
+{{- range $key := list "externalUrl" "externalServiceUrl" "externalAppUrl" "externalPollerUrl" }}
+  {{- $url := index $.Values.postgres $key | default "" }}
+  {{- $scheme := ternary "postgres(ql)?" "postgresql[+]asyncpg" (eq $key "externalPollerUrl") }}
+  {{- $pattern := printf "^%s://[a-zA-Z0-9_.-]+(:[^@/?#[:space:]]*)?@[^@/?#[:space:]]+/[^?#[:space:]]+" $scheme }}
+  {{- if or (not (regexMatch $pattern $url)) (regexMatch "(?i)[?&](user|role)=" $url) }}
+    {{- fail (printf "postgres.%s must specify a PostgreSQL URL with a login role, host and database. See chart README." $key) }}
+  {{- end }}
+  {{- $role := regexFind "^[a-zA-Z0-9_.-]+" (regexReplaceAll "^[^:]+://" $url "") }}
+  {{- if hasKey $roles $role }}
+    {{- fail "External PostgreSQL requires distinct migration, service, application and poller roles" }}
+  {{- end }}
+  {{- $_ := set $roles $role true }}
+{{- end }}
+{{- end }}
+
+{{/* Query escaping uses '+' for spaces, while URL userinfo needs '%20'. */}}
+{{- define "tod.urlPassword" -}}
+{{- . | urlquery | replace "+" "%20" }}
+{{- end }}
+
 {{/*
-Database URL (superuser, async — used by API for runtime queries).
+Database URL (superuser, async — migration container only).
 */}}
 {{- define "tod.databaseUrl" -}}
 {{- if .Values.postgres.enabled }}
-{{- printf "postgresql+asyncpg://%s:%s@%s-postgres:%d/%s" .Values.postgres.auth.username .Values.secrets.dbPassword (include "tod.fullname" .) (int .Values.postgres.service.port) .Values.postgres.auth.database }}
+{{- printf "postgresql+asyncpg://%s:%s@%s-postgres:%d/%s" .Values.postgres.auth.username (include "tod.urlPassword" .Values.secrets.dbPassword) (include "tod.fullname" .) (int .Values.postgres.service.port) .Values.postgres.auth.database }}
 {{- else }}
 {{- .Values.postgres.externalUrl }}
 {{- end }}
 {{- end }}
 
-{{/*
-Database URL (superuser, sync — for Alembic migrations).
-*/}}
-{{- define "tod.syncDatabaseUrl" -}}
+{{/* Database URL for the cross-tenant DML service login. */}}
+{{- define "tod.serviceDatabaseUrl" -}}
 {{- if .Values.postgres.enabled }}
-{{- printf "postgresql+psycopg2://%s:%s@%s-postgres:%d/%s" .Values.postgres.auth.username .Values.secrets.dbPassword (include "tod.fullname" .) (int .Values.postgres.service.port) .Values.postgres.auth.database }}
+{{- printf "postgresql+asyncpg://tod_service:%s@%s-postgres:%d/%s" (include "tod.urlPassword" .Values.secrets.dbServicePassword) (include "tod.fullname" .) (int .Values.postgres.service.port) .Values.postgres.auth.database }}
 {{- else }}
-{{- .Values.postgres.externalUrl | replace "asyncpg" "psycopg2" }}
+{{- .Values.postgres.externalServiceUrl }}
 {{- end }}
 {{- end }}
 
-{{/*
-Database URL (app_user, RLS-enforced — used by API for tenant-scoped queries).
-*/}}
 {{- define "tod.appUserDatabaseUrl" -}}
 {{- if .Values.postgres.enabled }}
-{{- printf "postgresql+asyncpg://%s:%s@%s-postgres:%d/%s" .Values.postgres.auth.appUsername .Values.secrets.dbAppPassword (include "tod.fullname" .) (int .Values.postgres.service.port) .Values.postgres.auth.database }}
+{{- printf "postgresql+asyncpg://%s:%s@%s-postgres:%d/%s" .Values.postgres.auth.appUsername (include "tod.urlPassword" .Values.secrets.dbAppPassword) (include "tod.fullname" .) (int .Values.postgres.service.port) .Values.postgres.auth.database }}
 {{- else }}
-{{- .Values.postgres.externalUrl }}
+{{- .Values.postgres.externalAppUrl }}
 {{- end }}
 {{- end }}
 
@@ -102,9 +128,9 @@ Database URL (poller_user, bypasses RLS — uses postgres:// not postgresql+asyn
 */}}
 {{- define "tod.pollerDatabaseUrl" -}}
 {{- if .Values.postgres.enabled }}
-{{- printf "postgres://poller_user:%s@%s-postgres:%d/%s" .Values.secrets.dbPollerPassword (include "tod.fullname" .) (int .Values.postgres.service.port) .Values.postgres.auth.database }}
+{{- printf "postgres://poller_user:%s@%s-postgres:%d/%s" (include "tod.urlPassword" .Values.secrets.dbPollerPassword) (include "tod.fullname" .) (int .Values.postgres.service.port) .Values.postgres.auth.database }}
 {{- else }}
-{{- .Values.postgres.externalPollerUrl | default .Values.postgres.externalUrl }}
+{{- .Values.postgres.externalPollerUrl }}
 {{- end }}
 {{- end }}
 
@@ -124,9 +150,17 @@ NATS URL.
 */}}
 {{- define "tod.natsUrl" -}}
 {{- if .Values.nats.enabled }}
-{{- printf "nats://%s-nats:%d" (include "tod.fullname" .) (int .Values.nats.service.port) }}
+{{- printf "nats://api:%s@%s-nats:%d" (include "tod.urlPassword" (required "nats.apiPassword is required" .Values.nats.apiPassword)) (include "tod.fullname" .) (int .Values.nats.service.port) }}
 {{- else }}
-{{- .Values.nats.externalUrl | default "nats://localhost:4222" }}
+{{- required "nats.externalUrl is required" .Values.nats.externalUrl }}
+{{- end }}
+{{- end }}
+
+{{- define "tod.pollerNatsUrl" -}}
+{{- if .Values.nats.enabled }}
+{{- printf "nats://poller:%s@%s-nats:%d" (include "tod.urlPassword" (required "nats.pollerPassword is required" .Values.nats.pollerPassword)) (include "tod.fullname" .) (int .Values.nats.service.port) }}
+{{- else }}
+{{- required "nats.externalPollerUrl is required" .Values.nats.externalPollerUrl }}
 {{- end }}
 {{- end }}
 

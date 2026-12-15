@@ -82,7 +82,8 @@ func NewProfileCache(db *pgxpool.Pool, refreshInterval time.Duration) *ProfileCa
 // profile_data into typed Go structs, and replaces the in-memory cache
 // atomically under a write lock.
 func (c *ProfileCache) Load(ctx context.Context) error {
-	const query = `SELECT id::text, name, sys_object_id, profile_data FROM snmp_profiles`
+	const query = `SELECT id::text, name, sys_object_id, profile_data, COALESCE(tenant_id::text, '')
+        FROM snmp_profiles WHERE (tenant_id IS NULL AND is_system) OR (tenant_id IS NOT NULL AND NOT is_system)`
 
 	rows, err := c.db.Query(ctx, query)
 	if err != nil {
@@ -98,10 +99,11 @@ func (c *ProfileCache) Load(ctx context.Context) error {
 		var (
 			id          string
 			name        string
+			tenantID    string
 			sysObjectID *string
 			profileData []byte
 		)
-		if err := rows.Scan(&id, &name, &sysObjectID, &profileData); err != nil {
+		if err := rows.Scan(&id, &name, &sysObjectID, &profileData, &tenantID); err != nil {
 			return fmt.Errorf("scanning snmp_profiles row: %w", err)
 		}
 
@@ -113,16 +115,17 @@ func (c *ProfileCache) Load(ctx context.Context) error {
 		}
 		compiled.ID = id
 		compiled.Name = name
+		compiled.TenantID = tenantID
 		profiles[id] = compiled
 
-		if sysObjectID != nil && *sysObjectID != "" {
+		if tenantID == "" && sysObjectID != nil && *sysObjectID != "" {
 			entries = append(entries, sysOIDEntry{
 				Prefix:    *sysObjectID,
 				ProfileID: id,
 			})
 		}
 
-		if name == "generic-snmp" {
+		if tenantID == "" && name == "generic-snmp" {
 			genericID = id
 		}
 	}
@@ -148,10 +151,14 @@ func (c *ProfileCache) Load(ctx context.Context) error {
 
 // Get returns the compiled profile for the given UUID, or nil if not found.
 // Lookup is O(1) from the in-memory map.
-func (c *ProfileCache) Get(profileID string) *CompiledProfile {
+func (c *ProfileCache) Get(tenantID, profileID string) *CompiledProfile {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.profiles[profileID]
+	profile := c.profiles[profileID]
+	if profile != nil && profile.TenantID != "" && profile.TenantID != tenantID {
+		return nil
+	}
+	return profile
 }
 
 // GetGenericID returns the profile ID of the generic-snmp fallback profile.

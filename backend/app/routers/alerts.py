@@ -915,8 +915,10 @@ async def test_notification_channel(
             raise HTTPException(422, "Test notification delivery failed")
     except HTTPException:
         raise
-    except Exception as exc:
-        raise HTTPException(422, f"Test notification failed: {str(exc)}")
+    except Exception:
+        raise HTTPException(
+            422, "Test notification failed. Verify the receiver and tenant allowlist."
+        ) from None
 
 
 # =========================================================================

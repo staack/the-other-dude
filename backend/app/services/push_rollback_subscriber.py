@@ -109,7 +109,7 @@ async def start_push_rollback_subscriber() -> Optional[Any]:
 
     global _nc
     try:
-        logger.info("NATS push-rollback: connecting to %s", settings.NATS_URL)
+        logger.info("NATS push-rollback: connecting")
         _nc = await nats.connect(settings.NATS_URL)
         js = _nc.jetstream()
         await js.subscribe(

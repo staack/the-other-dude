@@ -11,35 +11,17 @@ arrives from the Go poller without tenant context in the DB session.
 import asyncio
 import json
 import logging
-from datetime import datetime, timezone
 from typing import Optional
 
 import nats
 from nats.js import JetStreamContext
 from nats.aio.client import Client as NATSClient
-from sqlalchemy import text
 
 from app.config import settings
 from app.database import AdminAsyncSessionLocal
+from app.services.metric_ingestion import insert_metric_rows, parse_timestamp
 
 logger = logging.getLogger(__name__)
-
-_wireless_reg_client: Optional[NATSClient] = None
-
-
-# =============================================================================
-# HELPERS
-# =============================================================================
-
-
-def _parse_timestamp(val: str | None) -> datetime:
-    """Parse an ISO 8601 / RFC 3339 timestamp string into a datetime object."""
-    if not val:
-        return datetime.now(timezone.utc)
-    try:
-        return datetime.fromisoformat(val.replace("Z", "+00:00"))
-    except (ValueError, AttributeError):
-        return datetime.now(timezone.utc)
 
 
 # =============================================================================
@@ -55,20 +37,21 @@ async def _insert_registrations(session, data: dict) -> None:
 
     device_id = data.get("device_id")
     tenant_id = data.get("tenant_id")
-    collected_at = _parse_timestamp(data.get("collected_at"))
+    collected_at = parse_timestamp(data.get("collected_at"))
 
-    for reg in registrations:
-        await session.execute(
-            text("""
-                INSERT INTO wireless_registrations
-                    (time, device_id, tenant_id, interface, mac_address, signal_strength,
-                     tx_ccq, tx_rate, rx_rate, uptime, distance, last_ip,
-                     tx_signal_strength, bytes)
-                VALUES
-                    (:time, :device_id, :tenant_id, :interface, :mac_address, :signal_strength,
-                     :tx_ccq, :tx_rate, :rx_rate, :uptime, :distance, :last_ip,
-                     :tx_signal_strength, :bytes)
-            """),
+    await insert_metric_rows(
+        session,
+        """
+            INSERT INTO wireless_registrations
+                (time, device_id, tenant_id, interface, mac_address, signal_strength,
+                 tx_ccq, tx_rate, rx_rate, uptime, distance, last_ip,
+                 tx_signal_strength, bytes)
+            VALUES
+                (:time, :device_id, :tenant_id, :interface, :mac_address, :signal_strength,
+                 :tx_ccq, :tx_rate, :rx_rate, :uptime, :distance, :last_ip,
+                 :tx_signal_strength, :bytes)
+        """,
+        (
             {
                 "time": collected_at,
                 "device_id": device_id,
@@ -84,8 +67,10 @@ async def _insert_registrations(session, data: dict) -> None:
                 "last_ip": reg.get("last_ip"),
                 "tx_signal_strength": reg.get("tx_signal_strength"),
                 "bytes": reg.get("bytes"),
-            },
-        )
+            }
+            for reg in registrations
+        ),
+    )
 
 
 async def _insert_rf_stats(session, data: dict) -> None:
@@ -96,18 +81,19 @@ async def _insert_rf_stats(session, data: dict) -> None:
 
     device_id = data.get("device_id")
     tenant_id = data.get("tenant_id")
-    collected_at = _parse_timestamp(data.get("collected_at"))
+    collected_at = parse_timestamp(data.get("collected_at"))
 
-    for stat in rf_stats:
-        await session.execute(
-            text("""
-                INSERT INTO rf_monitor_stats
-                    (time, device_id, tenant_id, interface, noise_floor, channel_width,
-                     tx_power, registered_clients)
-                VALUES
-                    (:time, :device_id, :tenant_id, :interface, :noise_floor, :channel_width,
-                     :tx_power, :registered_clients)
-            """),
+    await insert_metric_rows(
+        session,
+        """
+            INSERT INTO rf_monitor_stats
+                (time, device_id, tenant_id, interface, noise_floor, channel_width,
+                 tx_power, registered_clients)
+            VALUES
+                (:time, :device_id, :tenant_id, :interface, :noise_floor, :channel_width,
+                 :tx_power, :registered_clients)
+        """,
+        (
             {
                 "time": collected_at,
                 "device_id": device_id,
@@ -117,8 +103,10 @@ async def _insert_rf_stats(session, data: dict) -> None:
                 "channel_width": stat.get("channel_width"),
                 "tx_power": stat.get("tx_power"),
                 "registered_clients": stat.get("registered_clients"),
-            },
-        )
+            }
+            for stat in rf_stats
+        ),
+    )
 
 
 # =============================================================================
@@ -212,9 +200,7 @@ async def start_wireless_registration_subscriber() -> Optional[NATSClient]:
     Returns the NATS connection (must be passed to stop_wireless_registration_subscriber
     on shutdown).
     """
-    global _wireless_reg_client
-
-    logger.info("NATS wireless registrations: connecting to %s", settings.NATS_URL)
+    logger.info("NATS wireless registrations: connecting")
 
     nc = await nats.connect(
         settings.NATS_URL,
@@ -225,12 +211,11 @@ async def start_wireless_registration_subscriber() -> Optional[NATSClient]:
         disconnected_cb=_on_disconnected,
     )
 
-    logger.info("NATS wireless registrations: connected to %s", settings.NATS_URL)
+    logger.info("NATS wireless registrations: connected")
 
     js = nc.jetstream()
     await _subscribe_with_retry(js)
 
-    _wireless_reg_client = nc
     return nc
 
 

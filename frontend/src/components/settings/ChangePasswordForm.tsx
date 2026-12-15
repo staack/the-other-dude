@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { useAuth } from '@/lib/auth'
 import { authApi } from '@/lib/api'
 import { keyStore } from '@/lib/crypto/keyStore'
+import { proveAccount, decodeBase64 } from '@/lib/crypto/accountProof'
 import { deriveKeysInWorker } from '@/lib/crypto/keys'
 import { computeVerifier } from '@/lib/crypto/srp'
 import { getErrorMessage } from '@/lib/errors'
@@ -33,9 +34,10 @@ function toBase64(buf: ArrayBuffer | Uint8Array): string {
   return btoa(binary)
 }
 
-export function ChangePasswordForm() {
+export function ChangePasswordForm({ remembered = false }: { remembered?: boolean }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const [secretKey, setSecretKey] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -71,12 +73,9 @@ export function ChangePasswordForm() {
       if (isSrpUser) {
         // SRP user: re-derive verifier with new password
         const email = user!.email
-        const secretKeyBytes = await keyStore.getSecretKey(email)
-        if (!secretKeyBytes) {
-          setError('Secret Key not found on this device. Cannot change password.')
-          setIsSubmitting(false)
-          return
-        }
+        const proof = await proveAccount(email, currentPassword, 'change-password', secretKey)
+        const { secretKeyBytes, bundle } = proof
+        if (!bundle) throw new Error('Your existing encrypted key set is unavailable.')
 
         // Generate new salts for the new key derivation
         const pbkdf2Salt = crypto.getRandomValues(new Uint8Array(32))
@@ -98,34 +97,37 @@ export function ChangePasswordForm() {
         const srpXHex = toHex(srpX)
         const verifierHex = computeVerifier(srpXHex)
 
-        // Generate new RSA keypair and wrap with new AUK
-        const keyPair = await crypto.subtle.generateKey(
-          { name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
-          true,
-          ['encrypt', 'decrypt'],
-        )
-        const publicKeyBuffer = await crypto.subtle.exportKey('spki', keyPair.publicKey)
+        // Change only the wrapping key so existing encrypted data remains readable.
+        const privateKey = await crypto.subtle.unwrapKey('pkcs8', decodeBase64(bundle.encrypted_private_key),
+          proof.auk, { name: 'AES-GCM', iv: decodeBase64(bundle.private_key_nonce) },
+          { name: 'RSA-OAEP', hash: 'SHA-256' }, true, ['decrypt'])
+        const vaultKey = await crypto.subtle.unwrapKey('raw', decodeBase64(bundle.encrypted_vault_key),
+          proof.auk, { name: 'AES-GCM', iv: decodeBase64(bundle.vault_key_nonce) },
+          { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt'])
         const privateKeyNonce = crypto.getRandomValues(new Uint8Array(12))
-        const wrappedPrivateKey = await crypto.subtle.wrapKey('pkcs8', keyPair.privateKey, auk, { name: 'AES-GCM', iv: privateKeyNonce })
-
-        // Generate and wrap new vault key
-        const vaultKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt'])
         const vaultKeyNonce = crypto.getRandomValues(new Uint8Array(12))
+        const wrappedPrivateKey = await crypto.subtle.wrapKey('pkcs8', privateKey, auk, { name: 'AES-GCM', iv: privateKeyNonce })
         const wrappedVaultKey = await crypto.subtle.wrapKey('raw', vaultKey, auk, { name: 'AES-GCM', iv: vaultKeyNonce })
 
         await authApi.changePassword({
-          current_password: currentPassword,
-          new_password: newPassword,
+          reauth_token: proof.token,
           new_srp_salt: srpSaltHex,
           new_srp_verifier: verifierHex,
           encrypted_private_key: toBase64(wrappedPrivateKey),
           private_key_nonce: toBase64(privateKeyNonce),
           encrypted_vault_key: toBase64(wrappedVaultKey),
           vault_key_nonce: toBase64(vaultKeyNonce),
-          public_key: toBase64(publicKeyBuffer),
+          public_key: bundle.public_key,
           pbkdf2_salt: toBase64(pbkdf2Salt),
           hkdf_salt: toBase64(hkdfSalt),
         })
+        if (remembered) {
+          try {
+            await keyStore.storeSecretKey(email, secretKeyBytes, newPassword, true)
+          } catch {
+            toast.error('Password changed. Use your Emergency Kit for the next sign-in.')
+          }
+        }
       } else {
         // Legacy bcrypt user
         await authApi.changePassword({
@@ -142,7 +144,7 @@ export function ChangePasswordForm() {
     } finally {
       setIsSubmitting(false)
     }
-  }, [currentPassword, newPassword, confirmPassword, isSrpUser, user, logout, navigate])
+  }, [currentPassword, newPassword, confirmPassword, isSrpUser, user, logout, navigate, secretKey, remembered])
 
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
@@ -159,6 +161,13 @@ export function ChangePasswordForm() {
         />
       </div>
 
+      {isSrpUser && !remembered && (
+        <div className="space-y-1.5">
+          <Label htmlFor="change-secret-key">Secret Key from your Emergency Kit</Label>
+          <Input id="change-secret-key" type="password" autoComplete="off" required
+            value={secretKey} onChange={e => setSecretKey(e.target.value)} />
+        </div>
+      )}
       <div className="space-y-1.5">
         <Label htmlFor="new-password">New Password</Label>
         <Input

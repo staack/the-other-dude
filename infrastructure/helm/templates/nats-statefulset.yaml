@@ -1,5 +1,13 @@
 {{- if .Values.nats.enabled }}
 ---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tod.fullname" . }}-nats-config
+data:
+  tod.conf: |
+{{ .Files.Get "files/nats.conf" | indent 4 }}
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -21,13 +29,15 @@ spec:
         - name: nats
           image: "{{ .Values.nats.image.repository }}:{{ .Values.nats.image.tag }}"
           imagePullPolicy: {{ .Values.nats.image.pullPolicy }}
-          command:
-            - nats-server
-            - --jetstream
-            - --store_dir
-            - /data
-            - -m
-            - "8222"
+          command: ["nats-server", "-c", "/etc/nats/tod.conf"]
+          env:
+            {{- range $key := list "NATS_API_PASSWORD" "NATS_POLLER_PASSWORD" }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tod.fullname" $ }}-secrets
+                  key: {{ $key }}
+            {{- end }}
           ports:
             - name: client
               containerPort: 4222
@@ -36,6 +46,9 @@ spec:
               containerPort: 8222
               protocol: TCP
           volumeMounts:
+            - name: nats-config
+              mountPath: /etc/nats
+              readOnly: true
             - name: nats-data
               mountPath: /data
           livenessProbe:
@@ -46,12 +59,16 @@ spec:
             periodSeconds: 10
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /healthz?js-enabled-only=true
               port: 8222
             initialDelaySeconds: 5
             periodSeconds: 5
           resources:
             {{- toYaml .Values.nats.resources | nindent 12 }}
+      volumes:
+        - name: nats-config
+          configMap:
+            name: {{ include "tod.fullname" . }}-nats-config
   volumeClaimTemplates:
     - metadata:
         name: nats-data

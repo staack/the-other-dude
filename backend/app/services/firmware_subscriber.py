@@ -156,7 +156,7 @@ async def start_firmware_subscriber() -> Optional[NATSClient]:
     """
     global _firmware_client
 
-    logger.info("NATS firmware: connecting to %s", settings.NATS_URL)
+    logger.info("NATS firmware: connecting")
 
     nc = await nats.connect(
         settings.NATS_URL,
@@ -167,7 +167,7 @@ async def start_firmware_subscriber() -> Optional[NATSClient]:
         disconnected_cb=_on_disconnected,
     )
 
-    logger.info("NATS firmware: connected to %s", settings.NATS_URL)
+    logger.info("NATS firmware: connected")
 
     js = nc.jetstream()
     await _subscribe_with_retry(js)

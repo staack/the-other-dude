@@ -4,7 +4,10 @@ All email sending (system emails, alert notifications) goes through this module.
 Supports TLS, STARTTLS, and plain SMTP. Handles Transit + legacy Fernet password decryption.
 """
 
+import asyncio
+import ipaddress
 import logging
+import socket
 from email.message import EmailMessage
 from typing import Optional
 
@@ -24,6 +27,7 @@ class SMTPConfig:
         password: Optional[str] = None,
         use_tls: bool = False,
         from_address: str = "noreply@example.com",
+        delivery_address: str | None = None,
     ):
         self.host = host
         self.port = port
@@ -31,6 +35,7 @@ class SMTPConfig:
         self.password = password
         self.use_tls = use_tls
         self.from_address = from_address
+        self.delivery_address = delivery_address
 
 
 async def send_email(
@@ -69,15 +74,24 @@ async def send_email(
     else:
         use_tls, start_tls = False, False
 
-    await aiosmtplib.send(
-        msg,
+    options = dict(
         hostname=smtp_config.host,
-        port=smtp_config.port,
         username=smtp_config.user or None,
         password=smtp_config.password or None,
         use_tls=use_tls,
         start_tls=start_tls,
     )
+    if smtp_config.delivery_address is None:
+        await aiosmtplib.send(msg, port=smtp_config.port, **options)
+        return
+    address = ipaddress.ip_address(smtp_config.delivery_address)
+    family = socket.AF_INET6 if address.version == 6 else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as sock:
+        sock.setblocking(False)
+        await asyncio.wait_for(
+            asyncio.get_running_loop().sock_connect(sock, (str(address), smtp_config.port)), 10
+        )
+        await aiosmtplib.send(msg, sock=sock, **options)
 
 
 async def test_smtp_connection(smtp_config: SMTPConfig) -> dict:
