@@ -148,7 +148,7 @@ describe('LoginPage', () => {
   it('renders branding elements', () => {
     render(<LoginPage />)
 
-    expect(screen.getByText('TOD - The Other Dude')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'The Other Dude' })).toBeInTheDocument()
     expect(screen.getByText('MikroTik Fleet Management')).toBeInTheDocument()
   })
 

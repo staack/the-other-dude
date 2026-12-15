@@ -10,6 +10,10 @@ the chaos of juggling WinBox sessions and SSH terminals across hundreds of route
 with a single, centralized web interface -- fleet visibility, configuration management,
 real-time monitoring, and zero-knowledge security, all self-hosted on your infrastructure.
 
+## 9.13 development preview
+
+The [operations workspace](docs/USER-GUIDE.md#operations-preview) adds Line map, Shift log and Scope. Beacon and Sonar share the same layout in the portal and on the website. See the [design and review notes](docs/DESIGN.md). The installation commands below still target the released version.
+
 ---
 
 ## Key Features

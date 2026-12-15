@@ -11,10 +11,10 @@ import { toast } from '@/components/ui/toast'
 import { TableSkeleton } from '@/components/ui/page-skeleton'
 
 const ROLE_COLORS: Record<string, string> = {
-  super_admin: '#7c3aed',
-  tenant_admin: '#2563eb',
-  operator: '#059669',
-  viewer: '#6b7280',
+  super_admin: 'hsl(var(--chart-6))',
+  tenant_admin: 'hsl(var(--info))',
+  operator: 'hsl(var(--success))',
+  viewer: 'hsl(var(--unknown))',
 }
 
 const ROLE_LABELS: Record<string, string> = {

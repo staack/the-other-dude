@@ -34,41 +34,42 @@ function buildEmergencyKitHTML(email: string, secretKey: string, signinUrl: stri
 <style>
 @page { size: A4; margin: 0; }
 * { margin: 0; padding: 0; box-sizing: border-box; }
-body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #1E293B; background: white; line-height: 1.5; }
+body { font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #1E293B; background: white; line-height: 1.5; }
 .page { width: 210mm; min-height: 297mm; padding: 0; position: relative; }
-.header { background: #0F172A; color: white; padding: 32px 40px; display: flex; align-items: center; gap: 16px; }
-.logo { width: 48px; height: 48px; background: #38BDF8; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; color: #0F172A; flex-shrink: 0; }
+.header { background: #143CBD; color: white; padding: 32px 40px; display: flex; align-items: center; gap: 16px; }
+.logo { width: 48px; height: 48px; background: white; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; color: #102040; flex-shrink: 0; }
 .header-text h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.025em; }
-.header-text p { font-size: 13px; color: #94A3B8; margin-top: 2px; }
+.header-text p { font-size: 13px; color: #D7E4FF; margin-top: 2px; }
 .content { padding: 32px 40px; }
 .warning-box { background: #FEF3C7; border: 1px solid #FCD34D; border-radius: 8px; padding: 16px 20px; margin-bottom: 28px; font-size: 13px; color: #92400E; line-height: 1.6; }
 .warning-box strong { display: block; margin-bottom: 4px; font-size: 14px; }
 .field { margin-bottom: 20px; }
 .field-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #64748B; margin-bottom: 6px; }
-.field-value { font-size: 15px; color: #0F172A; padding: 10px 14px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; }
-.secret-key-box { border: 2px dashed #38BDF8; border-radius: 8px; padding: 18px 20px; text-align: center; background: #F0F9FF; margin-bottom: 20px; }
+.field-value { font-size: 15px; color: #102040; padding: 10px 14px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; }
+.secret-key-box { border: 2px dashed #1D4ACD; border-radius: 8px; padding: 18px 20px; text-align: center; background: #F0F9FF; margin-bottom: 20px; }
 .secret-key-box .field-label { margin-bottom: 10px; }
-.secret-key-value { font-family: 'SF Mono', 'Fira Code', Consolas, 'Courier New', monospace; font-size: 20px; font-weight: 600; letter-spacing: 0.05em; color: #0F172A; }
+.secret-key-value { font-family: 'IBM Plex Mono', 'SF Mono', 'Fira Code', Consolas, 'Courier New', monospace; font-size: 20px; font-weight: 600; letter-spacing: 0.05em; color: #102040; }
 .write-in { margin-bottom: 28px; }
 .write-in .field-label { margin-bottom: 8px; }
 .write-line { border-bottom: 1px solid #CBD5E1; height: 32px; }
 .separator { border: none; border-top: 1px solid #E2E8F0; margin: 24px 0; }
 .instructions { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 20px 24px; margin-bottom: 28px; }
-.instructions h3 { font-size: 14px; font-weight: 600; color: #0F172A; margin-bottom: 12px; }
+.instructions h3 { font-size: 14px; font-weight: 600; color: #102040; margin-bottom: 12px; }
 .instructions ul { list-style: none; padding: 0; }
 .instructions li { font-size: 13px; color: #475569; padding: 5px 0 5px 20px; position: relative; line-height: 1.5; }
-.instructions li::before { content: ''; position: absolute; left: 0; top: 12px; width: 6px; height: 6px; background: #38BDF8; border-radius: 50%; }
+.instructions li::before { content: ''; position: absolute; left: 0; top: 12px; width: 6px; height: 6px; background: #1D4ACD; border-radius: 50%; }
 .instructions li.warning { color: #B91C1C; font-weight: 500; }
 .instructions li.warning::before { background: #EF4444; }
 .footer { position: absolute; bottom: 0; left: 0; right: 0; padding: 16px 40px; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-between; align-items: center; }
-.footer-text { font-size: 11px; color: #94A3B8; }
-.footer-accent { font-size: 11px; color: #38BDF8; font-weight: 600; }
+.footer-text { font-size: 11px; color: #526682; }
+.footer-accent { font-size: 11px; color: #1D4ACD; font-weight: 600; }
 </style>
 </head>
 <body>
 <div class="page">
   <div class="header">
-    <div class="logo">T</div>
+    <div class="logo"><svg width="42" height="42" viewBox="0 0 40 40"><path fill="none" stroke="currentColor" stroke-width="2.8" d="M20 2 38 20 20 38 2 20Z M20 9 31 20 20 31 9 20Z"/>
+    <path fill="currentColor" d="m20 13 2.7 4.3L27 20l-4.3 2.7L20 27l-2.7-4.3L13 20l4.3-2.7z"/></svg></div>
     <div class="header-text">
       <h1>Emergency Kit</h1>
       <p>TOD Zero-Knowledge Recovery</p>
@@ -192,8 +193,8 @@ export function EmergencyKitDialog({
       >
         <DialogHeader>
           <div className="flex items-center gap-3 mb-1">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-500/10">
-              <ShieldAlert className="h-5 w-5 text-amber-500" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-warning/10">
+              <ShieldAlert className="h-5 w-5 text-warning" />
             </div>
             <DialogTitle className="text-lg">Save Your Emergency Kit</DialogTitle>
           </div>

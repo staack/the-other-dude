@@ -2,49 +2,7 @@
 @font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('fonts/ibm-plex-mono-v20-latin-regular.woff2') format('woff2'); }
 @font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url('fonts/ibm-plex-mono-v20-latin-500.woff2') format('woff2'); }
 
-/* ==========================================================================
-   TOD - The Other Dude
-   Fleet Management Platform for MikroTik RouterOS
-
-   Premium stylesheet — Deep Space design system
-   ========================================================================== */
-
-/* --------------------------------------------------------------------------
-   0. CSS Custom Properties
-   -------------------------------------------------------------------------- */
-
-:root {
-  /* Landing page — Deep Space */
-  --bg-deep: #111113;
-  --bg-primary: #111113;
-  --bg-surface: #141420;
-  --bg-elevated: #1A1A2E;
-  --text-primary: #E4E4ED;
-  --text-secondary: #8A8AA0;
-  --text-muted: #62627F;
-  --accent: #818CF8;
-  --accent-hover: #6366F1;
-  --accent-glow: rgba(129, 140, 248, 0.12);
-  --accent-secondary: #2A9D8F;
-  --border: rgba(255, 255, 255, 0.06);
-  --border-accent: #24243D;
-
-  /* Docs page — Deep Space */
-  --docs-bg: #141420;
-  --docs-surface: #1E1E35;
-  --docs-text: #E4E4ED;
-  --docs-text-secondary: #8A8AA0;
-  --docs-text-muted: #62627F;
-  --docs-border: #24243D;
-  --docs-accent: #818CF8;
-  --docs-sidebar-bg: #141420;
-  --docs-code-bg: #111113;
-  --docs-code-border: #24243D;
-}
-
-/* --------------------------------------------------------------------------
-   1. Reset & Base
-   -------------------------------------------------------------------------- */
+/* Base styles. Theme variables are supplied by site-theme.css. */
 
 *,
 *::before,

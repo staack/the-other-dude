@@ -2,15 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#143cbd">
+  <script src="../appearance.js?v=913"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>What's in 9.11.0 — The Other Dude Blog</title>
   <meta name="description" content="Automatic extra-package firmware downloads, firmware status and wireless fixes, OpenBao setup retry corrections, and verification results.">
   <meta name="keywords" content="MikroTik, fleet management, RouterOS, release notes, changelog, The Other Dude">
   <meta name="author" content="Jason Staack">
   <meta name="robots" content="index, follow">
-  <meta name="theme-color" content="#edf1f4">
+
   <link rel="canonical" href="https://theotherdude.net/blog/v9-11-0.html">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='2' y='2' width='60' height='60' rx='8' fill='none' stroke='%23326d9e' stroke-width='2'/><path d='M32 18 L46 32 L32 46 L18 32 Z' fill='%23326d9e'/><path d='M32 19 L38 32 L32 45 L26 32 Z' fill='%23627180'/><circle cx='32' cy='32' r='5' fill='%23326d9e'/><circle cx='32' cy='32' r='2.5' fill='%23627180'/></svg>">
+
 
   <!-- Open Graph -->
   <meta property="og:type" content="article">
@@ -43,23 +46,23 @@
 
   <!-- Fonts -->
 
-  <link rel="stylesheet" href="../style.css?v=4">
+  <link rel="stylesheet" href="../style.css?v=913">
   <style>
     /* Warm Precision overrides */
     :root {
-      --background: #edf1f4;
-      --surface: #ffffff;
-      --elevated: #f5f7f9;
-      --border: rgba(37,52,68,0.12);
-      --text-primary: #253444;
-      --text-secondary: #566574;
-      --text-muted: #627180;
-      --accent: #326d9e;
+      --background: hsl(var(--tod-background));
+      --surface: hsl(var(--tod-panel));
+      --elevated: hsl(var(--tod-sidebar));
+      --border: hsl(var(--tod-text-primary) / 0.12);
+      --text-primary: hsl(var(--tod-text-primary));
+      --text-secondary: hsl(var(--tod-text-secondary));
+      --text-muted: hsl(var(--tod-text-muted));
+      --accent: hsl(var(--tod-accent));
     }
-    body { background-color: #edf1f4; color: #253444; }
-    .site-nav { background: #edf1f4 !important; border-bottom: 1px solid rgba(37,52,68,0.12); }
-    .site-nav .nav-logo span, .site-nav .nav-link, .site-nav .nav-cta { color: #253444 !important; }
-    .site-nav .nav-link:hover { color: #326d9e !important; }
+    body { background-color: hsl(var(--tod-background)); color: hsl(var(--tod-text-primary)); }
+    .site-nav { background: hsl(var(--tod-background)) !important; border-bottom: 1px solid hsl(var(--tod-text-primary) / 0.12); }
+    .site-nav .nav-logo span, .site-nav .nav-link, .site-nav .nav-cta { color: hsl(var(--tod-text-primary)) !important; }
+    .site-nav .nav-link:hover { color: hsl(var(--tod-accent)) !important; }
     .dark { /* prevent dark mode */ }
   </style>
   <style>
@@ -107,18 +110,18 @@
       color: var(--text-primary);
     }
     .blog-post pre {
-      background: #f5f7f9;
-      border: 1px solid rgba(37, 52, 68, 0.12);
+      background: hsl(var(--tod-sidebar));
+      border: 1px solid hsl(var(--tod-text-primary) / 0.12);
       border-radius: 4px;
       padding: 14px 16px;
       overflow-x: auto;
       font-size: 0.85rem;
       line-height: 1.6;
-      color: #253444;
+      color: hsl(var(--tod-text-primary));
       margin-bottom: 20px;
     }
     .blog-post :not(pre) > code {
-      background: rgba(37, 52, 68, 0.06);
+      background: hsl(var(--tod-text-primary) / 0.06);
       padding: 1px 5px;
       border-radius: 3px;
       font-size: 0.9em;
@@ -176,28 +179,16 @@
       .blog-post { padding: 60px 20px 80px; }
     }
   </style>
-  <link rel="stylesheet" href="../site-theme.css?v=1">
+  <link rel="stylesheet" href="../site-theme.css?v=913">
 </head>
 <body>
 
   <nav class="site-nav">
     <div class="nav-inner container">
       <a href="../index.html" class="nav-logo">
-        <svg class="nav-logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" aria-label="The Other Dude logo">
-          <rect x="2" y="2" width="60" height="60" rx="8" fill="none" stroke="#326d9e" stroke-width="2"/>
-          <rect x="6" y="6" width="52" height="52" rx="5" fill="none" stroke="#edf1f4" stroke-width="1.5"/>
-          <rect x="8" y="8" width="48" height="48" rx="4" fill="#326d9e" opacity="0.15"/>
-          <path d="M32 8 L56 32 L32 56 L8 32 Z" fill="none" stroke="#326d9e" stroke-width="2"/>
-          <path d="M32 13 L51 32 L32 51 L13 32 Z" fill="none" stroke="#edf1f4" stroke-width="1.5"/>
-          <path d="M32 18 L46 32 L32 46 L18 32 Z" fill="#326d9e"/>
-          <path d="M32 19 L38 32 L32 45 L26 32 Z" fill="#627180"/>
-          <path d="M19 32 L32 26 L45 32 L32 38 Z" fill="#edf1f4"/>
-          <circle cx="32" cy="32" r="5" fill="#326d9e"/>
-          <circle cx="32" cy="32" r="2.5" fill="#627180"/>
-          <path d="M10 10 L16 10 L10 16 Z" fill="#627180" opacity="0.7"/>
-          <path d="M54 10 L54 16 L48 10 Z" fill="#627180" opacity="0.7"/>
-          <path d="M10 54 L16 54 L10 48 Z" fill="#627180" opacity="0.7"/>
-          <path d="M54 54 L48 54 L54 48 Z" fill="#627180" opacity="0.7"/>
+        <svg class="nav-logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="32" height="32" aria-label="The Other Dude logo">
+          <path fill="none" stroke="currentColor" stroke-width="2.8" d="M20 2 38 20 20 38 2 20Z M20 9 31 20 20 31 9 20Z"/>
+          <path fill="currentColor" d="m20 13 2.7 4.3L27 20l-4.3 2.7L20 27l-2.7-4.3L13 20l4.3-2.7z"/>
         </svg>
         <span>The Other Dude</span>
       </a>
@@ -255,16 +246,10 @@
     <div class="footer-inner container">
       <div class="footer-brand">
         <span class="footer-logo">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" aria-hidden="true" style="vertical-align: middle; margin-right: 8px;">
-            <rect x="2" y="2" width="60" height="60" rx="8" fill="none" stroke="#326d9e" stroke-width="2"/>
-            <rect x="6" y="6" width="52" height="52" rx="5" fill="none" stroke="#edf1f4" stroke-width="1.5"/>
-            <rect x="8" y="8" width="48" height="48" rx="4" fill="#326d9e" opacity="0.15"/>
-            <path d="M32 18 L46 32 L32 46 L18 32 Z" fill="#326d9e"/>
-            <path d="M32 19 L38 32 L32 45 L26 32 Z" fill="#627180"/>
-            <path d="M19 32 L32 26 L45 32 L32 38 Z" fill="#edf1f4"/>
-            <circle cx="32" cy="32" r="5" fill="#326d9e"/>
-            <circle cx="32" cy="32" r="2.5" fill="#627180"/>
-          </svg>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="24" height="24" aria-hidden="true" style="vertical-align: middle; margin-right: 8px;">
+          <path fill="none" stroke="currentColor" stroke-width="2.8" d="M20 2 38 20 20 38 2 20Z M20 9 31 20 20 31 9 20Z"/>
+          <path fill="currentColor" d="m20 13 2.7 4.3L27 20l-4.3 2.7L20 27l-2.7-4.3L13 20l4.3-2.7z"/>
+        </svg>
           The Other Dude
         </span>
         <span class="footer-copy">&copy; 2026 The Other Dude. All rights reserved.</span>
@@ -275,7 +260,7 @@
         <a href="https://github.com/staack/the-other-dude" rel="noopener">GitHub</a>
         <a href="mailto:license@theotherdude.net">Licensing</a>
       </nav>
-      <p style="margin-top:12px;font-size:0.75em;color:#627180;text-align:center;">This site uses self-hosted, cookie-free analytics to measure page views and engagement. No personal data is collected or shared with third parties.</p>
+      <p style="margin-top:12px;font-size:0.75em;color:hsl(var(--tod-text-muted));text-align:center;">This site uses self-hosted, cookie-free analytics to measure page views and engagement. No personal data is collected or shared with third parties.</p>
     </div>
   </footer>
 

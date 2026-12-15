@@ -205,7 +205,7 @@ export function ReportsPage({ tenantId }: ReportsPageProps) {
             className={cn(
               'px-4 py-2 rounded-md text-sm font-medium transition-colors',
               format === 'pdf'
-                ? 'bg-accent text-white'
+                ? 'bg-accent text-primary-foreground'
                 : 'bg-elevated text-text-secondary hover:text-text-primary',
             )}
           >
@@ -216,7 +216,7 @@ export function ReportsPage({ tenantId }: ReportsPageProps) {
             className={cn(
               'px-4 py-2 rounded-md text-sm font-medium transition-colors',
               format === 'csv'
-                ? 'bg-accent text-white'
+                ? 'bg-accent text-primary-foreground'
                 : 'bg-elevated text-text-secondary hover:text-text-primary',
             )}
           >
@@ -232,7 +232,7 @@ export function ReportsPage({ tenantId }: ReportsPageProps) {
           disabled={generateMutation.isPending || !tenantId}
           className={cn(
             'inline-flex items-center gap-2 px-6 py-2.5 rounded-md text-sm font-medium transition-colors',
-            'bg-accent text-white hover:bg-accent/90',
+            'bg-accent text-primary-foreground hover:bg-accent/90',
             'disabled:opacity-50 disabled:cursor-not-allowed',
           )}
         >

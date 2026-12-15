@@ -1,39 +1,19 @@
-/* ================================================================
-       Slate and blue — Homepage overrides
-       Light mode only. Overrides the shared base theme.
-       ================================================================ */
-
-:root {
-  --bg-deep: #edf1f4;
-  --bg-primary: #edf1f4;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f5f7f9;
-  --text-primary: #253444;
-  --text-secondary: #566574;
-  --text-muted: #627180;
-  --accent: #326d9e;
-  --accent-hover: #24547d;
-  --accent-glow: rgba(50, 109, 158, 0.10);
-  --accent-secondary: #326d9e;
-  --border: rgba(37, 52, 68, 0.12);
-  --border-accent: rgba(37, 52, 68, 0.20);
-}
-
+/* Shared colors and fonts are defined in site-theme.css. */
 body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 16px;
-  background: #edf1f4;
-  color: #253444;
+  background: hsl(var(--tod-background));
+  color: hsl(var(--tod-text-primary));
 }
 
 h1, h2, h3, h4, h5, h6 {
   font-family: "IBM Plex Sans", system-ui, sans-serif;
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
 }
 
 ::selection {
-  background: rgba(50, 109, 158, 0.20);
-  color: #253444;
+  background: hsl(var(--tod-accent) / 0.20);
+  color: hsl(var(--tod-text-primary));
 }
 /* ---- Nav overrides ---- */
 
@@ -41,20 +21,20 @@ h1, h2, h3, h4, h5, h6 {
   background: rgba(234, 231, 222, 0.92);
   backdrop-filter: blur(12px) saturate(180%);
   -webkit-backdrop-filter: blur(12px) saturate(180%);
-  border-bottom: 1px solid rgba(37, 52, 68, 0.12);
+  border-bottom: 1px solid hsl(var(--tod-text-primary) / 0.12);
 }
 
 .nav-logo {
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
 }
 
 .nav-link {
-  color: #566574;
+  color: hsl(var(--tod-text-secondary));
   opacity: 1;
 }
 
 .nav-link:hover {
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
 }
 /* ---- Header section ---- */
 
@@ -68,12 +48,12 @@ h1, h2, h3, h4, h5, h6 {
   font-weight: 700;
   letter-spacing: -0.02em;
   margin-bottom: 12px;
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
 }
 
 .wp-header .wp-tagline {
   font-size: 1.05rem;
-  color: #566574;
+  color: hsl(var(--tod-text-secondary));
   margin-bottom: 24px;
   line-height: 1.6;
 }
@@ -87,20 +67,20 @@ h1, h2, h3, h4, h5, h6 {
 .wp-header-links a {
   font-size: 0.9rem;
   font-weight: 500;
-  color: #326d9e;
+  color: hsl(var(--tod-accent));
   text-decoration: none;
   border-bottom: 1px solid transparent;
   transition: border-color 0.15s ease;
 }
 
 .wp-header-links a:hover {
-  border-bottom-color: #326d9e;
+  border-bottom-color: hsl(var(--tod-accent));
 }
 /* ---- Sections ---- */
 
 .wp-section {
   padding: 48px 0;
-  border-top: 1px solid rgba(37, 52, 68, 0.10);
+  border-top: 1px solid hsl(var(--tod-text-primary) / 0.10);
 }
 
 .wp-section h2 {
@@ -108,11 +88,11 @@ h1, h2, h3, h4, h5, h6 {
   font-weight: 600;
   letter-spacing: -0.01em;
   margin-bottom: 20px;
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
 }
 
 .wp-section p {
-  color: #566574;
+  color: hsl(var(--tod-text-secondary));
   line-height: 1.7;
   max-width: 640px;
 }
@@ -129,7 +109,7 @@ h1, h2, h3, h4, h5, h6 {
   position: relative;
   padding-left: 20px;
   margin-bottom: 10px;
-  color: #566574;
+  color: hsl(var(--tod-text-secondary));
   font-size: 0.95rem;
   line-height: 1.6;
 }
@@ -142,101 +122,22 @@ h1, h2, h3, h4, h5, h6 {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #326d9e;
+  background: hsl(var(--tod-accent));
 }
 /* ---- Screenshots ---- */
 
 .wp-screenshots {
   padding: 48px 0;
-  border-top: 1px solid rgba(37, 52, 68, 0.10);
+  border-top: 1px solid hsl(var(--tod-text-primary) / 0.10);
 }
 
 .wp-screenshots h2 {
   font-size: 1.15rem;
   font-weight: 600;
   margin-bottom: 24px;
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
 }
 
-.wp-screenshot-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 24px;
-}
-
-.wp-screenshot-card {
-  background: #ffffff;
-  border: 1px solid rgba(37, 52, 68, 0.12);
-  border-radius: 2px;
-  overflow: hidden;
-  position: relative;
-  cursor: pointer;
-}
-
-.wp-screenshot-card .ss-light,
-    .wp-screenshot-card .ss-dark {
-  width: 100%;
-  display: block;
-}
-
-.wp-screenshot-card .ss-dark {
-  position: absolute;
-  top: 0;
-  left: 0;
-  opacity: 0;
-  transition: opacity 150ms linear;
-}
-
-.wp-screenshot-card:hover .ss-dark {
-  opacity: 1;
-}
-
-.wp-screenshot-caption {
-  padding: 8px 14px;
-  font-size: 0.75rem;
-  color: #627180;
-  font-weight: 500;
-}
-
-.wp-screenshot-expanded {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  background: rgba(14,13,11,0.85);
-  padding: 40px;
-  cursor: pointer;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-}
-
-.wp-screenshot-expanded.active {
-  display: flex;
-}
-
-.wp-screenshot-expanded img {
-  max-width: 48%;
-  max-height: 90vh;
-  border-radius: 2px;
-  border: 1px solid rgba(180,170,150,0.15);
-}
-
-.wp-screenshot-expanded .ss-label {
-  position: absolute;
-  bottom: 16px;
-  font-size: 11px;
-  color: #b8c5d0;
-  font-family: 'IBM Plex Mono', monospace;
-}
-
-.wp-screenshot-expanded .ss-label-left {
-  left: 40px;
-}
-
-.wp-screenshot-expanded .ss-label-right {
-  right: 40px;
-}
 /* ---- Caveats / what-it-is-not ---- */
 
 .wp-caveats {
@@ -246,7 +147,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .wp-caveats li {
-  color: #566574;
+  color: hsl(var(--tod-text-secondary));
   font-size: 0.95rem;
   line-height: 1.6;
   margin-bottom: 8px;
@@ -258,7 +159,7 @@ h1, h2, h3, h4, h5, h6 {
   content: "\2014";
   position: absolute;
   left: 0;
-  color: #627180;
+  color: hsl(var(--tod-text-muted));
 }
 /* ---- Status table ---- */
 
@@ -274,13 +175,13 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .wp-status-table td:first-child {
-  color: #627180;
+  color: hsl(var(--tod-text-muted));
   padding-right: 24px;
   white-space: nowrap;
 }
 
 .wp-status-table td:last-child {
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
 }
 /* ---- Hero emphasis, CTAs, trust line ---- */
 
@@ -295,7 +196,7 @@ h1, h2, h3, h4, h5, h6 {
   font-size: 1.3rem;
   font-weight: 700;
   line-height: 1.35;
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
   margin: 0 0 16px;
   max-width: 30ch;
 }
@@ -323,35 +224,35 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .wp-cta--primary {
-  background: #326d9e;
-  color: #ffffff;
-  border: 1px solid #326d9e;
+  background: hsl(var(--tod-accent));
+  color: hsl(var(--tod-panel));
+  border: 1px solid hsl(var(--tod-accent));
 }
 
 .wp-cta--primary:hover {
-  background: #24547d;
-  border-color: #24547d;
+  background: hsl(var(--tod-accent));
+  border-color: hsl(var(--tod-accent));
 }
 
 .wp-cta--secondary {
-  color: #253444;
-  border: 1px solid rgba(37, 52, 68, 0.25);
+  color: hsl(var(--tod-text-primary));
+  border: 1px solid hsl(var(--tod-text-primary) / 0.25);
 }
 
 .wp-cta--secondary:hover {
-  border-color: #326d9e;
-  color: #326d9e;
+  border-color: hsl(var(--tod-accent));
+  color: hsl(var(--tod-accent));
 }
 
 .wp-trustline {
   font-size: 0.85rem;
-  color: #627180;
+  color: hsl(var(--tod-text-muted));
   line-height: 1.7;
   margin: 0;
 }
 
 .wp-trustline strong {
-  color: #566574;
+  color: hsl(var(--tod-text-secondary));
   font-weight: 600;
 }
 /* ---- Outcome blocks ---- */
@@ -369,13 +270,13 @@ h1, h2, h3, h4, h5, h6 {
   font-size: 1rem;
   font-weight: 700;
   margin: 0 0 8px;
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
 }
 
 .wp-outcome p {
   font-size: 0.92rem;
   line-height: 1.65;
-  color: #566574;
+  color: hsl(var(--tod-text-secondary));
   margin: 0 0 8px;
 }
 
@@ -384,7 +285,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .wp-outcome .wp-outcome-caveat {
-  color: #627180;
+  color: hsl(var(--tod-text-muted));
   font-size: 0.87rem;
 }
 
@@ -417,8 +318,8 @@ h1, h2, h3, h4, h5, h6 {
 /* ---- Quick start ---- */
 
 .wp-quickstart {
-  background: #ffffff;
-  border: 1px solid rgba(37, 52, 68, 0.12);
+  background: hsl(var(--tod-panel));
+  border: 1px solid hsl(var(--tod-text-primary) / 0.12);
   border-radius: 2px;
   padding: 20px 24px;
   max-width: 640px;
@@ -429,42 +330,42 @@ h1, h2, h3, h4, h5, h6 {
 .wp-quickstart code {
   font-family: "IBM Plex Mono", "SF Mono", monospace;
   font-size: 0.85rem;
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
   display: block;
   line-height: 1.8;
   white-space: pre;
 }
 
 .wp-quickstart .wp-comment {
-  color: #627180;
+  color: hsl(var(--tod-text-muted));
 }
 
 .wp-requirements {
   margin-top: 12px;
   font-size: 0.85rem;
-  color: #627180;
+  color: hsl(var(--tod-text-muted));
 }
 /* ---- Footer overrides ---- */
 
 .site-footer {
-  background: #f5f7f9;
-  border-top: 1px solid rgba(37, 52, 68, 0.12);
+  background: hsl(var(--tod-sidebar));
+  border-top: 1px solid hsl(var(--tod-text-primary) / 0.12);
 }
 
 .footer-brand {
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
 }
 
 .footer-copy {
-  color: #627180;
+  color: hsl(var(--tod-text-muted));
 }
 
 .footer-links a {
-  color: #566574;
+  color: hsl(var(--tod-text-secondary));
 }
 
 .footer-links a:hover {
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
 }
 /* ---- Lightbox ---- */
 
@@ -475,9 +376,7 @@ h1, h2, h3, h4, h5, h6 {
 
 @media (max-width: 768px) {
 
-  .wp-screenshot-grid {
-    grid-template-columns: 1fr;
-  }
+
 
   .wp-header {
     padding: 48px 0 32px;
@@ -508,6 +407,6 @@ h1, h2, h3, h4, h5, h6 {
 /* Skip link */
 
 .skip-link {
-  color: #253444;
-  background: #ffffff;
+  color: hsl(var(--tod-text-primary));
+  background: hsl(var(--tod-panel));
 }

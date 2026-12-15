@@ -82,6 +82,9 @@ jobs:
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
+      - name: Verify shared application and website assets
+        run: python3 scripts/sync_visual_assets.py --check
+
       - name: Install dependencies
         working-directory: frontend
         run: npm ci --ignore-scripts

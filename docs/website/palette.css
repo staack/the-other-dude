@@ -1,0 +1,62 @@
+/* Beacon and Sonar. Edit docs/website/palette.css then run scripts/sync_visual_assets.py. */
+:root {
+  color-scheme: light;
+  --tod-background: 216.0 41.7% 95.3%;
+  --tod-sidebar: 220.0 100.0% 98.8%;
+  --tod-panel: 0.0 0.0% 100.0%;
+  --tod-elevated: 214.3 63.6% 93.5%;
+  --tod-border-subtle: 214.7 42.2% 91.2%;
+  --tod-border-default: 214.8 40.3% 84.9%;
+  --tod-text-primary: 220.0 60.0% 15.7%;
+  --tod-text-secondary: 214.6 28.9% 35.3%;
+  --tod-text-muted: 215.0 22.6% 41.6%;
+  --tod-accent: 225.3 75.1% 45.7%;
+  --tod-primary-foreground: 0.0 0.0% 100.0%;
+  --tod-success: 162.7 100.0% 23.1%;
+  --tod-warning: 33.9 100.0% 28.4%;
+  --tod-error: 352.4 64.7% 45.5%;
+  --tod-info: 210.8 78.5% 36.5%;
+  --tod-unknown: 222.0 13.3% 44.3%;
+  --tod-alert-badge: 25.2 93.7% 31.4%;
+  --tod-chart-2: 19.7 74.4% 35.3%;
+  --tod-chart-5: 188.4 100.0% 26.5%;
+  --tod-chart-6: 294.9 31.9% 36.3%;
+  --tod-masthead: 225.8 80.9% 41.0%;
+  --tod-masthead-ink: 0.0 0.0% 100.0%;
+  --tod-masthead-muted: 220.5 100.0% 92.2%;
+  --tod-masthead-active: 0.0 0.0% 100.0%;
+  --tod-grid-dot: 216.4 52.4% 87.6%;
+  --tod-map-paper: 220.0 100.0% 98.8%;
+  --tod-map-link: 216.4 32.3% 62.9%;
+}
+
+:root.dark, :root[data-theme="dark"] {
+  color-scheme: dark;
+  --tod-background: 211.1 65.9% 8.0%;
+  --tod-sidebar: 210.8 66.1% 11.6%;
+  --tod-panel: 210.7 58.4% 15.1%;
+  --tod-elevated: 207.4 53.3% 21.0%;
+  --tod-border-subtle: 209.4 41.5% 24.1%;
+  --tod-border-default: 206.8 35.0% 31.4%;
+  --tod-text-primary: 208.4 100.0% 96.3%;
+  --tod-text-secondary: 210.8 54.9% 86.1%;
+  --tod-text-muted: 210.0 43.9% 77.6%;
+  --tod-accent: 191.3 96.0% 70.8%;
+  --tod-primary-foreground: 205.3 73.8% 12.0%;
+  --tod-success: 157.3 68.8% 66.1%;
+  --tod-warning: 40.7 100.0% 73.7%;
+  --tod-error: 2.1 100.0% 77.3%;
+  --tod-info: 212.5 100.0% 76.5%;
+  --tod-unknown: 211.5 32.8% 76.1%;
+  --tod-alert-badge: 40.7 100.0% 73.7%;
+  --tod-chart-2: 30.2 100.0% 71.2%;
+  --tod-chart-5: 171.7 62.6% 72.7%;
+  --tod-chart-6: 330.0 82.6% 82.0%;
+  --tod-masthead: 210.7 69.2% 12.7%;
+  --tod-masthead-ink: 200.0 100.0% 97.6%;
+  --tod-masthead-muted: 209.2 42.9% 82.2%;
+  --tod-masthead-active: 191.3 96.0% 70.8%;
+  --tod-grid-dot: 206.5 37.7% 27.1%;
+  --tod-map-paper: 210.8 66.1% 11.6%;
+  --tod-map-link: 209.1 28.2% 51.4%;
+}

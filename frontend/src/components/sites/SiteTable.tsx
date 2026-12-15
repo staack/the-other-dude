@@ -181,10 +181,10 @@ export function SiteTable({ tenantId, search, onCreateClick, onEditClick }: Site
                         site.device_count === 0
                           ? 'text-text-muted'
                           : site.online_percent >= 90
-                            ? 'text-green-500'
+                            ? 'text-success'
                             : site.online_percent >= 50
-                              ? 'text-yellow-500'
-                              : 'text-red-500',
+                              ? 'text-warning'
+                              : 'text-error',
                       )}
                     >
                       {site.device_count > 0 ? `${site.online_percent.toFixed(0)}%` : '--'}
@@ -192,7 +192,7 @@ export function SiteTable({ tenantId, search, onCreateClick, onEditClick }: Site
                   </td>
                   <td className="px-2 py-1.5 text-right">
                     {site.alert_count > 0 ? (
-                      <span className="inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium border border-red-500/40 bg-red-500/10 text-red-500">
+                      <span className="inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium border border-error/40 bg-error/10 text-error">
                         {site.alert_count}
                       </span>
                     ) : (

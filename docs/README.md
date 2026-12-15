@@ -6,6 +6,10 @@ Monitor routers, detect configuration drift, manage backups, and safely push con
 
 The Other Dude is a self-hosted, multi-tenant platform (one installation serves multiple organizations, each with fully isolated data) that gives you centralized visibility, configuration management, real-time monitoring, and zero-knowledge security across your entire MikroTik fleet -- from a single pane of glass.
 
+## 9.13 development preview
+
+The [operations workspace](USER-GUIDE.md#operations-preview) adds Line map, Shift log and Scope. Beacon and Sonar share the same layout in the portal and on the website. See the [design and review notes](DESIGN.md). The installation commands below still target the released version.
+
 ---
 
 ## Features

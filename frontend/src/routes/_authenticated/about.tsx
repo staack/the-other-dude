@@ -43,8 +43,8 @@ function AboutPage() {
     <div className="p-6 max-w-2xl mx-auto space-y-8">
       {/* Header */}
       <div className="text-center space-y-3">
-        <RugLogo size={64} />
-        <h1 className="text-2xl font-bold text-text-primary">TOD - The Other Dude</h1>
+        <RugLogo size={64} className="mx-auto text-accent" />
+        <h1 className="text-2xl font-bold text-text-primary">The Other Dude</h1>
         <p className="text-text-secondary">
           MikroTik fleet management platform
         </p>

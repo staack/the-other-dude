@@ -74,8 +74,8 @@ export function TrafficChart({ data, interfaceName }: TrafficChartProps) {
               <stop offset="100%" stopColor="hsl(var(--accent))" stopOpacity={0} />
             </linearGradient>
             <linearGradient id={`tx-grad-${interfaceName}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#4ADE80" stopOpacity={0.3} />
-              <stop offset="100%" stopColor="#4ADE80" stopOpacity={0} />
+              <stop offset="0%" stopColor="hsl(var(--chart-3))" stopOpacity={0.3} />
+              <stop offset="100%" stopColor="hsl(var(--chart-3))" stopOpacity={0} />
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border-default))" />
@@ -106,7 +106,7 @@ export function TrafficChart({ data, interfaceName }: TrafficChartProps) {
             type="monotone"
             dataKey="avg_tx_bps"
             name="avg_tx_bps"
-            stroke="#4ADE80"
+            stroke="hsl(var(--chart-3))"
             strokeWidth={1.5}
             fill={`url(#tx-grad-${interfaceName})`}
           />

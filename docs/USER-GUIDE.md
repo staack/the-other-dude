@@ -28,9 +28,17 @@ You can always add more organizations and devices later from the sidebar.
 
 ## Navigation
 
-TOD uses a collapsible sidebar organized into task-based sections. Press `[` to toggle the sidebar between expanded (240px) and collapsed (48px) views. On mobile, the sidebar opens as an overlay.
+TOD uses a collapsible sidebar organized into task-based sections. Press `[` to toggle the sidebar between expanded and collapsed views. On mobile, the sidebar opens as an overlay.
 
-The sidebar footer contains the theme toggle (dark/light), connection status indicator, logout button, and UI scale selector. For super_admin users, the tenant selector is in the sidebar header.
+The sidebar footer contains the connection status indicator, logout button, and UI scale selector. For super_admin users, the tenant selector is in the sidebar header.
+
+### Operations preview
+
+On the 9.13 development branch, use the header to move between three views of a device. Choose an organization in the sidebar first if you administer multiple organizations. Use the device selector to change devices. The logo returns to Overview. On a phone, use the top-left menu button to open the sidebar.
+
+- **Line map** shows discovered links. Select a node or device name to inspect its address, most recent contact and last recorded CPU and memory. Double-click a node to open device details. The subnet control reveals inferred links between devices sharing a subnet. The topology can be cached for five minutes. The fleet list refreshes every 30 seconds. **Needs review** lists devices whose status is anything other than online.
+- **Shift log** shows up to 50 recent alerts for the selected device. Select an alert, edit the draft and choose **Copy handoff**. Editing the draft leaves the alert unchanged. Copy before switching alerts, devices or views. The draft exists only in the current view and is never sent to another operator automatically.
+- **Scope** shows CPU and memory alongside receive and transmit rates for one interface. Choose 1, 6 or 24 hours. Hover over either chart to align readings. Gaps mean no measurement was recorded. Use **Refresh** to advance the end time.
 
 ### Operate
 
@@ -229,12 +237,7 @@ Device credentials (RouterOS username/password) are encrypted at rest and only d
 
 ## Theme & UI Scale
 
-TOD supports dark and light modes:
-
-- **Dark mode** (default) uses the Midnight Slate palette.
-- **Light mode** provides a clean, high-contrast alternative.
-- Toggle using the theme button in the **sidebar footer**, or let the portal follow your system preference.
-- The command palette and all UI components adapt to the active theme.
+In the 9.13 preview, choose **Beacon** (sun) for light mode or **Sonar** (moon) for dark mode on the sign-in page or in the header. The initial mode follows your system preference. Your choice is saved in this browser. The public website and the installed portal remember their settings separately.
 
 A **UI scale selector** is available in the sidebar footer with three options: 100%, 110%, and 125%. This adjusts the base font size and layout density across the entire interface. Your preference is saved per browser.
 

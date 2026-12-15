@@ -46,8 +46,8 @@ test.describe('Login Flow', () => {
   test('should display TOD branding', async ({ page }) => {
     const loginPage = new LoginPage(page)
     await loginPage.goto()
-    await expect(page.getByText('TOD - The Other Dude')).toBeVisible()
-    await expect(page.getByText('MSP Fleet Management')).toBeVisible()
+    await expect(page.getByText('The Other Dude')).toBeVisible()
+    await expect(page.getByText('MikroTik Fleet Management')).toBeVisible()
   })
 
   test('should disable submit button when fields are empty', async ({ page }) => {

@@ -2,15 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#143cbd">
+  <script src="appearance.js?v=913"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Documentation — The Other Dude | Source-Available MikroTik Fleet Management Setup, API & Architecture Guide</title>
   <meta name="description" content="Complete documentation for The Other Dude, a source-available MikroTik fleet management platform. Installation guide, API reference, architecture overview, security model, and configuration management for MSPs.">
   <meta name="keywords" content="MikroTik documentation, RouterOS fleet management guide, MSP network management setup, MikroTik API, RouterOS configuration management, open source MikroTik management, self-hosted MikroTik">
   <meta name="robots" content="index, follow">
   <meta name="google-site-verification" content="d2QVuWrLJlzOQPnA-SAJuvajEHGYbusvJ4eDdZbWSBU">
-  <meta name="theme-color" content="#edf1f4">
+
   <link rel="canonical" href="https://theotherdude.net/docs.html">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='2' y='2' width='60' height='60' rx='8' fill='none' stroke='%23326d9e' stroke-width='2'/><rect x='6' y='6' width='52' height='52' rx='5' fill='none' stroke='%23edf1f4' stroke-width='1.5'/><rect x='8' y='8' width='48' height='48' rx='4' fill='%23326d9e' opacity='0.15'/><path d='M32 8 L56 32 L32 56 L8 32 Z' fill='none' stroke='%23326d9e' stroke-width='2'/><path d='M32 13 L51 32 L32 51 L13 32 Z' fill='none' stroke='%23edf1f4' stroke-width='1.5'/><path d='M32 18 L46 32 L32 46 L18 32 Z' fill='%23326d9e'/><path d='M32 19 L38 32 L32 45 L26 32 Z' fill='%23627180'/><path d='M19 32 L32 26 L45 32 L32 38 Z' fill='%23edf1f4'/><circle cx='32' cy='32' r='5' fill='%23326d9e'/><circle cx='32' cy='32' r='2.5' fill='%23627180'/><path d='M10 10 L16 10 L10 16 Z' fill='%23627180' opacity='0.7'/><path d='M54 10 L54 16 L48 10 Z' fill='%23627180' opacity='0.7'/><path d='M10 54 L16 54 L10 48 Z' fill='%23627180' opacity='0.7'/><path d='M54 54 L48 54 L54 48 Z' fill='%23627180' opacity='0.7'/></svg>">
+
 
   <!-- Open Graph -->
   <meta property="og:type" content="article">
@@ -27,11 +30,11 @@
   <meta name="twitter:description" content="Complete documentation for The Other Dude MikroTik fleet management platform. Installation, API reference, architecture, and security.">
   <meta name="twitter:image" content="https://theotherdude.net/assets/og-image.png">
 
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=913" />
   <script src="script.js?v=4" defer></script>
 
-  <link rel="stylesheet" href="documentation.css?v=1">
-  <link rel="stylesheet" href="site-theme.css?v=1">
+  <link rel="stylesheet" href="documentation.css?v=913">
+  <link rel="stylesheet" href="site-theme.css?v=913">
 </head>
 <body class="docs-page">
 
@@ -48,21 +51,9 @@
   <nav class="site-nav site-nav--light" aria-label="Main navigation">
     <div class="nav-inner container">
       <a href="index.html" class="nav-logo">
-        <svg class="nav-logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" aria-hidden="true">
-          <rect x="2" y="2" width="60" height="60" rx="8" fill="none" stroke="#326d9e" stroke-width="2"/>
-          <rect x="6" y="6" width="52" height="52" rx="5" fill="none" stroke="#edf1f4" stroke-width="1.5"/>
-          <rect x="8" y="8" width="48" height="48" rx="4" fill="#326d9e" opacity="0.15"/>
-          <path d="M32 8 L56 32 L32 56 L8 32 Z" fill="none" stroke="#326d9e" stroke-width="2"/>
-          <path d="M32 13 L51 32 L32 51 L13 32 Z" fill="none" stroke="#edf1f4" stroke-width="1.5"/>
-          <path d="M32 18 L46 32 L32 46 L18 32 Z" fill="#326d9e"/>
-          <path d="M32 19 L38 32 L32 45 L26 32 Z" fill="#627180"/>
-          <path d="M19 32 L32 26 L45 32 L32 38 Z" fill="#edf1f4"/>
-          <circle cx="32" cy="32" r="5" fill="#326d9e"/>
-          <circle cx="32" cy="32" r="2.5" fill="#627180"/>
-          <path d="M10 10 L16 10 L10 16 Z" fill="#627180" opacity="0.7"/>
-          <path d="M54 10 L54 16 L48 10 Z" fill="#627180" opacity="0.7"/>
-          <path d="M10 54 L16 54 L10 48 Z" fill="#627180" opacity="0.7"/>
-          <path d="M54 54 L48 54 L54 48 Z" fill="#627180" opacity="0.7"/>
+        <svg class="nav-logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="32" height="32" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="2.8" d="M20 2 38 20 20 38 2 20Z M20 9 31 20 20 31 9 20Z"/>
+          <path fill="currentColor" d="m20 13 2.7 4.3L27 20l-4.3 2.7L20 27l-2.7-4.3L13 20l4.3-2.7z"/>
         </svg>
         <span>The Other Dude</span>
       </a>
@@ -99,6 +90,7 @@
         <a href="#multi-tenancy" class="sidebar-link" data-section="multi-tenancy">Multi-Tenancy</a>
 
         <p class="sidebar-section-title">User Guide</p>
+        <a href="#operations-preview" class="sidebar-link" data-section="operations-preview">9.13 preview</a>
         <a href="#first-login" class="sidebar-link" data-section="first-login">First Login</a>
         <a href="#navigation" class="sidebar-link" data-section="navigation">Navigation</a>
         <a href="#device-management" class="sidebar-link" data-section="device-management">Device Management</a>
@@ -377,7 +369,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
           <li><strong>Stack:</strong> React 19, TypeScript, TanStack Router (file-based routing), TanStack Query (data fetching), Tailwind CSS 3.4, Vite</li>
           <li><strong>Production:</strong> Static build served by nginx on port 80 (exposed as port 3000)</li>
           <li><strong>Development:</strong> Vite dev server with hot module replacement</li>
-          <li><strong>Design system:</strong> Geist Sans + Geist Mono fonts, HSL color tokens via CSS custom properties, class-based dark/light mode</li>
+          <li><strong>Design system:</strong> 9.13 preview with Space Grotesk headings, IBM Plex Sans controls, IBM Plex Mono technical values and shared Beacon and Sonar color variables</li>
           <li><strong>Real-time:</strong> Server-Sent Events (SSE) for live device status updates, alerts, and operation progress</li>
           <li><strong>Client-side encryption:</strong> SRP-6a authentication flow with 2SKD key derivation; Emergency Kit PDF generation</li>
           <li><strong>UX features:</strong> Command palette (<kbd>Cmd+K</kbd>), Framer Motion page transitions, collapsible sidebar, skeleton loaders</li>
@@ -673,6 +665,18 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
       <!--  USER GUIDE                                                  -->
       <!-- ============================================================ -->
 
+      <section id="operations-preview">
+        <h2>9.13 operations preview</h2>
+        <p>The <a href="index.html#screenshots">three preview screens</a> show development work with sample data. The installation guide still installs the stable 9.12.5 release.</p>
+        <p>Choose Beacon for light mode or Sonar for dark mode in the header. The portal and website remember their appearance separately. On a phone, look for the sun and moon icons.</p>
+        <p>In the portal, select an organization first if you manage several. Choose a device and use the header to move between views.</p>
+        <ul>
+          <li><strong>Line map</strong> shows discovered links and the selected device’s most recent readings. Enable Subnet to see inferred connections. Topology can be cached for five minutes.</li>
+          <li><strong>Shift log</strong> shows the latest 50 alerts for the device. Select an alert and copy your handoff before leaving the view. Drafts are temporary.</li>
+          <li><strong>Scope</strong> aligns CPU and memory with interface traffic over 1, 6 or 24 hours. Missing samples leave gaps. Choose Refresh to advance the time range.</li>
+        </ul>
+      </section>
+
       <!-- FIRST LOGIN -->
       <section id="first-login">
         <h2>First Login</h2>
@@ -697,7 +701,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
       <!-- NAVIGATION -->
       <section id="navigation">
         <h2>Navigation</h2>
-        <p>TOD uses a collapsible sidebar with four sections. Press <kbd>[</kbd> to toggle the sidebar between expanded (240px) and collapsed (48px) views. On mobile, the sidebar opens as an overlay.</p>
+        <p>TOD uses a collapsible sidebar with four sections. Press <kbd>[</kbd> to toggle the sidebar between expanded and collapsed views. On mobile, the sidebar opens as an overlay.</p>
 
         <h3>Fleet</h3>
         <table>
@@ -752,7 +756,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
             <tr><td><strong>Users</strong></td><td>User management with role-based access control (RBAC). Assign roles: super_admin, admin, operator, viewer.</td></tr>
             <tr><td><strong>Organizations</strong></td><td>Create and manage tenants for multi-tenant MSP operation. Each tenant has isolated data via PostgreSQL row-level security.</td></tr>
             <tr><td><strong>API Keys</strong></td><td>Generate and manage programmatic access tokens (prefixed <code>mktp_</code>) with operator-level permissions.</td></tr>
-            <tr><td><strong>Settings</strong></td><td>System configuration, theme toggle (dark/light), and profile settings.</td></tr>
+            <tr><td><strong>Settings</strong></td><td>System configuration and profile settings.</td></tr>
             <tr><td><strong>About</strong></td><td>Platform version, feature summary, and project information.</td></tr>
           </tbody>
         </table>
@@ -1538,18 +1542,10 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
     <div class="footer-inner container">
       <div class="footer-brand">
         <span class="footer-logo">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" aria-hidden="true" style="vertical-align: middle; margin-right: 8px;">
-            <rect x="2" y="2" width="60" height="60" rx="8" fill="none" stroke="#326d9e" stroke-width="2"/>
-            <rect x="6" y="6" width="52" height="52" rx="5" fill="none" stroke="#edf1f4" stroke-width="1.5"/>
-            <rect x="8" y="8" width="48" height="48" rx="4" fill="#326d9e" opacity="0.15"/>
-            <path d="M32 8 L56 32 L32 56 L8 32 Z" fill="none" stroke="#326d9e" stroke-width="2"/>
-            <path d="M32 13 L51 32 L32 51 L13 32 Z" fill="none" stroke="#edf1f4" stroke-width="1.5"/>
-            <path d="M32 18 L46 32 L32 46 L18 32 Z" fill="#326d9e"/>
-            <path d="M32 19 L38 32 L32 45 L26 32 Z" fill="#627180"/>
-            <path d="M19 32 L32 26 L45 32 L32 38 Z" fill="#edf1f4"/>
-            <circle cx="32" cy="32" r="5" fill="#326d9e"/>
-            <circle cx="32" cy="32" r="2.5" fill="#627180"/>
-          </svg>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="24" height="24" aria-hidden="true" style="vertical-align: middle; margin-right: 8px;">
+          <path fill="none" stroke="currentColor" stroke-width="2.8" d="M20 2 38 20 20 38 2 20Z M20 9 31 20 20 31 9 20Z"/>
+          <path fill="currentColor" d="m20 13 2.7 4.3L27 20l-4.3 2.7L20 27l-2.7-4.3L13 20l4.3-2.7z"/>
+        </svg>
           The Other Dude
         </span>
         <span class="footer-copy">&copy; 2026 The Other Dude. All rights reserved.</span>
@@ -1565,7 +1561,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         <a href="mailto:support@theotherdude.net">Support</a>
       </nav>
     </div>
-    <p style="margin-top:12px;font-size:0.75em;color:#627180;text-align:center;">This site uses self-hosted, cookie-free analytics to measure page views and engagement. No personal data is collected or shared with third parties.</p>
+    <p style="margin-top:12px;font-size:0.75em;color:hsl(var(--tod-text-muted));text-align:center;">This site uses self-hosted, cookie-free analytics to measure page views and engagement. No personal data is collected or shared with third parties.</p>
   </footer>
 
 <script>

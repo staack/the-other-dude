@@ -29,8 +29,8 @@ function ClientCountMiniChart({ data }: { data: WirelessMetricPoint[] }) {
       <AreaChart data={chartData} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
         <defs>
           <linearGradient id="client-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#A78BFA" stopOpacity={0.3} />
-            <stop offset="100%" stopColor="#A78BFA" stopOpacity={0} />
+            <stop offset="0%" stopColor="hsl(var(--chart-6))" stopOpacity={0.3} />
+            <stop offset="100%" stopColor="hsl(var(--chart-6))" stopOpacity={0} />
           </linearGradient>
         </defs>
         <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border-default))" />
@@ -38,7 +38,7 @@ function ClientCountMiniChart({ data }: { data: WirelessMetricPoint[] }) {
         <Area
           type="monotone"
           dataKey="clients"
-          stroke="#A78BFA"
+          stroke="hsl(var(--chart-6))"
           strokeWidth={1.5}
           fill="url(#client-grad)"
           dot={false}

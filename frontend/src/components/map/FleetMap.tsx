@@ -43,22 +43,13 @@ function createClusterIcon(cluster: L.MarkerCluster): L.DivIcon {
 
   for (const marker of childMarkers) {
     const icon = marker.getIcon() as L.DivIcon
-    const html = (icon.options.html as string) ?? ''
-    if (html.includes('#ef4444')) {
-      hasOffline = true
-    } else if (html.includes('#22c55e')) {
-      hasOnline = true
-    }
+    if (icon.options.className === 'tod-marker-offline') hasOffline = true
+    if (icon.options.className === 'tod-marker-online') hasOnline = true
   }
 
-  let bgColor: string
-  if (hasOffline && hasOnline) {
-    bgColor = '#f59e0b'
-  } else if (hasOffline) {
-    bgColor = '#ef4444'
-  } else {
-    bgColor = '#22c55e'
-  }
+  const bgColor = hasOffline && hasOnline ? 'hsl(var(--warning))'
+    : hasOffline ? 'hsl(var(--error))'
+      : hasOnline ? 'hsl(var(--success))' : 'hsl(var(--unknown))'
 
   const size = count < 10 ? 34 : count < 100 ? 40 : 48
 
@@ -68,15 +59,15 @@ function createClusterIcon(cluster: L.MarkerCluster): L.DivIcon {
       height: ${size}px;
       border-radius: 50%;
       background: ${bgColor};
-      border: 3px solid white;
+      border: 3px solid hsl(var(--panel));
       box-shadow: 0 2px 6px rgba(0,0,0,0.35);
       display: flex;
       align-items: center;
       justify-content: center;
-      color: white;
+      color: hsl(var(--primary-foreground));
       font-weight: 700;
       font-size: ${count < 100 ? 13 : 11}px;
-      font-family: system-ui, sans-serif;
+      font-family: 'IBM Plex Sans', sans-serif;
     ">${count}</div>`,
     className: '',
     iconSize: L.point(size, size),

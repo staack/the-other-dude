@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#143cbd">
+  <script src="appearance.js?v=913"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>The Other Dude — Self-Hosted MikroTik Operations for MSPs and WISPs</title>
   <meta name="description" content="Self-hosted MikroTik fleet operations for MSPs and WISPs. Multi-tenant monitoring, browser-based WinBox, access through NAT, and config pushes that revert themselves if a device stops answering. Free through 250 devices.">
@@ -9,9 +12,9 @@
   <meta name="author" content="The Other Dude">
   <meta name="robots" content="index, follow">
   <meta name="google-site-verification" content="d2QVuWrLJlzOQPnA-SAJuvajEHGYbusvJ4eDdZbWSBU">
-  <meta name="theme-color" content="#edf1f4">
+
   <link rel="canonical" href="https://theotherdude.net/">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='2' y='2' width='60' height='60' rx='8' fill='none' stroke='%23326d9e' stroke-width='2'/><rect x='6' y='6' width='52' height='52' rx='5' fill='none' stroke='%23edf1f4' stroke-width='1.5'/><rect x='8' y='8' width='48' height='48' rx='4' fill='%23326d9e' opacity='0.15'/><path d='M32 8 L56 32 L32 56 L8 32 Z' fill='none' stroke='%23326d9e' stroke-width='2'/><path d='M32 13 L51 32 L32 51 L13 32 Z' fill='none' stroke='%23edf1f4' stroke-width='1.5'/><path d='M32 18 L46 32 L32 46 L18 32 Z' fill='%23326d9e'/><path d='M32 19 L38 32 L32 45 L26 32 Z' fill='%23627180'/><path d='M19 32 L32 26 L45 32 L32 38 Z' fill='%23edf1f4'/><circle cx='32' cy='32' r='5' fill='%23326d9e'/><circle cx='32' cy='32' r='2.5' fill='%23627180'/><path d='M10 10 L16 10 L10 16 Z' fill='%23627180' opacity='0.7'/><path d='M54 10 L54 16 L48 10 Z' fill='%23627180' opacity='0.7'/><path d='M10 54 L16 54 L10 48 Z' fill='%23627180' opacity='0.7'/><path d='M54 54 L48 54 L54 48 Z' fill='%23627180' opacity='0.7'/></svg>">
+
 
   <!-- Open Graph -->
   <meta property="og:type" content="website">
@@ -86,10 +89,10 @@
   </script>
 
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=913">
 
-  <link rel="stylesheet" href="home.css?v=1">
-  <link rel="stylesheet" href="site-theme.css?v=1">
+  <link rel="stylesheet" href="home.css?v=913">
+  <link rel="stylesheet" href="site-theme.css?v=913">
 </head>
 <body class="home-page">
 
@@ -99,21 +102,9 @@
   <nav class="site-nav" aria-label="Main navigation">
     <div class="nav-inner container">
       <a href="index.html" class="nav-logo">
-        <svg class="nav-logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" aria-hidden="true">
-          <rect x="2" y="2" width="60" height="60" rx="8" fill="none" stroke="#326d9e" stroke-width="2"/>
-          <rect x="6" y="6" width="52" height="52" rx="5" fill="none" stroke="#edf1f4" stroke-width="1.5"/>
-          <rect x="8" y="8" width="48" height="48" rx="4" fill="#326d9e" opacity="0.15"/>
-          <path d="M32 8 L56 32 L32 56 L8 32 Z" fill="none" stroke="#326d9e" stroke-width="2"/>
-          <path d="M32 13 L51 32 L32 51 L13 32 Z" fill="none" stroke="#edf1f4" stroke-width="1.5"/>
-          <path d="M32 18 L46 32 L32 46 L18 32 Z" fill="#326d9e"/>
-          <path d="M32 19 L38 32 L32 45 L26 32 Z" fill="#627180"/>
-          <path d="M19 32 L32 26 L45 32 L32 38 Z" fill="#edf1f4"/>
-          <circle cx="32" cy="32" r="5" fill="#326d9e"/>
-          <circle cx="32" cy="32" r="2.5" fill="#627180"/>
-          <path d="M10 10 L16 10 L10 16 Z" fill="#627180" opacity="0.7"/>
-          <path d="M54 10 L54 16 L48 10 Z" fill="#627180" opacity="0.7"/>
-          <path d="M10 54 L16 54 L10 48 Z" fill="#627180" opacity="0.7"/>
-          <path d="M54 54 L48 54 L54 48 Z" fill="#627180" opacity="0.7"/>
+        <svg class="nav-logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="32" height="32" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="2.8" d="M20 2 38 20 20 38 2 20Z M20 9 31 20 20 31 9 20Z"/>
+          <path fill="currentColor" d="m20 13 2.7 4.3L27 20l-4.3 2.7L20 27l-2.7-4.3L13 20l4.3-2.7z"/>
         </svg>
         <span>The Other Dude</span>
       </a>
@@ -139,13 +130,13 @@
           <a class="wp-cta wp-cta--secondary" href="docs.html">Browse the documentation</a>
         </div>
         <div class="wp-cta-row" style="margin-top:-8px">
-          <a href="docs.html#guides" style="font-size:0.88rem;color:#326d9e;text-decoration:none;border-bottom:1px solid rgba(138,122,72,0.3)">Or start with a task-based guide &rarr;</a>
+          <a href="docs.html#guides" style="font-size:0.88rem;color:hsl(var(--tod-accent));text-decoration:none;border-bottom:1px solid rgba(138,122,72,0.3)">Or start with a task-based guide &rarr;</a>
         </div>
-        <p class="wp-trustline"><a href="#early-access" style="color:#326d9e">Early access</a> &mdash; production milestone is v11</p>
+        <p class="wp-trustline"><a href="#early-access" style="color:hsl(var(--tod-accent))">Early access</a> &mdash; production milestone is v11</p>
         </div>
         <a class="wp-hero-preview" href="#screenshots" aria-label="View product screenshots">
-          <img src="assets/01-overview-light.png" alt="TOD fleet overview showing devices and monitoring" width="1440" height="900" fetchpriority="high">
-          <span>Fleet overview · View screenshots →</span>
+          <img src="assets/913-lines-light.png" data-sonar="assets/913-lines-dark.png" alt="Line map of a fictional network" width="1440" height="900" fetchpriority="high">
+          <span>9.13 development preview · Explore all three views →</span>
         </a>
       </header>
 
@@ -194,41 +185,26 @@
     <!-- 3. Screenshots -->
     <section class="wp-screenshots" id="screenshots">
       <div class="container">
-        <h2>Screenshots</h2>
-        <div class="wp-screenshot-grid">
-
-          <figure class="wp-screenshot-card" data-light="assets/01-overview-light.png" data-dark="assets/01-overview-dark.png" onclick="expandScreenshot(this)">
-            <img class="ss-light" src="assets/01-overview-light.png" alt="Fleet overview" loading="lazy" width="1440" height="900">
-            <img class="ss-dark" src="assets/01-overview-dark.png" alt="Fleet overview — dark" loading="lazy" width="1440" height="900">
-            <figcaption class="wp-screenshot-caption">Fleet overview</figcaption>
-          </figure>
-
-          <figure class="wp-screenshot-card" data-light="assets/02-device-detail-light.png" data-dark="assets/02-device-detail-dark.png" onclick="expandScreenshot(this)">
-            <img class="ss-light" src="assets/02-device-detail-light.png" alt="Device management" loading="lazy" width="1440" height="900">
-            <img class="ss-dark" src="assets/02-device-detail-dark.png" alt="Device management — dark" loading="lazy" width="1440" height="900">
-            <figcaption class="wp-screenshot-caption">Device management</figcaption>
-          </figure>
-
-          <figure class="wp-screenshot-card" data-light="assets/03-interfaces-light.png" data-dark="assets/03-interfaces-dark.png" onclick="expandScreenshot(this)">
-            <img class="ss-light" src="assets/03-interfaces-light.png" alt="Interface configuration" loading="lazy" width="1440" height="900">
-            <img class="ss-dark" src="assets/03-interfaces-dark.png" alt="Interface configuration — dark" loading="lazy" width="1440" height="900">
-            <figcaption class="wp-screenshot-caption">Interface configuration</figcaption>
-          </figure>
-
-          <figure class="wp-screenshot-card" data-light="assets/04-firmware-light.png" data-dark="assets/04-firmware-dark.png" onclick="expandScreenshot(this)">
-            <img class="ss-light" src="assets/04-firmware-light.png" alt="Firmware management" loading="lazy" width="1440" height="900">
-            <img class="ss-dark" src="assets/04-firmware-dark.png" alt="Firmware management — dark" loading="lazy" width="1440" height="900">
-            <figcaption class="wp-screenshot-caption">Firmware management</figcaption>
-          </figure>
-
+        <h2>Inside 9.13</h2>
+        <p>Development previews with sample data. Switch between Beacon and Sonar to see the same network in daylight or after hours. <a href="docs.html#operations-preview">Read the preview guide</a>.</p>
+        <div class="preview-grid">
+          <button type="button" class="preview-shot">
+            <img src="assets/913-lines-light.png" data-sonar="assets/913-lines-dark.png" alt="Discovered links and details for the selected access point" width="1440" height="900" loading="lazy">
+            <span>Line map</span>
+          </button>
+          <button type="button" class="preview-shot">
+            <img src="assets/913-log-light.png" data-sonar="assets/913-log-dark.png" alt="Device alerts and an editable handoff" width="1440" height="900" loading="lazy">
+            <span>Shift log</span>
+          </button>
+          <button type="button" class="preview-shot">
+            <img src="assets/913-scope-light.png" data-sonar="assets/913-scope-dark.png" alt="Synchronized CPU, memory and traffic charts" width="1440" height="900" loading="lazy">
+            <span>Scope</span>
+          </button>
         </div>
-
-        <div class="wp-screenshot-expanded" id="ss-expanded" onclick="this.classList.remove('active')">
-          <img id="ss-exp-light" src="" alt="Light mode">
-          <img id="ss-exp-dark" src="" alt="Dark mode">
-          <span class="ss-label ss-label-left">light</span>
-          <span class="ss-label ss-label-right">dark</span>
-        </div>
+        <dialog id="preview-dialog" aria-label="Enlarged product preview">
+          <form method="dialog"><button aria-label="Close preview">Close</button></form>
+          <img alt="">
+        </dialog>
       </div>
     </section>
 
@@ -276,7 +252,7 @@
       <!-- 6. Setup -->
       <section class="wp-section">
         <h2>Setup</h2>
-        <p>New installs need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The installer builds missing database, Redis and OpenBao images locally. For an existing installation, follow the <a href="docs.html#updating-tod">9.12.5 upgrade checklist</a> first. See the <a href="docs.html#quickstart" style="color:#326d9e;text-decoration:underline;text-underline-offset:3px">documentation</a> for full setup instructions.</p>
+        <p>New installs need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The installer builds missing database, Redis and OpenBao images locally. For an existing installation, follow the <a href="docs.html#updating-tod">9.12.5 upgrade checklist</a> first. See the <a href="docs.html#quickstart" style="color:hsl(var(--tod-accent));text-decoration:underline;text-underline-offset:3px">documentation</a> for full setup instructions.</p>
         <div class="wp-quickstart">
           <code><span class="wp-comment"># clone and run the setup wizard</span>
 git clone --branch v9.12.5 --depth 1 https://github.com/staack/the-other-dude.git
@@ -295,18 +271,10 @@ python3 setup.py</code>
     <div class="footer-inner container">
       <div class="footer-brand">
         <span class="footer-logo">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" aria-hidden="true" style="vertical-align: middle; margin-right: 8px;">
-            <rect x="2" y="2" width="60" height="60" rx="8" fill="none" stroke="#326d9e" stroke-width="2"/>
-            <rect x="6" y="6" width="52" height="52" rx="5" fill="none" stroke="#edf1f4" stroke-width="1.5"/>
-            <rect x="8" y="8" width="48" height="48" rx="4" fill="#326d9e" opacity="0.15"/>
-            <path d="M32 8 L56 32 L32 56 L8 32 Z" fill="none" stroke="#326d9e" stroke-width="2"/>
-            <path d="M32 13 L51 32 L32 51 L13 32 Z" fill="none" stroke="#edf1f4" stroke-width="1.5"/>
-            <path d="M32 18 L46 32 L32 46 L18 32 Z" fill="#326d9e"/>
-            <path d="M32 19 L38 32 L32 45 L26 32 Z" fill="#627180"/>
-            <path d="M19 32 L32 26 L45 32 L32 38 Z" fill="#edf1f4"/>
-            <circle cx="32" cy="32" r="5" fill="#326d9e"/>
-            <circle cx="32" cy="32" r="2.5" fill="#627180"/>
-          </svg>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="24" height="24" aria-hidden="true" style="vertical-align: middle; margin-right: 8px;">
+          <path fill="none" stroke="currentColor" stroke-width="2.8" d="M20 2 38 20 20 38 2 20Z M20 9 31 20 20 31 9 20Z"/>
+          <path fill="currentColor" d="m20 13 2.7 4.3L27 20l-4.3 2.7L20 27l-2.7-4.3L13 20l4.3-2.7z"/>
+        </svg>
           The Other Dude
         </span>
         <span class="footer-copy">&copy; 2026 The Other Dude. All rights reserved.</span>
@@ -317,73 +285,11 @@ python3 setup.py</code>
         <a href="https://github.com/staack/the-other-dude" rel="noopener">GitHub</a>
         <a href="mailto:license@theotherdude.net">Licensing</a>
       </nav>
-      <p style="margin-top:12px;font-size:0.75em;color:#627180;text-align:center;">This site uses self-hosted, cookie-free analytics to measure page views and engagement. No personal data is collected or shared with third parties.</p>
+      <p style="margin-top:12px;font-size:0.75em;color:hsl(var(--tod-text-muted));text-align:center;">This site uses self-hosted, cookie-free analytics to measure page views and engagement. No personal data is collected or shared with third parties.</p>
     </div>
   </footer>
 
-  <!-- Lightbox -->
-  <div class="lightbox" id="lightbox" role="dialog" aria-label="Image preview">
-    <button class="lightbox-close" aria-label="Close image preview">&times;</button>
-    <img src="" alt="Screenshot preview">
-    <div class="lightbox-caption"></div>
-  </div>
-
   <script src="script.js?v=4"></script>
-  <script>
-  (function() {
-    var lb = document.getElementById('lightbox');
-    var lbImg = lb.querySelector('img');
-    var lbCap = lb.querySelector('.lightbox-caption');
-    var lbClose = lb.querySelector('.lightbox-close');
-
-    function openLightbox(img) {
-      lbImg.src = img.src;
-      lbImg.alt = img.alt;
-      var card = img.closest('.screenshot-card');
-      var cap = card.querySelector('figcaption') || card.querySelector('div > div:first-child');
-      lbCap.textContent = cap ? cap.textContent : '';
-      lb.classList.add('active');
-      lbClose.focus();
-    }
-
-    function closeLightbox() {
-      lb.classList.remove('active');
-    }
-
-    document.querySelectorAll('.screenshot-card img').forEach(function(img) {
-      img.setAttribute('tabindex', '0');
-      img.setAttribute('role', 'button');
-      img.addEventListener('click', function() { openLightbox(img); });
-      img.addEventListener('keydown', function(e) {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          openLightbox(img);
-        }
-      });
-    });
-
-    lbClose.addEventListener('click', function(e) {
-      e.stopPropagation();
-      closeLightbox();
-    });
-
-    lb.addEventListener('click', closeLightbox);
-
-    document.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape') {
-        closeLightbox();
-        document.getElementById('ss-expanded').classList.remove('active');
-      }
-    });
-  })();
-
-  function expandScreenshot(card) {
-    var overlay = document.getElementById('ss-expanded');
-    document.getElementById('ss-exp-light').src = card.dataset.light;
-    document.getElementById('ss-exp-dark').src = card.dataset.dark;
-    overlay.classList.add('active');
-  }
-  </script>
 <script>
 (function() {
   var h = 'https://telemetry.theotherdude.net';

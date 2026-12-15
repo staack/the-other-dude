@@ -1,3 +1,4 @@
+import { useUIStore } from '@/lib/store'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Terminal as TerminalIcon, Maximize2, Minimize2, X } from 'lucide-react'
@@ -17,8 +18,12 @@ type State = 'closed' | 'connecting' | 'connected' | 'disconnected'
 export function SSHTerminal({ tenantId, deviceId, deviceName }: SSHTerminalProps) {
     const [state, setState] = useState<State>('closed')
     const [expanded, setExpanded] = useState(false)
+    const mode = useUIStore((s) => s.theme)
     const termRef = useRef<HTMLDivElement>(null)
     const terminalRef = useRef<Terminal | null>(null)
+    useEffect(() => {
+        if (terminalRef.current) terminalRef.current.options.theme = terminalColors()
+    }, [mode])
     const fitAddonRef = useRef<FitAddon | null>(null)
     const wsRef = useRef<WebSocket | null>(null)
     const resizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -74,16 +79,13 @@ export function SSHTerminal({ tenantId, deviceId, deviceName }: SSHTerminalProps
     const initTerminal = useCallback(() => {
         if (!termRef.current || terminalRef.current) return
 
-        const isDark = document.documentElement.classList.contains('dark')
         const term = new Terminal({
             cursorBlink: true,
             fontFamily: 'IBM Plex Mono, monospace',
             fontSize: 14,
             scrollback: 2000,
             convertEol: true,
-            theme: isDark
-                ? { background: '#09090b', foreground: '#fafafa' }
-                : { background: '#ffffff', foreground: '#09090b' },
+            theme: terminalColors(),
         })
 
         const fitAddon = new FitAddon()
@@ -198,4 +200,10 @@ export function SSHTerminal({ tenantId, deviceId, deviceName }: SSHTerminalProps
             )}
         </div>
     )
+}
+
+function terminalColors() {
+    const style = getComputedStyle(document.documentElement)
+    const color = (name: string) => 'hsl(' + style.getPropertyValue(name) + ')'
+    return { background: color('--panel'), foreground: color('--text-primary'), cursor: color('--accent') }
 }

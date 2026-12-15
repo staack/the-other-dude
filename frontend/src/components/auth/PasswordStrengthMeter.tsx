@@ -51,8 +51,8 @@ const SCORE_CONFIG: Record<
   },
   1: {
     label: 'Weak',
-    color: 'text-orange-500',
-    barColor: 'bg-orange-500',
+    color: 'text-chart-2',
+    barColor: 'bg-chart-2',
   },
   2: {
     label: 'Fair',

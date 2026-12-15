@@ -60,13 +60,13 @@ export function CertConfirmDialog({
           <div className="flex items-center gap-3 mb-1">
             <div
               className={`flex h-10 w-10 items-center justify-center rounded-lg ${
-                isRevoke ? 'bg-error/10' : 'bg-amber-500/10'
+                isRevoke ? 'bg-error/10' : 'bg-warning/10'
               }`}
             >
               {isRevoke ? (
                 <XCircle className="h-5 w-5 text-error" />
               ) : (
-                <RefreshCw className="h-5 w-5 text-amber-500" />
+                <RefreshCw className="h-5 w-5 text-warning" />
               )}
             </div>
             <DialogTitle className="text-lg">
@@ -86,12 +86,12 @@ export function CertConfirmDialog({
             className={`flex items-start gap-3 rounded-md p-3 ${
               isRevoke
                 ? 'bg-error/10 border border-error/30'
-                : 'bg-amber-500/10 border border-amber-500/30'
+                : 'bg-warning/10 border border-warning/30'
             }`}
           >
             <AlertTriangle
               className={`h-4 w-4 mt-0.5 shrink-0 ${
-                isRevoke ? 'text-error' : 'text-amber-500'
+                isRevoke ? 'text-error' : 'text-warning'
               }`}
             />
             <p className="text-xs text-text-secondary leading-relaxed">

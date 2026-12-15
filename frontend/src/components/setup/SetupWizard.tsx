@@ -43,7 +43,7 @@ function StepIndicator({ currentStep }: { currentStep: Step }) {
                   isCompleted
                     ? 'bg-success text-white'
                     : isCurrent
-                      ? 'bg-accent text-white'
+                      ? 'bg-accent text-primary-foreground'
                       : 'bg-elevated text-text-muted'
                 }`}
               >
@@ -475,7 +475,7 @@ export function SetupWizard() {
             <Router className="h-6 w-6 text-accent" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-text-primary">TOD - The Other Dude</h1>
+            <h1 className="text-xl font-bold text-text-primary">The Other Dude</h1>
             <p className="text-xs text-text-muted">First-time Setup</p>
           </div>
         </div>

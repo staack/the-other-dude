@@ -24,8 +24,6 @@ import {
   FileBarChart,
   ShieldCheck,
   KeyRound,
-  Sun,
-  Moon,
   LogOut,
   ChevronDown,
 } from 'lucide-react'
@@ -35,7 +33,6 @@ import { useUIStore } from '@/lib/store'
 import { useEventStreamContext } from '@/contexts/EventStreamContext'
 import { alertEventsApi, tenantsApi } from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
-import { RugLogo } from '@/components/brand/RugLogo'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -92,8 +89,6 @@ export function Sidebar() {
     setMobileSidebarOpen,
     selectedTenantId,
     setSelectedTenantId,
-    theme,
-    setTheme,
     uiScale,
     setUIScale,
   } = useUIStore()
@@ -289,7 +284,7 @@ export function Sidebar() {
           <span className="truncate flex-1">{item.label}</span>
         )}
         {!collapsed && item.badge !== undefined && item.badge > 0 && (
-          <span className="text-[8px] font-semibold font-mono bg-alert-badge text-background px-1.5 rounded-sm leading-4">
+          <span className="text-xs font-semibold font-mono bg-alert-badge text-background px-1.5 rounded-sm leading-4">
             {item.badge}
           </span>
         )}
@@ -326,27 +321,15 @@ export function Sidebar() {
 
   const sidebarContent = (collapsed: boolean) => (
     <>
-      {/* Logo area */}
-      <div
-        className={cn(
-          'flex items-center border-b border-border-subtle px-3 py-2',
-          collapsed ? 'justify-center h-12' : 'gap-2 min-h-[48px]',
-        )}
-      >
-        <RugLogo size={collapsed ? 24 : 28} className="flex-shrink-0" />
-        {!collapsed && (
-          <div className="min-w-0">
-            <span className="text-sm font-semibold text-text-primary">TOD</span>
-            <div className="text-[8px] text-text-muted truncate">{tenantName}</div>
-          </div>
-        )}
-      </div>
+      {!collapsed && !superAdmin && (
+        <div className="border-b border-border px-4 py-4 font-semibold truncate">{tenantName}</div>
+      )}
 
       {/* Tenant selector (super_admin only) */}
       {superAdmin && !collapsed && tenants && tenants.length > 0 && (
         <div className="px-3 py-2 border-b border-border-subtle">
           <DropdownMenu>
-            <DropdownMenuTrigger className="flex items-center gap-1.5 w-full text-[11px] text-text-secondary hover:text-text-primary transition-[color] duration-[50ms] linear">
+            <DropdownMenuTrigger className="flex items-center gap-1.5 w-full text-xs text-text-secondary hover:text-text-primary transition-[color] duration-[50ms] linear">
               <span className="truncate flex-1 text-left">{tenantName}</span>
               <ChevronDown className="h-3 w-3 flex-shrink-0 text-text-muted" />
             </DropdownMenuTrigger>
@@ -378,7 +361,7 @@ export function Sidebar() {
       <nav ref={navRef} data-slot="fleet-nav" className="flex-1 overflow-y-auto py-2">
         {/* operate section */}
         {!collapsed && (
-          <div className="text-[7px] uppercase tracking-[3px] text-text-label pl-[10px] mb-2">
+          <div className="text-xs uppercase tracking-[3px] text-text-label pl-[10px] mb-2">
             operate
           </div>
         )}
@@ -389,7 +372,7 @@ export function Sidebar() {
 
         {/* act section */}
         {!collapsed && (
-          <div className="text-[7px] uppercase tracking-[3px] text-text-label pl-[10px] mb-2">
+          <div className="text-xs uppercase tracking-[3px] text-text-label pl-[10px] mb-2">
             act
           </div>
         )}
@@ -406,22 +389,11 @@ export function Sidebar() {
       <div className="border-t border-border-subtle px-3 py-2">
         {!collapsed ? (
           <>
-            {/* User row: email + theme + logout */}
+            {/* User row: email + logout */}
             <div className="flex items-center gap-1.5 mb-1">
-              <span className="text-[8px] text-text-muted truncate flex-1">
+              <span className="text-xs text-text-muted truncate flex-1">
                 {user?.email}
               </span>
-              <button
-                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                className="p-0.5 text-text-muted hover:text-text-secondary transition-[color] duration-[50ms] linear"
-                aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-              >
-                {theme === 'dark' ? (
-                  <Sun className="h-3 w-3" />
-                ) : (
-                  <Moon className="h-3 w-3" />
-                )}
-              </button>
               <button
                 onClick={() => void handleLogout()}
                 className="p-0.5 text-text-muted hover:text-text-secondary transition-[color] duration-[50ms] linear"
@@ -437,7 +409,7 @@ export function Sidebar() {
                   key={s}
                   onClick={() => setUIScale(s)}
                   className={cn(
-                    'flex-1 text-[8px] py-px text-center transition-[background-color,color] duration-[50ms]',
+                    'flex-1 text-xs py-px text-center transition-[background-color,color] duration-[50ms]',
                     uiScale === s
                       ? 'bg-accent-soft text-text-primary font-medium'
                       : 'text-text-muted hover:text-text-secondary',
@@ -458,28 +430,17 @@ export function Sidebar() {
                 role="status"
                 aria-label={`Connection: ${CONNECTION_LABELS[connectionState]}`}
               />
-              <span className="text-[8px] text-text-muted">
+              <span className="text-xs text-text-muted">
                 {CONNECTION_LABELS[connectionState]}
               </span>
-              <span className="text-[8px] text-text-muted font-mono ml-auto">
+              <span className="text-xs text-text-muted font-mono ml-auto">
                 {APP_VERSION}
               </span>
             </div>
           </>
         ) : (
-          /* Collapsed footer: just connection dot and theme toggle */
+          /* Collapsed footer: just connection dot and logout */
           <div className="flex flex-col items-center gap-2">
-            <button
-              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-              className="p-0.5 text-text-muted hover:text-text-secondary transition-[color] duration-[50ms] linear"
-              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-            >
-              {theme === 'dark' ? (
-                <Sun className="h-3 w-3" />
-              ) : (
-                <Moon className="h-3 w-3" />
-              )}
-            </button>
             <button
               onClick={() => void handleLogout()}
               className="p-0.5 text-text-muted hover:text-text-secondary transition-[color] duration-[50ms] linear"
@@ -510,7 +471,7 @@ export function Sidebar() {
         data-sidebar
         className={cn(
           'hidden lg:flex flex-col border-r border-border-default bg-sidebar transition-[width] duration-200',
-          sidebarCollapsed ? 'w-14' : 'w-[172px]',
+          sidebarCollapsed ? 'w-14' : 'w-[204px]',
         )}
       >
         {sidebarContent(sidebarCollapsed)}
@@ -530,7 +491,7 @@ export function Sidebar() {
             role="dialog"
             aria-modal="true"
             aria-label="Navigation"
-            className="lg:hidden fixed inset-y-0 left-0 z-50 w-[172px] flex flex-col bg-sidebar border-r border-border-default"
+            className="lg:hidden fixed inset-y-0 left-0 z-50 w-[204px] flex flex-col bg-sidebar border-r border-border-default"
           >
             {sidebarContent(false)}
           </aside>

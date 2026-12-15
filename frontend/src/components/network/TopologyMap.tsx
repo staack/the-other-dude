@@ -8,11 +8,10 @@
  * Double-click a node to navigate to its device detail page.
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import ReactFlow, {
-  Background,
   Controls,
   MiniMap,
   type Node,
@@ -38,13 +37,14 @@ const NODE_HEIGHT = 80
 function getLayoutedElements(
   nodes: Node[],
   edges: Edge[],
+  vertical: boolean,
 ): { nodes: Node[]; edges: Edge[] } {
   const g = new dagre.graphlib.Graph()
   g.setDefaultEdgeLabel(() => ({}))
-  g.setGraph({ rankdir: 'TB', nodesep: 80, ranksep: 100, ranker: 'network-simplex' })
+  g.setGraph({ rankdir: vertical ? 'TB' : 'LR', nodesep: vertical ? 12 : 48, ranksep: vertical ? 55 : 110, ranker: 'network-simplex' })
 
   nodes.forEach((node) => {
-    g.setNode(node.id, { width: NODE_WIDTH, height: NODE_HEIGHT })
+    g.setNode(node.id, { width: vertical ? 112 : NODE_WIDTH, height: NODE_HEIGHT })
   })
 
   edges.forEach((edge) => {
@@ -58,7 +58,7 @@ function getLayoutedElements(
     return {
       ...node,
       position: {
-        x: nodeWithPosition.x - NODE_WIDTH / 2,
+        x: nodeWithPosition.x - (vertical ? 112 : NODE_WIDTH) / 2,
         y: nodeWithPosition.y - NODE_HEIGHT / 2,
       },
     }
@@ -68,23 +68,12 @@ function getLayoutedElements(
 }
 
 // ---------------------------------------------------------------------------
-// Edge color rotation (chart tokens)
-// ---------------------------------------------------------------------------
-
-const EDGE_COLORS = [
-  'hsl(var(--chart-1))',
-  'hsl(var(--chart-2))',
-  'hsl(var(--chart-3))',
-  'hsl(var(--chart-4))',
-  'hsl(var(--chart-5))',
-  'hsl(var(--chart-6))',
-]
-
-// ---------------------------------------------------------------------------
 // Custom DeviceNode component
 // ---------------------------------------------------------------------------
 
 interface DeviceNodeData {
+  focused?: boolean
+  vertical: boolean
   hostname: string
   ip: string
   status: string
@@ -93,42 +82,20 @@ interface DeviceNodeData {
 }
 
 function DeviceNode({ data }: NodeProps<DeviceNodeData>) {
-  const isOnline = data.status === 'online'
   const DeviceIcon = data.model?.toLowerCase().includes('switch') ? Server : Router
-
+  const state = data.status === 'online' ? 'text-success' : data.status === 'offline' ? 'text-error' : 'text-unknown'
   return (
-    <div
-      className={cn(
-        'rounded-lg border bg-panel px-3 py-2 min-w-[180px]',
-        'transition-colors',
-        isOnline ? 'border-border' : 'border-error/30',
-      )}
-    >
-      <Handle type="target" position={Position.Top} className="!bg-accent !w-2 !h-2" />
-      <div className="flex items-start gap-2">
-        <DeviceIcon className="h-5 w-5 text-text-muted flex-shrink-0 mt-0.5" />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="text-sm font-medium text-text-primary truncate">
-              {data.hostname}
-            </span>
-            <span
-              className={cn(
-                'h-2 w-2 rounded-full flex-shrink-0',
-                isOnline ? 'bg-success' : 'bg-error',
-              )}
-              title={isOnline ? 'Online' : 'Offline'}
-            />
-          </div>
-          <span className="text-xs text-text-muted block truncate">{data.ip}</span>
-          {data.model && (
-            <span className="text-[10px] text-text-muted/70 block truncate">
-              {data.model}
-            </span>
-          )}
-        </div>
+    <div className={cn('flex flex-col items-center h-20', data.vertical ? 'w-28' : 'w-[200px]')}>
+      <Handle type="target" position={data.vertical ? Position.Top : Position.Left}
+        className={data.vertical ? '!opacity-0' : '!opacity-0 !top-6 !left-[76px]'} />
+      <div className={cn('grid place-items-center rounded-xl border-2 bg-panel h-12 w-12', state,
+        data.focused && 'ring-2 ring-accent ring-offset-2 ring-offset-panel')}>
+        <DeviceIcon size={26} />
       </div>
-      <Handle type="source" position={Position.Bottom} className="!bg-accent !w-2 !h-2" />
+      <strong className="max-w-full truncate text-sm mt-1">{data.hostname}</strong>
+      <span className={cn('text-xs capitalize', state)}>{data.status}</span>
+      <Handle type="source" position={data.vertical ? Position.Bottom : Position.Right}
+        className={data.vertical ? '!opacity-0' : '!opacity-0 !top-6 !right-[76px]'} />
     </div>
   )
 }
@@ -174,20 +141,40 @@ function NodeTooltip({ data }: { data: TooltipData; onClose?: () => void }) {
 // ---------------------------------------------------------------------------
 
 interface TopologyMapProps {
+  fleet?: ReadonlyMap<string, string>
+  selectedId?: string
+  onSelect?: (id: string) => void
   tenantId: string
 }
 
-export function TopologyMap({ tenantId }: TopologyMapProps) {
+export function TopologyMap({ tenantId, selectedId, onSelect, fleet }: TopologyMapProps) {
   const navigate = useNavigate()
+  const [vertical, setVertical] = useState(() => window.matchMedia('(max-width: 660px)').matches)
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 660px)')
+    const update = () => setVertical(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
   const [tooltip, setTooltip] = useState<TooltipData | null>(null)
+  const [labels, setLabels] = useState(true)
   const [showSubnetEdges, setShowSubnetEdges] = useState(false)
 
-  const { data: topology, isLoading, error } = useQuery({
+  const { data: graph, isLoading, error } = useQuery({
     queryKey: ['topology', tenantId],
     queryFn: () => networkApi.getTopology(tenantId),
     enabled: !!tenantId,
     refetchInterval: 5 * 60 * 1000, // Re-fetch every 5 minutes (matches cache TTL)
   })
+
+  // Only show devices from this workspace, even when the cached graph is older.
+  const topology = useMemo(() => {
+    if (!graph || !fleet) return graph
+    return {
+      nodes: graph.nodes.filter((n) => fleet.has(n.id)),
+      edges: graph.edges.filter((e) => fleet.has(e.source) && fleet.has(e.target)),
+    }
+  }, [graph, fleet])
 
   // Count subnet edges for the toggle label
   const subnetEdgeCount = useMemo(
@@ -203,9 +190,10 @@ export function TopologyMap({ tenantId }: TopologyMapProps) {
       id: n.id,
       type: 'device',
       data: {
+        vertical,
         hostname: n.hostname,
         ip: n.ip,
-        status: n.status,
+        status: fleet?.get(n.id) ?? n.status,
         model: n.model,
         uptime: n.uptime,
       },
@@ -217,27 +205,23 @@ export function TopologyMap({ tenantId }: TopologyMapProps) {
       (e: TopologyEdge) => showSubnetEdges || e.label !== 'shared subnet',
     )
 
-    const rfEdges: Edge[] = visibleEdges.map((e: TopologyEdge, idx: number) => {
+    const rfEdges: Edge[] = visibleEdges.map((e: TopologyEdge) => {
       const isSubnet = e.label === 'shared subnet'
       const isVpn = e.label === 'vpn tunnel'
       return {
-        id: `${e.source}-${e.target}`,
+        id: `${e.source}-${e.target}-${e.label}`,
         source: e.source,
         target: e.target,
         label: isSubnet ? undefined : e.label,
         animated: isVpn,
         style: {
-          stroke: isSubnet
-            ? 'hsl(var(--muted))'
-            : isVpn
-              ? 'hsl(var(--accent))'
-              : EDGE_COLORS[idx % EDGE_COLORS.length],
-          strokeWidth: isSubnet ? 1 : 2,
+          stroke: isVpn ? 'hsl(var(--accent))' : 'hsl(var(--map-link))',
+          strokeWidth: isSubnet ? 2 : 3,
           strokeDasharray: isSubnet ? '6 3' : undefined,
           opacity: isSubnet ? 0.4 : 1,
         },
-        labelStyle: { fontSize: 10, fill: 'hsl(var(--text-muted))' },
-        labelBgStyle: { fill: 'hsl(var(--surface))', fillOpacity: 0.9 },
+        labelStyle: { fontSize: 12, fill: 'hsl(var(--text-muted))' },
+        labelBgStyle: { fill: 'hsl(var(--map-paper))', fillOpacity: 0.9 },
         labelBgPadding: [4, 2] as [number, number],
         markerEnd: isSubnet
           ? undefined
@@ -245,8 +229,14 @@ export function TopologyMap({ tenantId }: TopologyMapProps) {
       }
     })
 
-    return getLayoutedElements(rfNodes, rfEdges)
-  }, [topology, showSubnetEdges])
+    return getLayoutedElements(rfNodes, rfEdges, vertical)
+  }, [topology, showSubnetEdges, vertical, fleet])
+
+  // Changing selection must not run Dagre again or reset the viewport.
+  const displayedNodes = useMemo(() => nodes.map((node) => node.id === selectedId
+    ? { ...node, data: { ...node.data, focused: true } } : node), [nodes, selectedId])
+  const displayedEdges = useMemo(() => labels ? edges : edges.map((edge) =>
+    ({ ...edge, label: undefined })), [edges, labels])
 
   // Double-click navigates to device detail
   const onNodeDoubleClick = useCallback(
@@ -262,17 +252,19 @@ export function TopologyMap({ tenantId }: TopologyMapProps) {
   // Single-click shows tooltip
   const onNodeClick = useCallback(
     (event: React.MouseEvent, node: Node<DeviceNodeData>) => {
+      if (onSelect) return onSelect(node.id)
+      const rect = event.currentTarget.closest(".react-flow")?.getBoundingClientRect()
       setTooltip({
         hostname: node.data.hostname,
         ip: node.data.ip,
         model: node.data.model,
         status: node.data.status,
         uptime: node.data.uptime,
-        x: event.clientX,
-        y: event.clientY,
+        x: event.clientX - (rect?.left ?? 0),
+        y: event.clientY - (rect?.top ?? 0),
       })
     },
-    [],
+    [onSelect],
   )
 
   // Clear tooltip on pane click
@@ -324,24 +316,27 @@ export function TopologyMap({ tenantId }: TopologyMapProps) {
   }
 
   return (
-    <div className="relative h-full w-full" data-testid="topology-map">
+    <div className={cn('relative h-full w-full map-paper', vertical && 'pt-11 pb-16')} data-testid="topology-map">
       <ReactFlow
-        nodes={nodes}
-        edges={edges}
+        key={vertical ? 'vertical' : 'horizontal'}
+        nodes={displayedNodes}
+        edges={displayedEdges}
         nodeTypes={nodeTypes}
         onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onPaneClick={onPaneClick}
+        nodesConnectable={false}
+        nodesDraggable={!onSelect}
+        fitViewOptions={{ padding: 0.16, maxZoom: 1.25 }}
         fitView
-        minZoom={0.3}
+        minZoom={0.08}
         maxZoom={2}
         proOptions={{ hideAttribution: true }}
       >
-        <Background color="hsl(var(--muted))" gap={20} size={1} />
-        <Controls
-          className="!bg-panel !border-border [&>button]:!bg-panel [&>button]:!border-border [&>button]:!text-text-secondary [&>button:hover]:!bg-elevated"
+        <Controls position="bottom-right" showInteractive={false}
+          className="!bg-panel !border-border [&_svg]:fill-current [&>button]:!bg-panel [&>button]:!border-border [&>button]:!text-text-secondary [&>button:hover]:!bg-elevated"
         />
-        <MiniMap
+        {!onSelect && !vertical && <MiniMap position="top-left"
           nodeColor={(node) => {
             const data = node.data as DeviceNodeData
             return data.status === 'online'
@@ -350,15 +345,17 @@ export function TopologyMap({ tenantId }: TopologyMapProps) {
           }}
           maskColor="hsl(var(--background) / 0.7)"
           className="!bg-panel !border-border"
-        />
+        />}
       </ReactFlow>
 
       {/* Click tooltip */}
       {tooltip && <NodeTooltip data={tooltip} onClose={() => setTooltip(null)} />}
 
+      <button className="absolute right-3 top-3 border rounded-md bg-panel text-xs px-3 py-2"
+        onClick={() => setLabels(!labels)} aria-pressed={labels}>{labels ? 'Hide' : 'Show'} link labels</button>
       {/* Legend */}
-      <div className="absolute bottom-4 left-4 rounded-lg border border-border bg-panel/90 backdrop-blur-sm px-3 py-2 text-xs text-text-muted">
-        <div className="flex items-center gap-4">
+      <div className="absolute bottom-3 left-3 right-14 w-fit rounded-lg border border-border bg-panel/90 backdrop-blur-sm px-2 py-2 text-xs text-text-muted">
+        <div className="flex flex-wrap items-center gap-2 md:gap-4">
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-success" /> Online
           </span>
@@ -369,7 +366,7 @@ export function TopologyMap({ tenantId }: TopologyMapProps) {
             <span className="w-4 border-t-2 border-accent" /> VPN
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-4 border-t-2" style={{ borderColor: 'hsl(var(--chart-1))' }} /> Neighbor
+            <span className="w-4 border-t-2" style={{ borderColor: 'hsl(var(--map-link))' }} /> Neighbor
           </span>
           {subnetEdgeCount > 0 && (
             <button
@@ -382,11 +379,11 @@ export function TopologyMap({ tenantId }: TopologyMapProps) {
               ) : (
                 <EyeOff className="h-3 w-3" />
               )}
-              <span className="w-4 border-t border-dashed border-muted" />
+              <span className="w-4 border-t border-dashed border-text-muted" />
               Subnet ({subnetEdgeCount})
             </button>
           )}
-          <span className="text-text-muted/60">Double-click to open device</span>
+          <span className="hidden xl:inline text-text-muted">Double-click to open device</span>
         </div>
       </div>
     </div>
