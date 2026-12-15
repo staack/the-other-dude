@@ -105,15 +105,15 @@
 
       <h3>Docker Compose</h3>
 
-      <p>The primary deployment method is Docker Compose. A single <code>docker-compose.yml</code> file brings up the entire stack: the React frontend, the FastAPI backend, the Go poller, PostgreSQL with TimescaleDB, Redis, NATS JetStream, and OpenBao for credential encryption.</p>
+      <p>The production installer combines <code>docker-compose.yml</code> with <code>docker-compose.prod.yml</code> and a protected <code>.env.prod</code>. The development override publishes additional ports on loopback.</p>
 
-      <p>Prerequisites are minimal: a Linux host (or macOS for development) with Docker and Docker Compose installed. The included setup wizard (<code>setup.py</code>) walks through initial configuration — database credentials, admin user creation, and basic platform settings. From clone to running platform with your first connected device takes about ten minutes.</p>
+      <p>Prepare Git, Python 3.10+ and Docker with Compose v2 and BuildKit. The installer can pull the four application images. It builds missing PostgreSQL, Redis and OpenBao images locally.</p>
 
       <p>Docker Compose is the right choice for most deployments. Single-server installations handling up to several hundred devices run comfortably on modest hardware. The compose file handles container orchestration, networking between services, and volume management for persistent data.</p>
 
       <h3>Kubernetes via Helm Chart</h3>
 
-      <p>For organizations that run Kubernetes, the project includes a Helm chart. This provides the same stack deployed as Kubernetes resources: Deployments, Services, ConfigMaps, Secrets, and PersistentVolumeClaims.</p>
+      <p>The <a href="https://github.com/staack/the-other-dude/blob/v9.12.4/infrastructure/helm/README.md">Helm chart</a> supports bundled or external services. Preload verified local images on eligible nodes or use a trusted mirror. Provision separate API and poller credentials.</p>
 
       <p>The Helm chart is useful for teams that want to integrate the platform into existing Kubernetes infrastructure, take advantage of Kubernetes features like auto-restart and resource limits, or deploy across multiple nodes for availability. It's not required — Docker Compose is simpler and sufficient for most use cases.</p>
 
@@ -122,10 +122,10 @@
       <p>Everything. There is no external service dependency for core functionality. Here's what the stack includes:</p>
 
       <ul>
-        <li><strong>PostgreSQL + TimescaleDB</strong> — All device data, config history, user accounts, audit logs, and time-series metrics are stored in PostgreSQL. TimescaleDB extensions handle the high-frequency metric data efficiently.</li>
+        <li><strong>PostgreSQL + TimescaleDB</strong> store inventory, backup records, users, audit data and metrics. The Git store holds encrypted configuration bodies.</li>
         <li><strong>Redis</strong> — Session caching, rate limiting, and ephemeral state. No persistent data — Redis can be flushed without data loss.</li>
         <li><strong>NATS JetStream</strong> — Real-time event bus between the poller and backend. Device status changes, metric updates, and command results flow through NATS. Also provides durable streams for reliable delivery.</li>
-        <li><strong>OpenBao</strong> — Manages encryption keys for device credentials. Per-tenant envelope encryption means each tenant's credentials are encrypted with a unique key. OpenBao runs as a container within the stack — no external vault service required.</li>
+        <li><strong>OpenBao</strong> protects tenant keys in single-node Raft storage. The API and poller receive separate Transit tokens.</li>
         <li><strong>Go Poller</strong> — Connects to MikroTik devices via the RouterOS binary API over TLS (port 8729). Handles metric collection, config backup retrieval, command execution, and health monitoring. Maintains persistent connections with automatic reconnection.</li>
         <li><strong>FastAPI Backend</strong> — REST API, authentication (SRP-6a zero-knowledge protocol), RBAC enforcement, task orchestration, and SSE for real-time browser updates.</li>
         <li><strong>React Frontend</strong> — The web UI. Fleet dashboard, config editor, monitoring views, WinBox-in-browser, SSH terminal, and all management interfaces.</li>
@@ -133,15 +133,15 @@
 
       <h2>No Cloud Dependency</h2>
 
-      <p>The platform makes no outbound network connections for its core functionality. There is no license server to validate against. There is no cloud API that needs to be reachable. There is no telemetry that phones home by default.</p>
+      <p>Core monitoring runs on your infrastructure. Devices and services need network access to one another. External traffic depends on enabled features.</p>
 
-      <p>The single optional external connection is a check for new MikroTik firmware versions, which queries MikroTik's public version endpoint. This is disabled by default and only used to show firmware update availability in the fleet view. Disabling it has no impact on functionality.</p>
+      <p>Review network requirements for map tiles, firmware downloads and notification receivers. Approve notification destinations for each organization.</p>
 
       <p>Optional anonymous telemetry is available for development diagnostics — it's disabled by default, opt-in only, and the exact data it would collect is documented in the source code so you can inspect it before enabling. No usage tracking, no analytics, no data collection that you haven't explicitly opted into.</p>
 
       <h2>Air-Gapped Deployment</h2>
 
-      <p>Because there are no external dependencies, the platform can run in air-gapped environments with no internet access. Pull the Docker images on a connected machine, transfer them to the isolated network, and deploy. The platform functions identically whether it has internet access or not.</p>
+      <p>For disconnected sites, build or pull all required images on a connected host of the same architecture. Scan them, record digests and transfer verified archives to the target. Plan separately for features that need external services. See the <a href="https://github.com/staack/the-other-dude/blob/v9.12.4/docs/DEPLOYMENT.md#9124-security-rebuild">image preparation guide</a>.</p>
 
       <p>This is relevant for government networks, classified environments, industrial control system networks, and other contexts where internet connectivity is either unavailable or prohibited for management infrastructure.</p>
 
@@ -165,7 +165,7 @@
 
       <h2>Getting Started</h2>
 
-      <p>The <a href="../docs.html#quickstart">Quick Start guide</a> covers the full deployment process. Clone the repository, run the setup wizard, connect your first device. The platform is running on your infrastructure in about ten minutes.</p>
+      <p>Use the <a href="../docs.html#quickstart">Quick Start guide</a> for a new deployment. Existing installations need the <a href="../docs.html#updating-tod">upgrade checklist</a> before starting new containers.</p>
 
       <div class="related-links">
         <h2>Related</h2>

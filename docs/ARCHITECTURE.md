@@ -145,7 +145,7 @@ The backend exposes 33 route groups under the `/api` prefix:
 - **Image**: `tod-local/redis`
 - **Uses**:
   - Distributed locking for the Go poller (prevents concurrent polling of the same device)
-  - Rate limiting on auth endpoints (5 requests/min)
+  - Rate limiting for login and refresh (5 and 10 requests per minute per IP, respectively)
   - Credential cache for OpenBao Transit responses
 - **Data volume**: `./docker-data/redis`
 - **Memory limit**: 128MB
@@ -336,7 +336,7 @@ Geographic-scoped alerting distinct from per-device alerts.
 | **Encryption at Rest** | OpenBao Transit | Envelope encryption for device credentials |
 | **Tenant Isolation** | PostgreSQL RLS | Database-level row filtering by tenant_id |
 | **Access Control** | JWT + RBAC | Role-based permissions (super_admin, admin, operator, viewer) |
-| **Rate Limiting** | Redis-backed | Auth endpoints limited to 5 requests/min |
+| **Rate Limiting** | Redis-backed | Per IP, 5 logins and 10 refreshes per minute |
 | **TLS Certificates** | Internal CA | Certificate management and deployment to RouterOS devices |
 | **Security Headers** | Middleware | CSP, SRI hashes on JS bundles, X-Frame-Options, etc. |
 | **Secret Validation** | Startup check | Rejects known-insecure defaults in non-dev environments |

@@ -77,7 +77,7 @@ All API routes are mounted under the `/api` prefix.
 
 ## Rate Limiting
 
-- Auth endpoints: 5 requests/minute per IP
+- Per client IP per minute, 5 login attempts and 10 token refreshes
 - General endpoints: no global rate limit (per-route limits may apply)
 
 Rate limit violations return HTTP 429 with a JSON error body.

@@ -135,7 +135,7 @@
 
       <h2>Git-Backed Version History</h2>
 
-      <p>Every config state is stored with full version history in PostgreSQL. When a config change is pushed through the platform, the before and after states are recorded along with a diff, the user who made the change, and a timestamp. When a change is detected from an out-of-band modification (someone used WinBox or SSH directly), the new state is captured on the next polling cycle.</p>
+      <p>PostgreSQL records backup metadata. Encrypted configuration bodies live in a Git store. Include both stores, the protected environment file and the OpenBao key store in recovery tests.</p>
 
       <p>The version history gives you:</p>
 
@@ -178,7 +178,7 @@
 
       <h2>Getting Started</h2>
 
-      <p>The config editor is available immediately when a device is connected to the platform. The <a href="../docs.html#quickstart">Quick Start guide</a> covers deploying the platform and connecting your first device. Once connected, you can browse the device's config tree, make changes, and see the first backup appear in the version history. For changes you want safe-mode protection on, push them as a template or a restore rather than an editor edit.</p>
+      <p>Check the configured SSH port, account permissions and verified host keys before applying changes. For API-driven restore and template jobs, see the <a href="../docs.html#updating-tod">SSH trust settings</a>.</p>
 
       <div class="related-links">
         <h2>Related</h2>

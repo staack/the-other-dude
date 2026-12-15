@@ -467,7 +467,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
             </ul>
           </li>
           <li><strong>TimescaleDB hypertables:</strong> Time-series storage for device metrics (CPU, memory, interface traffic, etc.)</li>
-          <li><strong>Migrations:</strong> Alembic, run automatically on API startup</li>
+          <li><strong>Migrations:</strong> Alembic runs in the migration job before the API starts</li>
           <li><strong>Memory limit:</strong> 512 MB</li>
         </ul>
 
@@ -475,7 +475,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         <ul>
           <li><strong>Image:</strong> <code>tod-local/redis:9.12.4</code></li>
           <li>Distributed locking for the Go poller (prevents concurrent polling of the same device)</li>
-          <li>Rate limiting on auth endpoints (5 requests/min)</li>
+          <li>Rate limiting for login and refresh (5 and 10 requests per minute per IP, respectively)</li>
           <li>Credential cache for OpenBao Transit responses</li>
           <li><strong>Memory limit:</strong> 128 MB</li>
         </ul>
@@ -661,7 +661,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
             <tr><td>Encryption at Rest</td><td>OpenBao Transit</td><td>Envelope encryption for device credentials</td></tr>
             <tr><td>Tenant Isolation</td><td>PostgreSQL RLS</td><td>Database-level row filtering by tenant_id</td></tr>
             <tr><td>Access Control</td><td>JWT + RBAC</td><td>Role-based permissions (super_admin, admin, operator, viewer)</td></tr>
-            <tr><td>Rate Limiting</td><td>Redis-backed</td><td>Auth endpoints limited to 5 requests/min</td></tr>
+            <tr><td>Rate Limiting</td><td>Redis-backed</td><td>Per IP, 5 logins and 10 refreshes per minute</td></tr>
             <tr><td>TLS Certificates</td><td>Internal CA</td><td>Certificate management and deployment to RouterOS devices</td></tr>
             <tr><td>Security Headers</td><td>Middleware</td><td>CSP, SRI hashes on JS bundles, X-Frame-Options, etc.</td></tr>
             <tr><td>Secret Validation</td><td>Startup check</td><td>Rejects known-insecure defaults in non-dev environments</td></tr>
@@ -1248,7 +1248,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
 
         <h3>Rate Limiting</h3>
         <ul>
-          <li>Auth endpoints: 5 requests/minute per IP</li>
+          <li>Per client IP per minute, 5 login attempts and 10 token refreshes</li>
           <li>General endpoints: no global rate limit (per-route limits may apply)</li>
         </ul>
         <p>Rate limit violations return HTTP 429 with a JSON error body.</p>
@@ -1431,7 +1431,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
           <li>For bundled services, migrate a stopped OpenBao file-store copy to a new Raft volume and set <code>TOD_OPENBAO_DATA_VOLUME</code>. Update TimescaleDB on PostgreSQL 17. Check retention schedules before testing historical data.</li>
           <li>Check migrations 043 and 044, restore a fresh backup separately and verify historical decryption. Confirm API readiness and polling before reopening access. Roll back with the original data and matching images if needed.</li>
         </ol>
-        <p>Verify SSH host keys independently and install them in <code>docker-data/ssh-trust/known_hosts</code> for automated jobs. Approve tenant notification origins in <code>NOTIFICATION_DESTINATIONS</code> and site networks in <code>TOD_VPN_SITE_ROUTES</code>. Test existing channels and routes. See the <a href="https://github.com/staack/the-other-dude/blob/v9.12.4/docs/DEPLOYMENT.md#trust-settings-for-the-9124-security-patch">trust settings</a> and <a href="https://github.com/staack/the-other-dude/blob/v9.12.4/infrastructure/helm/README.md">Helm checklist</a>.</p>
+        <p>The Go poller pins the device fingerprint on first use and rejects later mismatches. For API-run SSH jobs, verify host keys independently and install them in <code>docker-data/ssh-trust/known_hosts</code>. Approve tenant notification origins in <code>NOTIFICATION_DESTINATIONS</code> and site networks in <code>TOD_VPN_SITE_ROUTES</code>. Test existing channels and routes. See the <a href="https://github.com/staack/the-other-dude/blob/v9.12.4/docs/DEPLOYMENT.md#trust-settings-for-the-9124-security-patch">trust settings</a> and <a href="https://github.com/staack/the-other-dude/blob/v9.12.4/infrastructure/helm/README.md">Helm checklist</a>.</p>
 
         <h3 id="firmware-upgrades">Firmware upgrades and extra packages (9.11.0)</h3>
         <p>Start a device upgrade or staged fleet rollout from the Firmware page. TOD inventories installed packages and automatically downloads the target RouterOS NPK and matching extras from MikroTik's official <code>all_packages-{architecture}-{version}.zip</code> archive. No extra-package setting or manual archive extraction is required. Disabled installed packages are included; available but uninstalled packages are excluded.</p>

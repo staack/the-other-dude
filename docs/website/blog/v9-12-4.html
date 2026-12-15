@@ -219,7 +219,7 @@
 
       <h2>Who can reach what</h2>
       <p>The services that poll routers and serve the web interface now have separate credentials for messaging. We've also tightened the checks that keep each organization's devices, sites and alerts together.</p>
-      <p>Two changes are worth checking before your next scheduled job. Automated SSH jobs now check the router's identity against a trusted host key. Notification channels need an approved destination for your organization. Verify the keys, then send a test alert to each channel you use.</p>
+      <p>Two changes are worth checking before your next scheduled job. SSH jobs run by the API now check the router's identity against a trusted host key. Notification channels need an approved destination for your organization. Verify the keys, then send a test alert to each channel you use.</p>
 
       <h2>Give the upgrade a maintenance window</h2>
       <p>This release updates the database and the service that protects encryption keys. If you're running the bundled services, read the <a href="https://github.com/staack/the-other-dude/blob/v9.12.4/docs/DEPLOYMENT.md#updating">upgrade guide</a> before you pull new images. It covers the storage migration, new settings and how to get back to your previous version.</p>

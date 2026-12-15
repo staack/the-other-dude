@@ -182,7 +182,7 @@ Three environment profiles are available:
 
 | Document | Description |
 |----------|-------------|
-| [Quick Start](../QUICKSTART.md) | Get running in minutes |
+| [Quick Start](../QUICKSTART.md) | Install and verify a new stack |
 | [Deployment Guide](DEPLOYMENT.md) | Production deployment, TLS, backups |
 | [Architecture](ARCHITECTURE.md) | System design, data flows, multi-tenancy |
 | [Security Model](SECURITY.md) | Zero-knowledge auth, encryption, RLS, RBAC |

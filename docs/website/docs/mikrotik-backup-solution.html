@@ -116,15 +116,15 @@
 
       <h2>How The Other Dude Handles Backups</h2>
 
-      <p>The Other Dude's backup system is built on the same Go-based poller that handles monitoring and command execution. It runs on its own schedule — every six hours by default, configurable — and captures both a full <code>/export</code> and a binary <code>.backup</code> file from each device. This path is SSH and SFTP on port 22, not the RouterOS binary API the poller uses for metrics. A device TOD monitors successfully is not automatically a device TOD can back up: it also needs SSH reachable and password authentication enabled for TOD's user.</p>
+      <p>The Go poller schedules RouterOS exports every six hours by default. Configure the interval with <code>CONFIG_BACKUP_INTERVAL</code> in seconds. Monitoring uses the RouterOS API. Exports need working SSH access.</p>
 
-      <p>There are no per-device Scheduler scripts to maintain. No FTP server. No per-device backup configuration at all. Every device that's connected to the platform is automatically included in the backup schedule from the moment it's added.</p>
+      <p>Check the SSH port and credentials for each router. The poller remembers the host fingerprint on first use. API-run SSH jobs require independently verified keys in <code>docker-data/ssh-trust/known_hosts</code>. Investigate a changed fingerprint before replacing it.</p>
 
       <h3>Git-Backed Version History</h3>
 
-      <p>Config exports are stored with complete version history in PostgreSQL. Every backup is a timestamped snapshot. The system compares each new snapshot to the previous one and records the diff. Nothing is overwritten — you have a complete timeline of every configuration state the device has been in since it was added to the platform.</p>
+      <p>PostgreSQL stores the backup records. The encrypted configuration bodies live in a separate Git store, and OpenBao holds the keys needed to read them.</p>
 
-      <p>This is functionally equivalent to having every config change committed to a git repository with a timestamp and a diff. You can navigate the timeline to answer questions like "what did this router's config look like on March 3rd?" or "when was this NAT rule first added?" without reading through raw export files.</p>
+      <p>Keep all three stores and the protected deployment environment together in your <a href="../docs.html#deployment">recovery plan</a>. Test a restore by opening an older export.</p>
 
       <h3>Side-by-Side Diffs</h3>
 
@@ -142,9 +142,9 @@
 
       <p>In addition to text-based config exports, the platform supports downloading binary <code>.backup</code> files for full device restore scenarios. Binary backups capture passwords, certificates, and other data that text exports omit. These are useful as a disaster recovery artifact when you need to rebuild a device from scratch on identical hardware.</p>
 
-      <h3>Change Detection Between Cycles</h3>
+      <h3>Checking a change between scheduled runs</h3>
 
-      <p>The backup system doesn't only run on the scheduled interval. The poller detects configuration changes via NATS events, so a change made through WinBox or SSH between scheduled backup cycles will trigger an additional snapshot capture. This means the version timeline reflects actual change events, not just periodic snapshots that might miss intermediate states.</p>
+      <p>After an out-of-band change, request a fresh backup and compare it with the last known good version. Check the timestamp before relying on the diff.</p>
 
       <h2>Config Push Rollback as a Safety Net</h2>
 
@@ -154,7 +154,7 @@
 
       <h2>Getting Started</h2>
 
-      <p>Backups start automatically when you add a device to the platform. There's no additional setup required. The <a href="../docs.html#quickstart">Quick Start guide</a> covers deploying the platform and connecting your first device — at which point the first config backup will be captured within minutes.</p>
+      <p>Follow the <a href="../docs.html#quickstart">Quick Start guide</a>, add a device and check that a scheduled export completes. Confirm that you can open the configuration from the timeline.</p>
 
       <p>For a deeper look at the backup automation architecture and how it handles edge cases like unreachable devices and firmware version differences, see the <a href="mikrotik-router-backup-automation.html">detailed backup automation guide</a>.</p>
 

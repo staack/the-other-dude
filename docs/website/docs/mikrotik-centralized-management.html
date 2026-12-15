@@ -138,13 +138,13 @@
 
       <p><strong>Monitoring and Alerts:</strong> Health, traffic, and wireless metrics are stored in TimescaleDB hypertables, which handle high-frequency time-series data efficiently without requiring separate infrastructure. Alerts are threshold-based and configurable per device or device group. Real-time updates push via SSE backed by NATS JetStream. Maintenance windows suppress alerts for scheduled work so you're not managing noise during planned outages.</p>
 
-      <p><strong>Security:</strong> Authentication uses SRP-6a — a zero-knowledge protocol where the server never sees your password. Device credentials are encrypted at rest using AES-256-GCM with per-tenant envelope encryption via OpenBao Transit. Role-based access control supports four roles (super_admin, admin, operator, viewer) with appropriate permission boundaries at each level. PostgreSQL Row-Level Security enforces tenant isolation at the database layer — one tenant's data is never accessible to another's, regardless of application-layer logic. Every management action is recorded in an immutable audit trail.</p>
+      <p><strong>Security.</strong> Secret Key sign-in uses an SRP proof. Initial password sign-in and recovery require HTTPS. OpenBao protects stored credentials. The API and poller use separate messaging identities and service tokens.</p>
 
       <p><strong>Self-Hosted:</strong> The entire platform deploys via Docker Compose. Your device credentials, configuration history, and monitoring data stay on your infrastructure. The full source is published on GitHub under the BSL 1.1 — source-available rather than open source, converting to Apache 2.0 in March 2030.</p>
 
       <h2>Getting Started</h2>
 
-      <p>Getting The Other Dude running against your first MikroTik device takes about ten minutes. Clone the repository, run <code>setup.py</code> to walk through the initial configuration, point the platform at your first router's IP, and you'll have a connected device with monitoring active and the first config backup in the timeline. Full setup instructions, including Docker Compose prerequisites and initial credential configuration, are in the <a href="../docs.html#quickstart">Quick Start guide</a>.</p>
+      <p>Follow the <a href="../docs.html#quickstart">Quick Start guide</a>. Allow time for local dependency builds. Once the first router appears, check its monitoring data, SSH access and first successful configuration backup.</p>
 
       <div class="related-links">
         <h2>Related Guides</h2>

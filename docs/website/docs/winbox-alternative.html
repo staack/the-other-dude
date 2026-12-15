@@ -142,7 +142,7 @@
 
       <p><strong>Configuration management.</strong> Browse and edit the RouterOS config tree from the web UI. Every change is stored in git-backed version history with full diff capability. Templates let you define a config once and push it to a group of devices with per-device variable substitution, and template pushes run inside a <a href="routeros-configuration-management.html">RouterOS safe-mode session</a> so a change that breaks the management path is reverted by the router itself. Direct edits in the config editor are applied immediately, without that protection.</p>
 
-      <p><strong>Automated backups.</strong> The platform captures a full config export from every device on a <a href="mikrotik-backup-solution.html">configurable schedule</a>. Navigate the version timeline, compare any two snapshots side by side, restore with one click.</p>
+      <p><strong>Automated backups.</strong> The poller collects configuration exports over SSH on a configurable schedule. Verify that the router accepts the configured SSH credentials and check the last successful snapshot.</p>
 
       <p><strong>Monitoring and alerts.</strong> CPU, memory, traffic, and wireless metrics stored in TimescaleDB with <a href="mikrotik-router-monitoring.html">threshold-based alerting</a>. Maintenance windows suppress alerts during planned work.</p>
 

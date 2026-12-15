@@ -125,15 +125,15 @@
 
       <p><strong>Monitoring and alerts.</strong> CPU, memory, disk, interface traffic, and wireless metrics stored in TimescaleDB. Threshold-based alerts with email, webhook, and Slack notifications. Maintenance windows to suppress alerts during planned work.</p>
 
-      <p><strong>Security.</strong> Zero-knowledge SRP-6a authentication — your password never reaches the server. Per-tenant envelope encryption via OpenBao Transit. PostgreSQL Row-Level Security for tenant isolation. Immutable audit trail of every management action.</p>
+      <p><strong>Security.</strong> SRP sign-in keeps the password in the browser. Use HTTPS for initial password sign-in and recovery. OpenBao protects tenant encryption keys, and PostgreSQL applies row-level security to tenant queries.</p>
 
       <p><strong>Multi-tenant.</strong> Full tenant isolation enforced at the database level. Each organization sees only their own devices. Designed for MSPs managing multiple clients from one platform.</p>
 
       <h2>Self-Hosted, No Cloud Dependency</h2>
 
-      <p>The entire platform runs in Docker containers on your infrastructure. PostgreSQL for data, Redis for caching, NATS for real-time events. No phone-home, no license server, no external API calls except optional MikroTik firmware version checks.</p>
+      <p>The application runs on your infrastructure. PostgreSQL stores records, Redis handles caching and locks, and NATS carries events. Review enabled features such as maps, firmware retrieval and notification delivery when planning network access.</p>
 
-      <p>Setup takes about ten minutes. Clone the repository, run the setup wizard, point it at your first router. The <a href="../docs.html#quickstart">Quick Start guide</a> walks through the full process.</p>
+      <p>Follow the <a href="../docs.html#quickstart">Quick Start guide</a>. The installer builds missing local dependency images even when using prebuilt application images. Allow time and disk space for the first build.</p>
 
       <p>Kubernetes deployment is also supported via the included Helm chart for operators who need container orchestration.</p>
 

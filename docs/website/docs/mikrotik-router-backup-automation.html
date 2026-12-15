@@ -130,20 +130,20 @@
 
       <h2>How The Other Dude Automates Backups</h2>
 
-      <p>The Other Dude handles mikrotik configuration management through a Go-based poller that connects to each device using the RouterOS binary API over TLS (port 8729). There are no per-device backup scripts, no FTP server to maintain, and no Scheduler entries to configure on each router.</p>
+      <p>The Go poller checks devices through the RouterOS API and collects exports separately over SSH. A successful API poll alone cannot confirm that backups work.</p>
 
       <p>The backup process works as follows:</p>
 
       <ul>
-        <li><strong>Scheduled collection.</strong> The backup scheduler service runs within the backend and captures a full <code>/export</code> from each device on a configurable interval. The same device credentials used for monitoring and management are used for backup collection — no additional credential setup required.</li>
-        <li><strong>Version-controlled storage.</strong> Config exports are stored in PostgreSQL with complete version history. Every backup is a timestamped snapshot. Nothing is overwritten.</li>
-        <li><strong>Change detection.</strong> The poller can detect configuration changes via NATS events in addition to scheduled polling, so a change pushed through WinBox or the CLI shows up in the history within minutes rather than waiting for the next scheduled run.</li>
+        <li><strong>Scheduled collection.</strong> The poller requests a RouterOS <code>/export</code> every six hours by default. Set <code>CONFIG_BACKUP_INTERVAL</code> in seconds to change the schedule.</li>
+        <li><strong>Version-controlled storage.</strong> PostgreSQL holds backup records and the Git store holds encrypted exports. Preserve the OpenBao keys and protected environment file with both stores.</li>
+        <li><strong>Change detection.</strong> Compare the latest successful snapshot with the previous one. Request a fresh export to confirm a recent change.</li>
         <li><strong>Diff viewer.</strong> The web UI shows a timeline of config changes per device. Select any two versions and get a side-by-side diff — additions in green, removals in red, unchanged lines in grey. This works the same way whether you're comparing yesterday to today or last year to last month.</li>
         <li><strong>One-click restore.</strong> Select a previous backup from the history and push it back to the device. The restore is applied inside a RouterOS safe-mode session and only committed once the device answers a fresh connection, which means a restore that breaks connectivity is reverted by the router itself — without a reboot.</li>
         <li><strong>Batch operations.</strong> You can pull the current config from multiple devices and compare them to identify inconsistencies — useful when you want to verify that a template change was applied uniformly across a group of devices.</li>
       </ul>
 
-      <p>There's no separate backup infrastructure to maintain — the same poller does the work. It does use a different path to the device, though: metrics come over the RouterOS binary API, while backups are pulled over SSH and SFTP on port 22. So check that SSH is reachable and that password authentication is enabled for TOD's user; monitoring working is not by itself proof that backups will.</p>
+      <p>Use the configured SSH port (default 22). The poller pins the host fingerprint on first use. For API-run SSH jobs, verify the key independently and add it to <code>docker-data/ssh-trust/known_hosts</code>. Test an export and follow the <a href="../docs.html#deployment">backup and recovery instructions</a>.</p>
 
       <h2>Related Guides</h2>
 

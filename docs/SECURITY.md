@@ -98,6 +98,8 @@ TOD includes on-demand WinBox tunnels and browser-based SSH terminals for device
 
 The migration job holds the schema owner credential. Shared API jobs run as `tod_service`, and tenant queries use the row-filtered `app_user` role. API and poller processes have separate NATS identities and separate OpenBao Transit tokens. Keep the bootstrap credential and unseal key in protected storage.
 
+The poller and SSH relay use trust on first use and reject changed device fingerprints. Python API SSH jobs check an operator-maintained OpenSSH `known_hosts` file and reject unknown keys as well.
+
 Before upgrading, review [SSH host trust, notification destinations and site route allocations](DEPLOYMENT.md#trust-settings-for-the-9124-security-patch). Test restores with a separately recorded archive digest and confirm that historical credentials and configuration bodies decrypt. See [backup and restore](DEPLOYMENT.md#backup-and-restore).
 
 - **RouterOS communication:** All device communication uses the RouterOS binary API over TLS (port 8729). InsecureSkipVerify is enabled by default because RouterOS devices typically use self-signed certificates. To eliminate this risk, use the Internal Certificate Authority feature to issue verified TLS certificates to your devices.
