@@ -1,8 +1,8 @@
 # The Other Dude Helm chart 2.0
 
-The 9.12.4 security rebuild uses application tags `9.12.4` and locally built dependency images. Before installing the bundled services, follow the [dependency build procedure](../../docs/DEPLOYMENT.md#9124-security-rebuild) on the target architecture. Load the three verified images into every eligible node using the cluster runtime, or mirror them to a private registry and override `postgres.image`, `redis.image` and `openbao.image` with the mirror repositories and verified tags or digests. The default `tod-local` names refer to preloaded images. External installations supply their own patched services.
+The 9.12.5 release uses application tags `9.12.5` and locally built dependency images. Before installing the bundled services, follow the [dependency build procedure](../../docs/DEPLOYMENT.md#dependency-images) on the target architecture. Load the three verified images into every eligible node using the cluster runtime, or mirror them to a private registry and override `postgres.image`, `redis.image` and `openbao.image` with the mirror repositories and verified tags or digests. The default `tod-local` names refer to preloaded images. External installations supply their own patched services.
 
-Chart 2.0 targets application 9.12.4. It changes the database and OpenBao configuration contract. Review the following steps before updating an existing installation.
+Chart 2.0 targets application 9.12.5. The database and OpenBao requirements introduced with 9.12.4 still apply. Sites already on 9.12.4 can reuse their migrated storage. Review the following steps before updating an existing installation.
 
 ## Upgrade checklist
 

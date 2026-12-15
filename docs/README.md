@@ -145,11 +145,11 @@ The Other Dude is a self-hosted, multi-tenant platform (one installation serves 
 
 ## Quick Start
 
-New installations need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The [Quick Start Guide](../QUICKSTART.md) covers local dependency builds. For existing installations, follow the [9.12.4 storage and credentials upgrade](DEPLOYMENT.md#updating) before starting new services.
+New installations need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The [Quick Start Guide](../QUICKSTART.md) covers local dependency builds. For existing installations, follow the [9.12.5 upgrade guide](DEPLOYMENT.md#updating) before starting new services.
 
 ```bash
 # Clone and run the setup wizard
-git clone --branch v9.12.4 --depth 1 https://github.com/staack/the-other-dude.git
+git clone --branch v9.12.5 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py
 ```
