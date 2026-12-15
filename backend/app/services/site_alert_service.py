@@ -26,6 +26,23 @@ from app.schemas.site_alert import (
 # ---------------------------------------------------------------------------
 
 
+async def _require_rule_location(db, tenant_id, site_id, sector_id) -> None:
+    from fastapi import HTTPException
+
+    result = await db.execute(
+        text("""
+        SELECT 1 FROM sites s WHERE s.tenant_id = :tenant AND s.id = :site
+          AND (CAST(:sector AS uuid) IS NULL OR EXISTS (
+              SELECT 1 FROM sectors sec WHERE sec.id = :sector
+                AND sec.site_id = s.id AND sec.tenant_id = s.tenant_id
+          ))
+    """),
+        {"tenant": tenant_id, "site": site_id, "sector": sector_id},
+    )
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Site or sector not found")
+
+
 async def create_alert_rule(
     db: AsyncSession,
     tenant_id: uuid.UUID,
@@ -33,6 +50,7 @@ async def create_alert_rule(
     data: SiteAlertRuleCreate,
 ) -> SiteAlertRuleResponse:
     """Create a new site alert rule."""
+    await _require_rule_location(db, tenant_id, site_id, data.sector_id)
     result = await db.execute(
         text("""
             INSERT INTO site_alert_rules
@@ -173,6 +191,9 @@ async def update_alert_rule(
     update_data = data.model_dump(exclude_unset=True)
     if not update_data:
         return await get_alert_rule(db, tenant_id, site_id, rule_id)
+
+    if "sector_id" in update_data:
+        await _require_rule_location(db, tenant_id, site_id, data.sector_id)
 
     set_clauses = []
     params: dict = {

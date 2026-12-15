@@ -52,41 +52,57 @@ export const keyStore = {
 
   // ---- IndexedDB: encrypted Secret Key for returning users ----
 
-  /** Store an encrypted Secret Key blob for a given email address. */
-  async storeSecretKey(
-    email: string,
-    encryptedSecretKey: Uint8Array,
-  ): Promise<void> {
-    const db = await openDB();
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).put({
-      email: email.toLowerCase(),
-      data: encryptedSecretKey,
-    });
-    await txComplete(tx);
-    db.close();
+  async storeSecretKey(email: string, secretKey: Uint8Array, password: string, existingOnly = false): Promise<void> {
+    const salt = crypto.getRandomValues(new Uint8Array(32))
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const key = await storageKey(password, salt)
+    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new Uint8Array(secretKey))
+    const db = await openDB()
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite')
+      const store = tx.objectStore(STORE_NAME)
+      const record = { email: email.toLowerCase(), salt, iv, ciphertext }
+      if (existingOnly) {
+        // A password change or legacy upgrade must respect a concurrent forget.
+        const lookup = store.getKey(record.email)
+        lookup.onsuccess = () => { if (lookup.result !== undefined) store.put(record) }
+      } else {
+        store.put(record)
+      }
+      await txComplete(tx)
+    } finally { db.close() }
   },
 
-  /** Retrieve the encrypted Secret Key for a given email, or null if not found. */
-  async getSecretKey(email: string): Promise<Uint8Array | null> {
-    const db = await openDB();
-    const tx = db.transaction(STORE_NAME, 'readonly');
-    const request = tx.objectStore(STORE_NAME).get(email.toLowerCase());
-    const result = await new Promise<{ email: string; data: Uint8Array } | undefined>(
-      (resolve, reject) => {
-        request.onsuccess = () =>
-          resolve(request.result as { email: string; data: Uint8Array } | undefined);
-        request.onerror = () => reject(request.error);
-      },
-    );
-    db.close();
-    return result?.data ?? null;
+  async getSecretKey(email: string, password: string): Promise<Uint8Array | null> {
+    const db = await openDB()
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly')
+      const req = tx.objectStore(STORE_NAME).get(email.toLowerCase())
+      const record = await new Promise<{
+        data?: Uint8Array; salt: Uint8Array<ArrayBuffer>; iv: Uint8Array<ArrayBuffer>; ciphertext: ArrayBuffer
+      } | undefined>((resolve, reject) => {
+        req.onsuccess = () => resolve(req.result)
+        req.onerror = () => reject(req.error)
+      })
+      if (!record) return null
+      // The next successful SRP sign-in rewrites historical raw records.
+      if (record.data) return record.data
+      const key = await storageKey(password, record.salt)
+      try {
+        return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: record.iv }, key, record.ciphertext))
+      } catch { return null }
+    } finally { db.close() }
   },
 
-  /** Check whether an encrypted Secret Key exists for this email on this device. */
   async hasSecretKey(email: string): Promise<boolean> {
-    const key = await this.getSecretKey(email);
-    return key !== null;
+    const db = await openDB()
+    try {
+      const req = db.transaction(STORE_NAME).objectStore(STORE_NAME).getKey(email.toLowerCase())
+      return await new Promise<boolean>((resolve, reject) => {
+        req.onsuccess = () => resolve(req.result !== undefined)
+        req.onerror = () => reject(req.error)
+      })
+    } finally { db.close() }
   },
 
   /** Remove the encrypted Secret Key for a given email. */
@@ -100,6 +116,12 @@ export const keyStore = {
 };
 
 // ---- Internal helpers ----
+
+async function storageKey(password: string, salt: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
+  const input = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey'])
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 650000, hash: 'SHA-256' },
+    input, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
+}
 
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

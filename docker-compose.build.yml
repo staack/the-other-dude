@@ -8,6 +8,11 @@
 #     -f docker-compose.build.yml --env-file .env.prod up -d --build
 
 services:
+  migrate:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.api
+
   api:
     build:
       context: .

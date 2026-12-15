@@ -14,6 +14,7 @@ spec:
       labels:
         {{- include "tod.componentSelectorLabels" (dict "context" . "component" "poller") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: poller
           image: "{{ .Values.poller.image.repository }}:{{ .Values.poller.image.tag }}"
@@ -31,10 +32,22 @@ spec:
                 secretKeyRef:
                   name: {{ include "tod.fullname" . }}-secrets
                   key: POLLER_DATABASE_URL
-            - name: OPENBAO_TOKEN
+            - name: NATS_URL
               valueFrom:
                 secretKeyRef:
                   name: {{ include "tod.fullname" . }}-secrets
+                  key: POLLER_NATS_URL
+            {{- range $key := list "REDIS_URL" "OPENBAO_ADDR" }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tod.fullname" $ }}-secrets
+                  key: {{ $key }}
+            {{- end }}
+            - name: OPENBAO_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tod.pollerTokenSecret" . | quote }}
                   key: OPENBAO_TOKEN
             - name: CREDENTIAL_ENCRYPTION_KEY
               valueFrom:

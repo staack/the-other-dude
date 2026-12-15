@@ -11,13 +11,24 @@ from datetime import UTC, datetime, timedelta
 from typing import Optional
 
 import bcrypt
+import jwt
 from fastapi import HTTPException, status
-from jose import JWTError, jwt
 from redis.asyncio import Redis
 
 from app.config import settings
 
 TOKEN_REVOCATION_PREFIX = "token_revoked:"
+
+
+_redis: Redis | None = None
+
+
+async def get_redis() -> Redis:
+    """Lazily initialise and return the SRP Redis client."""
+    global _redis
+    if _redis is None:
+        _redis = Redis.from_url(settings.REDIS_URL, decode_responses=True)
+    return _redis
 
 
 def hash_password(password: str) -> str:
@@ -54,15 +65,15 @@ def create_access_token(
         exp: expiry timestamp
     """
     now = datetime.now(UTC)
-    expire = now + timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
+    expire = now + timedelta(seconds=settings.access_token_seconds)
 
     payload = {
         "sub": str(user_id),
         "tenant_id": str(tenant_id) if tenant_id else None,
         "role": role,
         "type": "access",
-        "iat": now,
-        "exp": expire,
+        "iat": now.timestamp(),
+        "exp": expire.timestamp(),
     }
 
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
@@ -75,16 +86,16 @@ def create_refresh_token(user_id: uuid.UUID) -> str:
     Claims:
         sub: user UUID (subject)
         type: "refresh" (to distinguish from access tokens)
-        exp: expiry timestamp (7 days)
+        exp: expiry timestamp
     """
     now = datetime.now(UTC)
-    expire = now + timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS)
+    expire = now + timedelta(seconds=settings.refresh_token_seconds)
 
     payload = {
         "sub": str(user_id),
         "type": "refresh",
-        "iat": now,
-        "exp": expire,
+        "iat": now.timestamp(),
+        "exp": expire.timestamp(),
     }
 
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
@@ -115,9 +126,10 @@ def verify_token(token: str, expected_type: str = "access") -> dict:
             token,
             settings.JWT_SECRET_KEY,
             algorithms=[settings.JWT_ALGORITHM],
+            options={"require": ["exp", "iat", "sub"]},
         )
-    except JWTError:
-        raise credentials_exception
+    except jwt.PyJWTError:
+        raise credentials_exception from None
 
     # Validate token type
     token_type = payload.get("type")
@@ -136,10 +148,10 @@ async def revoke_user_tokens(redis: Redis, user_id: str) -> None:
     """Mark all tokens for a user as revoked by storing current timestamp.
 
     Any refresh token issued before this timestamp will be rejected.
-    TTL matches maximum refresh token lifetime (7 days).
+    Keep at least the historical seven-day window for previously issued tokens.
     """
     key = f"{TOKEN_REVOCATION_PREFIX}{user_id}"
-    await redis.set(key, str(time.time()), ex=7 * 24 * 3600)
+    await redis.set(key, str(time.time()), ex=max(7 * 86400, settings.refresh_token_seconds))
 
 
 async def is_token_revoked(redis: Redis, user_id: str, issued_at: float) -> bool:

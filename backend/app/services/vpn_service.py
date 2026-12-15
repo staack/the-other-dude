@@ -24,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.models.audit_log import AuditLog
 from app.models.device import Device
 from app.models.vpn import VpnConfig, VpnPeer
 from app.services.crypto import (
@@ -145,12 +146,46 @@ def _validate_additional_allowed_ips(additional_allowed_ips: str | None) -> None
             continue
         try:
             network = ipaddress.ip_network(entry, strict=False)
-        except ValueError:
-            continue  # let WireGuard reject malformed entries
+        except ValueError as exc:
+            raise ValueError("Invalid VPN route prefix") from exc
         if network.overlaps(_VPN_ADDRESS_SPACE):
             raise ValueError(
                 "Additional allowed IPs must not overlap the VPN address space (10.10.0.0/16)"
             )
+
+
+def _approved_peer_routes(raw: str | None, tenant_id: uuid.UUID) -> list[str]:
+    if not raw:
+        return []
+    _validate_additional_allowed_ips(raw)
+    try:
+        allocations = json.loads(os.environ.get("TOD_VPN_SITE_ROUTES", "{}"))
+        permitted = [
+            (owner, ipaddress.ip_network(prefix))
+            for owner, prefixes in allocations.items()
+            for prefix in prefixes
+        ]
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ValueError("Invalid server-side VPN route allocations") from exc
+    routes = []
+    for item in raw.split(","):
+        network = ipaddress.ip_network(item.strip(), strict=False)
+        if not any(
+            owner == str(tenant_id)
+            and network.version == prefix.version
+            and network.subnet_of(prefix)
+            for owner, prefix in permitted
+        ):
+            raise ValueError("Site route is outside this tenant's allocation")
+        if any(
+            owner != str(tenant_id)
+            and network.version == prefix.version
+            and network.overlaps(prefix)
+            for owner, prefix in permitted
+        ):
+            raise ValueError("Site route overlaps another tenant's allocation")
+        routes.append(str(network))
+    return routes
 
 
 # ── Config File Management ──
@@ -213,14 +248,6 @@ async def sync_wireguard_config() -> None:
             total_peers = 0
 
             for config in configs:
-                # Get tenant name for comment
-                tenant_result = await admin_db.execute(
-                    sa_text("SELECT name FROM tenants WHERE id = :tid"),
-                    {"tid": config.tenant_id},
-                )
-                tenant_row = tenant_result.fetchone()
-                tenant_name = tenant_row[0] if tenant_row else str(config.tenant_id)
-
                 peers_result = await admin_db.execute(
                     select(VpnPeer).where(
                         VpnPeer.tenant_id == config.tenant_id,
@@ -230,16 +257,17 @@ async def sync_wireguard_config() -> None:
                 peers = peers_result.scalars().all()
 
                 if peers:
-                    lines.append(f"# --- Tenant: {tenant_name} ({config.subnet}) ---")
+                    lines.append(f"# --- Tenant: {config.tenant_id} ({config.subnet}) ---")
 
                 for peer in peers:
                     peer_ip = peer.assigned_ip.split("/")[0]
                     allowed_ips = [f"{peer_ip}/32"]
-                    if peer.additional_allowed_ips:
-                        extra = [
-                            s.strip() for s in peer.additional_allowed_ips.split(",") if s.strip()
-                        ]
-                        allowed_ips.extend(extra)
+                    try:
+                        allowed_ips.extend(
+                            _approved_peer_routes(peer.additional_allowed_ips, config.tenant_id)
+                        )
+                    except ValueError:
+                        logger.warning("vpn_unapproved_site_routes_omitted", peer_id=str(peer.id))
                     lines.append("[Peer]")
                     lines.append(f"PublicKey = {peer.peer_public_key}")
                     if peer.preshared_key:
@@ -358,7 +386,10 @@ async def setup_vpn(
             endpoint = f"{host}:51820"
 
     # Get or create global server keypair
-    _, public_key_b64 = await _get_or_create_global_server_key(db)
+    from app.database import AdminAsyncSessionLocal
+
+    async with AdminAsyncSessionLocal.begin() as admin_db:
+        _, public_key_b64 = await _get_or_create_global_server_key(admin_db)
 
     # Allocate unique subnet
     subnet_index = await _allocate_subnet_index(db)
@@ -467,7 +498,9 @@ async def add_peer(
     if existing.scalar_one_or_none():
         raise ValueError("Device is already a VPN peer")
 
-    _validate_additional_allowed_ips(additional_allowed_ips)
+    additional_allowed_ips = (
+        ",".join(_approved_peer_routes(additional_allowed_ips, tenant_id)) or None
+    )
 
     private_key_b64, public_key_b64 = generate_wireguard_keypair()
     psk = generate_preshared_key()
@@ -531,7 +564,7 @@ async def get_peer_config(db: AsyncSession, tenant_id: uuid.UUID, peer_id: uuid.
         f'/interface wireguard add name=wg-portal listen-port=13231 private-key="{private_key}"',
         f'/interface wireguard peers add interface=wg-portal public-key="{config.server_public_key}" '
         f"endpoint-address={endpoint.split(':')[0]} endpoint-port={endpoint.split(':')[-1]} "
-        f"allowed-address=10.10.0.0/16 persistent-keepalive=25"
+        f"allowed-address={config.subnet} persistent-keepalive=25"
         + (f' preshared-key="{psk}"' if psk else ""),
         f"/ip address add address={peer.assigned_ip} interface=wg-portal",
     ]
@@ -547,12 +580,29 @@ async def get_peer_config(db: AsyncSession, tenant_id: uuid.UUID, peer_id: uuid.
     }
 
 
+def record_peer_key_disclosure(
+    db: AsyncSession, tenant_id: uuid.UUID, peer_id: uuid.UUID, user_id: uuid.UUID
+) -> None:
+    """Commit this metadata-only audit entry before sending any peer secret."""
+    db.add(
+        AuditLog(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            action="vpn_peer_key_disclosed",
+            resource_type="vpn_peer",
+            resource_id=str(peer_id),
+        )
+    )
+
+
 async def onboard_device(
     db: AsyncSession,
     tenant_id: uuid.UUID,
     hostname: str,
     username: str,
     password: str,
+    *,
+    disclose_to: uuid.UUID | None = None,
 ) -> dict:
     """Create device + VPN peer in one transaction. Returns device, peer, and RouterOS commands.
 
@@ -602,25 +652,30 @@ async def onboard_device(
     db.add(peer)
     await db.flush()
 
+    result = {
+        "device_id": device.id,
+        "peer_id": peer.id,
+        "hostname": hostname,
+        "assigned_ip": assigned_ip,
+        "routeros_commands": [],
+    }
+    if disclose_to is not None:
+        record_peer_key_disclosure(db, tenant_id, peer.id, disclose_to)
     await _commit_and_sync(db)
+    if disclose_to is None:
+        return result
 
     # Generate RouterOS commands
     endpoint = config.endpoint or "YOUR_SERVER_IP:51820"
-    psk_decrypted = decrypt_credentials(encrypted_psk, key_bytes)
 
     routeros_commands = [
         f'/interface wireguard add name=wg-portal listen-port=13231 private-key="{private_key_b64}"',
         f'/interface wireguard peers add interface=wg-portal public-key="{config.server_public_key}" '
         f"endpoint-address={endpoint.split(':')[0]} endpoint-port={endpoint.split(':')[-1]} "
-        f"allowed-address=10.10.0.0/16 persistent-keepalive=25"
-        f' preshared-key="{psk_decrypted}"',
+        f"allowed-address={config.subnet} persistent-keepalive=25"
+        f' preshared-key="{psk}"',
         f"/ip address add address={assigned_ip} interface=wg-portal",
     ]
 
-    return {
-        "device_id": device.id,
-        "peer_id": peer.id,
-        "hostname": hostname,
-        "assigned_ip": assigned_ip,
-        "routeros_commands": routeros_commands,
-    }
+    result["routeros_commands"] = routeros_commands
+    return result

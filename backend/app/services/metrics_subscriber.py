@@ -16,7 +16,6 @@ can be written without setting app.current_tenant.
 import asyncio
 import json
 import logging
-from datetime import datetime, timezone
 from typing import Optional
 
 import nats
@@ -26,25 +25,14 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import AdminAsyncSessionLocal
+from app.services.metric_ingestion import insert_metric_rows, parse_timestamp
 
 logger = logging.getLogger(__name__)
-
-_metrics_client: Optional[NATSClient] = None
 
 
 # =============================================================================
 # INSERT HANDLERS
 # =============================================================================
-
-
-def _parse_timestamp(val: str | None) -> datetime:
-    """Parse an ISO 8601 / RFC 3339 timestamp string into a datetime object."""
-    if not val:
-        return datetime.now(timezone.utc)
-    try:
-        return datetime.fromisoformat(val.replace("Z", "+00:00"))
-    except (ValueError, AttributeError):
-        return datetime.now(timezone.utc)
 
 
 async def _insert_health_metrics(session, data: dict) -> None:
@@ -56,7 +44,7 @@ async def _insert_health_metrics(session, data: dict) -> None:
 
     device_id = data.get("device_id")
     tenant_id = data.get("tenant_id")
-    collected_at = _parse_timestamp(data.get("collected_at"))
+    collected_at = parse_timestamp(data.get("collected_at"))
 
     # Parse numeric values; treat empty strings as NULL.
     def parse_int(val: str | None) -> int | None:
@@ -126,16 +114,17 @@ async def _insert_interface_metrics(session, data: dict) -> None:
 
     device_id = data.get("device_id")
     tenant_id = data.get("tenant_id")
-    collected_at = _parse_timestamp(data.get("collected_at"))
+    collected_at = parse_timestamp(data.get("collected_at"))
 
-    for iface in interfaces:
-        await session.execute(
-            text("""
-                INSERT INTO interface_metrics
-                    (time, device_id, tenant_id, interface, rx_bytes, tx_bytes, rx_bps, tx_bps)
-                VALUES
-                    (:time, :device_id, :tenant_id, :interface, :rx_bytes, :tx_bytes, NULL, NULL)
-            """),
+    await insert_metric_rows(
+        session,
+        """
+            INSERT INTO interface_metrics
+                (time, device_id, tenant_id, interface, rx_bytes, tx_bytes, rx_bps, tx_bps)
+            VALUES
+                (:time, :device_id, :tenant_id, :interface, :rx_bytes, :tx_bytes, NULL, NULL)
+        """,
+        (
             {
                 "time": collected_at,
                 "device_id": device_id,
@@ -143,8 +132,10 @@ async def _insert_interface_metrics(session, data: dict) -> None:
                 "interface": iface.get("name"),
                 "rx_bytes": iface.get("rx_bytes"),
                 "tx_bytes": iface.get("tx_bytes"),
-            },
-        )
+            }
+            for iface in interfaces
+        ),
+    )
 
 
 async def _insert_wireless_metrics(session, data: dict) -> None:
@@ -155,17 +146,18 @@ async def _insert_wireless_metrics(session, data: dict) -> None:
 
     device_id = data.get("device_id")
     tenant_id = data.get("tenant_id")
-    collected_at = _parse_timestamp(data.get("collected_at"))
+    collected_at = parse_timestamp(data.get("collected_at"))
 
-    for wif in wireless:
-        await session.execute(
-            text("""
-                INSERT INTO wireless_metrics
-                    (time, device_id, tenant_id, interface, client_count, avg_signal, ccq, frequency)
-                VALUES
-                    (:time, :device_id, :tenant_id, :interface,
-                     :client_count, :avg_signal, :ccq, :frequency)
-            """),
+    await insert_metric_rows(
+        session,
+        """
+            INSERT INTO wireless_metrics
+                (time, device_id, tenant_id, interface, client_count, avg_signal, ccq, frequency)
+            VALUES
+                (:time, :device_id, :tenant_id, :interface,
+                 :client_count, :avg_signal, :ccq, :frequency)
+        """,
+        (
             {
                 "time": collected_at,
                 "device_id": device_id,
@@ -175,8 +167,10 @@ async def _insert_wireless_metrics(session, data: dict) -> None:
                 "avg_signal": wif.get("avg_signal") or None if wif.get("client_count") else None,
                 "ccq": wif.get("ccq") if wif.get("client_count") else None,
                 "frequency": wif.get("frequency") or None,
-            },
-        )
+            }
+            for wif in wireless
+        ),
+    )
 
 
 async def _insert_snmp_custom_metrics(session, data: dict) -> None:
@@ -188,18 +182,19 @@ async def _insert_snmp_custom_metrics(session, data: dict) -> None:
 
     device_id = data.get("device_id")
     tenant_id = data.get("tenant_id")
-    collected_at = _parse_timestamp(data.get("collected_at"))
+    collected_at = parse_timestamp(data.get("collected_at"))
 
-    for m in metrics:
-        await session.execute(
-            text("""
-                INSERT INTO snmp_metrics
-                    (time, device_id, tenant_id, metric_name, metric_group,
-                     value_numeric, value_text, oid, index_value)
-                VALUES
-                    (:time, :device_id, :tenant_id, :metric_name, :metric_group,
-                     :value_numeric, :value_text, :oid, :index_value)
-            """),
+    await insert_metric_rows(
+        session,
+        """
+            INSERT INTO snmp_metrics
+                (time, device_id, tenant_id, metric_name, metric_group,
+                 value_numeric, value_text, oid, index_value)
+            VALUES
+                (:time, :device_id, :tenant_id, :metric_name, :metric_group,
+                 :value_numeric, :value_text, :oid, :index_value)
+        """,
+        (
             {
                 "time": collected_at,
                 "device_id": device_id,
@@ -210,8 +205,10 @@ async def _insert_snmp_custom_metrics(session, data: dict) -> None:
                 "value_text": m.get("value_text"),
                 "oid": m.get("oid"),
                 "index_value": m.get("index_value"),
-            },
-        )
+            }
+            for m in metrics
+        ),
+    )
 
 
 # =============================================================================
@@ -334,9 +331,7 @@ async def start_metrics_subscriber() -> Optional[NATSClient]:
     Returns the NATS connection (must be passed to stop_metrics_subscriber on shutdown).
     Raises on fatal connection errors after retry exhaustion.
     """
-    global _metrics_client
-
-    logger.info("NATS metrics: connecting to %s", settings.NATS_URL)
+    logger.info("NATS metrics: connecting")
 
     nc = await nats.connect(
         settings.NATS_URL,
@@ -347,12 +342,11 @@ async def start_metrics_subscriber() -> Optional[NATSClient]:
         disconnected_cb=_on_disconnected,
     )
 
-    logger.info("NATS metrics: connected to %s", settings.NATS_URL)
+    logger.info("NATS metrics: connected")
 
     js = nc.jetstream()
     await _subscribe_with_retry(js)
 
-    _metrics_client = nc
     return nc
 
 

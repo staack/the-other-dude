@@ -41,7 +41,7 @@ TOD (The Other Dude) is a containerized MSP fleet management platform for MikroT
 
 - **Stack**: Python 3.12+, FastAPI 0.115+, SQLAlchemy 2.0 async, asyncpg, Gunicorn
 - **Two database engines**:
-  - `admin_engine` (superuser) -- used only for auth/bootstrap and NATS subscribers that need cross-tenant access
+  - `admin_engine` uses the dedicated `tod_service` login for authentication, bootstrap and shared jobs. The migration owner runs separately.
   - `app_engine` (non-superuser `app_user` role) -- used for all device/data routes, enforces RLS
 - **Authentication**: JWT tokens (15min access, 7d refresh), SRP-6a zero-knowledge proof, RBAC (super_admin, admin, operator, viewer)
 - **NATS subscribers**: Ten independent subscribers, each on its own NATS connection. Non-fatal startup -- API serves requests even if NATS is unavailable:
@@ -61,7 +61,7 @@ TOD (The Other Dude) is a containerized MSP fleet management platform for MikroT
   - Signal trend detection loop (hourly) -- identifies sustained signal degradation across wireless clients
   - Site alert evaluation loop (5-minute cycle) -- evaluates geographic-scoped alert rules with hysteresis
 - **OpenBao integration**: Provisions per-tenant Transit encryption keys on startup, dual-read fallback if OpenBao is unavailable
-- **Startup sequence**: Configure logging -> Run Alembic migrations -> Bootstrap first admin -> Start NATS subscribers (10) -> Ensure SSE streams -> Start schedulers -> Provision OpenBao keys -> Recover stale push operations -> Start background loops (reconciliation, trend detection, site alerts)
+- **Startup sequence**: Migration job completes -> Configure logging -> Bootstrap first admin -> Start NATS subscribers (10) -> Ensure SSE streams -> Start schedulers -> Provision OpenBao keys -> Recover stale push operations -> Start background loops (reconciliation, trend detection, site alerts)
 - **API documentation**: OpenAPI docs at `/docs` and `/redoc` (dev environment only)
 - **Health endpoints**: `/health` (liveness), `/health/ready` (readiness -- checks PostgreSQL, Redis, NATS)
 - **Middleware stack** (LIFO order): RequestID -> SecurityHeaders -> RateLimiting -> CORS -> Route handler
@@ -127,21 +127,22 @@ The backend exposes 33 route groups under the `/api` prefix:
 
 ### PostgreSQL 17 + TimescaleDB
 
-- **Image**: `timescale/timescaledb:2.17.2-pg17`
+- **Image**: `tod-local/postgres` (PostgreSQL 17 and TimescaleDB 2.32.3)`
 - **Row-Level Security (RLS)**: Enforces tenant isolation at the database level. All data tables have a `tenant_id` column; RLS policies filter by `current_setting('app.current_tenant')`
 - **Database roles**:
-  - `postgres` (superuser) -- admin engine, auth/bootstrap, migrations
+  - `postgres` (schema owner) runs the migration job
+  - `tod_service` runs shared API jobs with explicit data privileges and BYPASSRLS
   - `app_user` (non-superuser) -- RLS-enforced, used by API for data routes
   - `poller_user` -- bypasses RLS, used by Go poller for cross-tenant device access
 - **TimescaleDB hypertables**: Time-series storage for device metrics (CPU, memory, interface traffic, etc.)
-- **Migrations**: Alembic, run automatically on API startup
+- **Migrations**: Alembic runs in a separate migration job before API startup
 - **Initialization**: `scripts/init-postgres.sql` creates roles and enables extensions
 - **Data volume**: `./docker-data/postgres`
 - **Memory limit**: 512MB
 
 ### Redis
 
-- **Image**: `redis:7-alpine`
+- **Image**: `tod-local/redis`
 - **Uses**:
   - Distributed locking for the Go poller (prevents concurrent polling of the same device)
   - Rate limiting on auth endpoints (5 requests/min)
@@ -151,23 +152,23 @@ The backend exposes 33 route groups under the `/api` prefix:
 
 ### NATS JetStream
 
-- **Image**: `nats:2-alpine`
+- **Image**: `nats:2.15.3-scratch`
 - **Role**: Message bus between the Go poller and the Python API
 - **Streams**: DEVICE_EVENTS (poll results, status changes), ALERT_EVENTS (SSE delivery), OPERATION_EVENTS (SSE delivery)
 - **Durable consumers**: Ensure no message loss during API restarts
-- **Monitoring port**: 8222
+- **Monitoring port**: 8222 (internal). The API and poller have separate credentials and subject permissions.
 - **Data volume**: `./docker-data/nats`
-- **Memory limit**: 256MB
+- **Memory limit**: 384MB
 
 ### OpenBao (HashiCorp Vault fork)
 
-- **Image**: `openbao/openbao:2.1`
-- **Mode**: Persistent server with file storage backend (`/openbao/data`), mounted to the `openbao_data` Docker volume. Data survives container restarts and `docker compose down`.
-- **Data does NOT survive `docker compose down -v` or `docker volume prune`.** `openbao_data` is the only named volume in the stack; everything else is a bind mount under `./docker-data/` and is untouched by those commands. Because the keys below are what make the database readable, losing this volume renders every device credential, config backup body and audit log detail permanently undecryptable while leaving them intact on disk. See [Data Loss Failure Modes](DEPLOYMENT.md#data-loss-failure-modes).
+- **Image**: `tod-local/openbao`
+- **Mode**: Single-node integrated Raft storage (`/openbao/data`), mounted to the `openbao_data` Docker volume. Data survives container restarts and `docker compose down`.
+- **Data does NOT survive `docker compose down -v` or `docker volume prune`.** Separate named volumes hold bootstrap and service tokens. The database and Git store are bind mounts under `./docker-data/`. Because the keys below are what make the database readable, losing this volume renders every device credential, config backup body and audit log detail permanently undecryptable while leaving them intact on disk. See [Data Loss Failure Modes](DEPLOYMENT.md#data-loss-failure-modes).
 - **Transit secrets engine**: Provides envelope encryption for device credentials, config backup contents and audit log details at rest
 - **Per-tenant keys**: Each tenant gets a dedicated Transit encryption key (`tenant_{uuid}` for credentials, `tenant_{uuid}_data` for stored content). Keys are created non-exportable, so they cannot be backed up through the Transit API — only by copying the storage.
 - **Init script**: `infrastructure/openbao/init.sh` enables Transit engine and creates initial keys. It refuses to initialise when `BAO_UNSEAL_KEY` is set but the storage is empty, which means the storage was lost rather than that this is a first run.
-- **Token**: Set `OPENBAO_TOKEN` in `.env.prod`. The application rejects known-insecure defaults in production.
+- **Tokens**: The bootstrap credential stays with OpenBao. Each client reads a separate, rotating token from its own read-only mount.
 - **Memory limit**: 256MB
 
 ### WireGuard
@@ -342,19 +343,19 @@ Geographic-scoped alerting distinct from per-device alerts.
 
 ## Network Topology
 
-All services communicate over a single Docker bridge network (`tod`). External ports:
+Production uses the `tod` bridge and a separate internal `tod_remote_worker` network. The development override exposes data services on loopback. Production host bindings follow.
 
 | Service | Internal Port | External Port | Protocol |
 |---------|--------------|---------------|----------|
 | Frontend | 80 | 3000 | HTTP |
 | API | 8000 | 8001 | HTTP |
-| PostgreSQL | 5432 | 5432 | TCP |
-| Redis | 6379 | 6379 | TCP |
-| NATS | 4222 | 4222 | TCP |
-| NATS Monitor | 8222 | 8222 | HTTP |
-| OpenBao | 8200 | 8200 | HTTP |
+| PostgreSQL | 5432 | Internal only | TCP |
+| Redis | 6379 | Internal only | TCP |
+| NATS | 4222 | Internal only | TCP |
+| NATS Monitor | 8222 | Internal only | HTTP |
+| OpenBao | 8200 | Internal only | HTTP |
 | WireGuard | 51820 | 51820 | UDP |
-| Poller SSH Relay | 8080 | 8080 | HTTP/WebSocket |
+| Poller SSH Relay | 8080 | Internal only | HTTP/WebSocket |
 | Poller WinBox Tunnels | 49000–49100 | 49000–49100 | TCP (localhost only) |
 
 ## File Structure
@@ -364,7 +365,7 @@ backend/                    FastAPI Python backend
   app/
     main.py                 Application entry point, lifespan, router registration
     config.py               Pydantic Settings configuration
-    database.py             SQLAlchemy engines (admin + app_user)
+    database.py             SQLAlchemy engines (service + app_user)
     models/                 SQLAlchemy ORM models
     routers/                FastAPI route handlers (33 modules)
     services/               Business logic, NATS subscribers, schedulers
@@ -391,17 +392,11 @@ docker-compose.override.yml Application services for dev (api, poller, frontend)
 
 ## Running the Stack
 
+Use the [installer](../QUICKSTART.md) for a fresh production stack or follow the [upgrade procedure](DEPLOYMENT.md#updating). The default Compose override is for development.
+
 ```bash
-# Infrastructure only (postgres, redis, nats, openbao, wireguard)
-docker compose up -d
-
-# Full stack including application services (api, poller, frontend)
-docker compose --profile full up -d
-
-# Build images sequentially to avoid OOM on low-RAM machines
-docker compose build api
-docker compose build poller
-docker compose build frontend
+# Inspect a provisioned production installation
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod ps -a
 ```
 
 ## Container Memory Limits
@@ -413,6 +408,7 @@ docker compose build frontend
 | Go Poller | 512MB |
 | OpenBao | 256MB |
 | Redis | 128MB |
-| NATS | 256MB |
+| NATS | 384MB |
+| WinBox worker | 1GB |
 | WireGuard | 128MB |
 | Frontend (nginx) | 64MB |

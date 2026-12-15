@@ -2,6 +2,8 @@ package config
 
 import (
 	"encoding/base64"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -101,4 +103,46 @@ func TestLoad_ValidEncryptionKey(t *testing.T) {
 	cfg, err := Load()
 	require.NoError(t, err)
 	assert.Equal(t, key, cfg.CredentialEncryptionKey)
+}
+
+func TestLoadOpenBaoTokenSources(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://localhost/db")
+	t.Setenv("CREDENTIAL_ENCRYPTION_KEY", "")
+	t.Setenv("OPENBAO_ADDR", "http://openbao:8200")
+	t.Setenv("OPENBAO_TOKEN_FILE", "")
+	t.Setenv("OPENBAO_TOKEN", "")
+	_, err := Load()
+	require.ErrorContains(t, err, "OPENBAO_TOKEN")
+
+	t.Setenv("OPENBAO_TOKEN", "direct")
+	cfg, err := Load()
+	require.NoError(t, err)
+	token, err := cfg.ReadOpenBaoToken()
+	require.NoError(t, err)
+	assert.Equal(t, "direct", token)
+
+	path := filepath.Join(t.TempDir(), "token")
+	t.Setenv("OPENBAO_TOKEN_FILE", path)
+	_, err = Load()
+	require.ErrorContains(t, err, "OPENBAO_TOKEN_FILE")
+	for _, contents := range []string{"", " \r\n", "hidden\nextra", "hidden\x00"} {
+		require.NoError(t, os.WriteFile(path, []byte(contents), 0600))
+		_, err = Load()
+		require.ErrorContains(t, err, "OPENBAO_TOKEN_FILE")
+		assert.NotContains(t, err.Error(), "hidden")
+	}
+
+	require.NoError(t, os.WriteFile(path, []byte("mounted\n"), 0600))
+	cfg, err = Load()
+	require.NoError(t, err)
+	assert.Empty(t, cfg.OpenBaoToken)
+	token, err = cfg.ReadOpenBaoToken()
+	require.NoError(t, err)
+	assert.Equal(t, "mounted", token)
+	t.Setenv("OPENBAO_TOKEN", "")
+	_, err = Load()
+	require.NoError(t, err)
+	t.Setenv("OPENBAO_ADDR", "")
+	_, err = Load()
+	require.ErrorContains(t, err, "OPENBAO_ADDR")
 }

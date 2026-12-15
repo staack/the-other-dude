@@ -1,9 +1,9 @@
 """Authentication request/response schemas."""
 
 import uuid
-from typing import Optional
+from typing import Literal, Optional
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 
 
 class LoginRequest(BaseModel):
@@ -13,7 +13,7 @@ class LoginRequest(BaseModel):
 
 class TokenResponse(BaseModel):
     access_token: str
-    refresh_token: str
+    refresh_token: str | None = Field(default=None, exclude_if=lambda value: value is None)
     token_type: str = "bearer"
     auth_upgrade_required: bool = False  # True when bcrypt user needs SRP registration
 
@@ -34,8 +34,9 @@ class UserMeResponse(BaseModel):
 
 
 class ChangePasswordRequest(BaseModel):
-    current_password: str
-    new_password: str
+    current_password: str | None = None
+    new_password: str | None = Field(default=None, min_length=8)
+    reauth_token: str | None = None
     # SRP users must provide re-derived credentials
     new_srp_salt: Optional[str] = None
     new_srp_verifier: Optional[str] = None
@@ -69,6 +70,7 @@ class SRPInitRequest(BaseModel):
     """Step 1 request: client sends email to begin SRP handshake."""
 
     email: EmailStr
+    purpose: Literal["login", "change-password", "delete-account"] = "login"
 
 
 class SRPInitResponse(BaseModel):
@@ -94,8 +96,9 @@ class SRPVerifyResponse(BaseModel):
     """Step 2 response: server returns tokens and proof M2."""
 
     access_token: str
-    refresh_token: str
+    refresh_token: str | None = Field(default=None, exclude_if=lambda value: value is None)
     token_type: str = "bearer"
+    reauth_token: str | None = None
     server_proof: str  # hex-encoded server proof M2
     encrypted_key_set: Optional[dict] = None  # Key bundle for client-side decryption
 
@@ -103,6 +106,7 @@ class SRPVerifyResponse(BaseModel):
 class SRPRegisterRequest(BaseModel):
     """Used during registration to store SRP verifier and key set."""
 
+    current_password: str
     srp_salt: str  # hex-encoded
     srp_verifier: str  # hex-encoded
     encrypted_private_key: str  # base64-encoded
@@ -120,6 +124,8 @@ class SRPRegisterRequest(BaseModel):
 class DeleteAccountRequest(BaseModel):
     """Request body for account self-deletion. User must type 'DELETE' to confirm."""
 
+    current_password: str | None = None
+    reauth_token: str | None = None
     confirmation: str  # Must be "DELETE" to confirm
 
 

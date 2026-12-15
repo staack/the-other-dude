@@ -263,7 +263,7 @@ async def start_config_snapshot_subscriber() -> Optional[Any]:
 
     global _nc
 
-    logger.info("NATS config-snapshot: connecting to %s", settings.NATS_URL)
+    logger.info("NATS config-snapshot: connecting")
     _nc = await nats.connect(
         settings.NATS_URL,
         max_reconnect_attempts=-1,

@@ -151,7 +151,7 @@ async def start_interface_subscriber() -> Optional[NATSClient]:
     """
     global _interface_client
 
-    logger.info("NATS device interfaces: connecting to %s", settings.NATS_URL)
+    logger.info("NATS device interfaces: connecting")
 
     nc = await nats.connect(
         settings.NATS_URL,
@@ -162,7 +162,7 @@ async def start_interface_subscriber() -> Optional[NATSClient]:
         disconnected_cb=_on_disconnected,
     )
 
-    logger.info("NATS device interfaces: connected to %s", settings.NATS_URL)
+    logger.info("NATS device interfaces: connected")
 
     js = nc.jetstream()
     await _subscribe_with_retry(js)

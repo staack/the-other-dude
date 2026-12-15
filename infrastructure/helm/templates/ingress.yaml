@@ -37,13 +37,6 @@ spec:
                 name: {{ include "tod.fullname" . }}-api
                 port:
                   number: 8000
-          - path: /metrics
-            pathType: Exact
-            backend:
-              service:
-                name: {{ include "tod.fullname" . }}-api
-                port:
-                  number: 8000
           - path: /
             pathType: Prefix
             backend:

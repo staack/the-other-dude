@@ -19,16 +19,28 @@ import (
 type TransitClient struct {
 	httpClient *http.Client
 	addr       string
-	token      string
+	readToken  func() (string, error)
 }
 
 // NewTransitClient creates a Transit client with sensible defaults.
-func NewTransitClient(addr, token string) *TransitClient {
+func NewTransitClient(addr string, readToken func() (string, error)) *TransitClient {
 	return &TransitClient{
 		httpClient: &http.Client{Timeout: 5 * time.Second},
 		addr:       addr,
-		token:      token,
+		readToken:  readToken,
 	}
+}
+
+// do resolves the token immediately before sending so file rotation
+// takes effect without restarting the poller.
+func (c *TransitClient) do(req *http.Request) (*http.Response, error) {
+	token, err := c.readToken()
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("X-Vault-Token", token)
+	req.Header.Set("Content-Type", "application/json")
+	return c.httpClient.Do(req)
 }
 
 // transitDecryptResponse is the JSON response from Transit decrypt endpoint.
@@ -51,10 +63,7 @@ func (c *TransitClient) Decrypt(tenantID, ciphertext string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create decrypt request: %w", err)
 	}
-	req.Header.Set("X-Vault-Token", c.token)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return nil, fmt.Errorf("openbao transit decrypt: %w", err)
 	}
@@ -96,10 +105,7 @@ func (c *TransitClient) Encrypt(tenantID string, plaintext []byte) (string, erro
 	if err != nil {
 		return "", fmt.Errorf("create encrypt request: %w", err)
 	}
-	req.Header.Set("X-Vault-Token", c.token)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return "", fmt.Errorf("openbao transit encrypt: %w", err)
 	}

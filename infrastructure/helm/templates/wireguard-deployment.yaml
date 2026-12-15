@@ -15,6 +15,7 @@ spec:
       labels:
         {{- include "tod.componentSelectorLabels" (dict "context" . "component" "wireguard") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       securityContext:
         sysctls:
           - name: net.ipv4.ip_forward
@@ -46,7 +47,8 @@ spec:
             capabilities:
               add:
                 - NET_ADMIN
-            privileged: true
+            privileged: false
+            allowPrivilegeEscalation: false
           startupProbe:
             exec:
               command:
@@ -58,16 +60,10 @@ spec:
           volumeMounts:
             - name: wireguard-config
               mountPath: /config
-            - name: tun-device
-              mountPath: /dev/net/tun
           resources:
             {{- toYaml .Values.wireguard.resources | nindent 12 }}
       volumes:
         - name: wireguard-config
           persistentVolumeClaim:
             claimName: {{ include "tod.fullname" . }}-wireguard-config
-        - name: tun-device
-          hostPath:
-            path: /dev/net/tun
-            type: CharDevice
 {{- end }}

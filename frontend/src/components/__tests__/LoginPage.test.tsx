@@ -22,13 +22,16 @@ vi.mock('@tanstack/react-router', () => ({
 
 // Mock useAuth zustand store -- track login/clearError calls
 const mockLogin = vi.fn()
+const mockLegacyLogin = vi.fn()
 const mockClearError = vi.fn()
 let authState = {
   user: null,
   isAuthenticated: false,
   isLoading: false,
   error: null as string | null,
-  login: mockLogin,
+  login: mockLegacyLogin,
+  srpLogin: mockLogin,
+  clearNeedsSecretKey: vi.fn(),
   logout: vi.fn(),
   checkAuth: vi.fn(),
   clearError: mockClearError,
@@ -114,7 +117,9 @@ describe('LoginPage', () => {
       isAuthenticated: false,
       isLoading: false,
       error: null,
-      login: mockLogin,
+      login: mockLegacyLogin,
+  srpLogin: mockLogin,
+  clearNeedsSecretKey: vi.fn(),
       logout: vi.fn(),
       checkAuth: vi.fn(),
       clearError: mockClearError,
@@ -145,6 +150,17 @@ describe('LoginPage', () => {
 
     expect(screen.getByText('TOD - The Other Dude')).toBeInTheDocument()
     expect(screen.getByText('MikroTik Fleet Management')).toBeInTheDocument()
+  })
+
+  it('uses the password endpoint only when legacy sign-in is selected', async () => {
+    render(<LoginPage />)
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText(/email/i), 'legacy@example.com')
+    await user.type(screen.getByLabelText(/password/i), 'password')
+    await user.click(screen.getByRole('button', {name: /use legacy/i}))
+    await user.click(screen.getByTestId('button-sign-in'))
+    expect(mockLegacyLogin).toHaveBeenCalledWith('legacy@example.com', 'password')
+    expect(mockLogin).not.toHaveBeenCalled()
   })
 
   it('shows error message on failed login', async () => {

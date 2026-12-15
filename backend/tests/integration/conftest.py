@@ -247,12 +247,25 @@ def app_session_factory(app_engine):
 
 
 @pytest_asyncio.fixture
-async def test_app(admin_engine, app_engine):
+async def service_engine(admin_engine):
+    """Use the migration-provisioned service login when the test stack supplies one."""
+    url = os.environ.get("TEST_SERVICE_DATABASE_URL")
+    if not url:
+        yield admin_engine
+        return
+    engine = create_async_engine(url)
+    try:
+        yield engine
+    finally:
+        await engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def test_app(service_engine, app_engine):
     """Create a FastAPI app instance with test database dependency overrides.
 
-    Both get_db and get_admin_db create independent sessions from the admin
-    engine.  Since admin_session commits data to disk, it is visible to
-    these sessions without needing shared connections.
+    Request sessions use the RLS and service engines. Committed setup data is
+    visible to both connections.
     """
     from fastapi import FastAPI
 
@@ -296,9 +309,9 @@ async def test_app(admin_engine, app_engine):
     test_app_session_factory = async_sessionmaker(
         app_engine, class_=AsyncSession, expire_on_commit=False
     )
-    # get_admin_db uses admin_engine (superuser) for auth/bootstrap routes
+    # Privileged auth/bootstrap requests use the service role when configured.
     test_admin_session_factory = async_sessionmaker(
-        admin_engine, class_=AsyncSession, expire_on_commit=False
+        service_engine, class_=AsyncSession, expire_on_commit=False
     )
 
     async def override_get_db() -> AsyncGenerator[AsyncSession, None]:
@@ -325,27 +338,28 @@ async def test_app(admin_engine, app_engine):
     yield app
 
     app.dependency_overrides.clear()
+    # Some jobs invoked by handlers open the application's own pooled sessions.
+    # Close those sockets on their owning loop before pytest switches test loops.
+    from app.database import app_engine as application_engine, engine as service_pool
+
+    await application_engine.dispose()
+    await service_pool.dispose()
 
 
 @pytest_asyncio.fixture
-async def client(test_app) -> AsyncGenerator[AsyncClient, None]:
-    """HTTP client using ASGI transport (no network, real app).
+async def client(test_app, monkeypatch) -> AsyncGenerator[AsyncClient, None]:
+    """Give each request fixture an isolated rate-limit key and event-loop-owned Redis client."""
+    from ipaddress import IPv6Address
+    from redis.asyncio import Redis
+    from app.config import settings
+    from app.services import auth
 
-    Flushes Redis DB 1 (rate limit storage) before each test to prevent
-    cross-test 429 errors from slowapi.
-    """
-    import redis
-
-    try:
-        r = redis.Redis(host="localhost", port=6379, db=1)
-        r.flushdb()
-        r.close()
-    except Exception:
-        pass
-
-    transport = ASGITransport(app=test_app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        yield ac
+    async with Redis.from_url(settings.REDIS_URL, decode_responses=True) as auth_redis:
+        monkeypatch.setattr(auth, "_redis", auth_redis)
+        host = str(IPv6Address(uuid.uuid4().int))
+        transport = ASGITransport(app=test_app, client=(host, 12345))
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            yield ac
 
 
 # ---------------------------------------------------------------------------

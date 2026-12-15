@@ -43,8 +43,8 @@ class DeviceCreate(BaseModel):
     device_type: str = "routeros"
     snmp_port: int = 161
     snmp_version: Optional[str] = None  # "v1", "v2c", "v3"
-    snmp_profile_id: Optional[str] = None
-    credential_profile_id: Optional[str] = None
+    snmp_profile_id: Optional[uuid.UUID] = None
+    credential_profile_id: Optional[uuid.UUID] = None
     community: Optional[str] = None  # inline v2c community string
     # How the poller may reach this device. create_device reads this
     # unconditionally, so it has to exist here, not only on DeviceUpdate.

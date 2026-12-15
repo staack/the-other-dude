@@ -14,6 +14,7 @@ spec:
       labels:
         {{- include "tod.componentSelectorLabels" (dict "context" . "component" "api") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       initContainers:
         # Init 1: Set up VPN route (only if WireGuard enabled)
         {{- if .Values.wireguard.enabled }}
@@ -44,18 +45,22 @@ spec:
         - name: migrations
           image: "{{ .Values.api.image.repository }}:{{ .Values.api.image.tag }}"
           imagePullPolicy: {{ .Values.api.image.pullPolicy }}
-          command: ["python", "-m", "alembic", "upgrade", "head"]
+          command: ["python", "-m", "app.migrate"]
           env:
+            {{- if .Values.postgres.enabled }}
+            - name: TOD_MIGRATION_APP_ROLE
+              value: {{ .Values.postgres.auth.appUsername | quote }}
+            {{- end }}
             - name: DATABASE_URL
               valueFrom:
-                configMapKeyRef:
-                  name: {{ include "tod.fullname" . }}
-                  key: DATABASE_URL
-            - name: SYNC_DATABASE_URL
+                secretKeyRef:
+                  name: {{ include "tod.fullname" . }}-secrets
+                  key: MIGRATION_DATABASE_URL
+            - name: TOD_SERVICE_DATABASE_URL
               valueFrom:
-                configMapKeyRef:
-                  name: {{ include "tod.fullname" . }}
-                  key: SYNC_DATABASE_URL
+                secretKeyRef:
+                  name: {{ include "tod.fullname" . }}-secrets
+                  key: DATABASE_URL
             - name: CREDENTIAL_ENCRYPTION_KEY
               valueFrom:
                 secretKeyRef:
@@ -86,10 +91,17 @@ spec:
                 secretKeyRef:
                   name: {{ include "tod.fullname" . }}-secrets
                   key: CREDENTIAL_ENCRYPTION_KEY
+            {{- range $key := list "DATABASE_URL" "APP_USER_DATABASE_URL" "REDIS_URL" "NATS_URL" "OPENBAO_ADDR" }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tod.fullname" $ }}-secrets
+                  key: {{ $key }}
+            {{- end }}
             - name: OPENBAO_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "tod.fullname" . }}-secrets
+                  name: {{ include "tod.apiTokenSecret" . | quote }}
                   key: OPENBAO_TOKEN
             - name: FIRST_ADMIN_EMAIL
               valueFrom:
@@ -112,6 +124,11 @@ spec:
                   name: {{ include "tod.fullname" . }}-secrets
                   key: SMTP_PASSWORD
           volumeMounts:
+            {{- if .Values.api.sshKnownHostsConfigMap }}
+            - name: ssh-trust
+              mountPath: /etc/tod/ssh-trust
+              readOnly: true
+            {{- end }}
             - name: git-store
               mountPath: /data/git-store
             - name: firmware-cache
@@ -144,6 +161,11 @@ spec:
             capabilities:
               drop: ["ALL"]
       volumes:
+        {{- if .Values.api.sshKnownHostsConfigMap }}
+        - name: ssh-trust
+          configMap:
+            name: {{ .Values.api.sshKnownHostsConfigMap | quote }}
+        {{- end }}
         - name: git-store
           persistentVolumeClaim:
             claimName: {{ include "tod.fullname" . }}-git-store

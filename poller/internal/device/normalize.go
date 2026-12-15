@@ -40,35 +40,25 @@ func NormalizeConfig(raw string) string {
 		}
 	}
 
-	// Step 3: Trim trailing whitespace from each line
-	lines := strings.Split(s, "\n")
-	for i, line := range lines {
-		lines[i] = strings.TrimRight(line, " \t")
-	}
-
-	// Step 4: Collapse consecutive blank lines
-	var result []string
-	prevBlank := false
-	for _, line := range lines {
+	// Steps 3–5: delay blank lines until another nonblank line follows.
+	// This keeps one leading or internal blank line and drops trailing ones.
+	var out strings.Builder
+	out.Grow(len(s) + 1)
+	blank := false
+	for line := range strings.SplitSeq(s, "\n") {
+		line = strings.TrimRight(line, " \t")
 		if line == "" {
-			if prevBlank {
-				continue
-			}
-			prevBlank = true
-		} else {
-			prevBlank = false
+			blank = true
+			continue
 		}
-		result = append(result, line)
+		if blank {
+			out.WriteByte('\n')
+			blank = false
+		}
+		out.WriteString(line)
+		out.WriteByte('\n')
 	}
-
-	// Step 5: Ensure exactly one trailing newline
-	out := strings.Join(result, "\n")
-	out = strings.TrimRight(out, "\n")
-	if out != "" {
-		out += "\n"
-	}
-
-	return out
+	return out.String()
 }
 
 // HashConfig returns the lowercase hex-encoded SHA256 hash of the normalized config text.

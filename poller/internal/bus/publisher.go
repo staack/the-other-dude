@@ -109,11 +109,11 @@ func NewPublisher(natsURL string) (*Publisher, error) {
 			slog.Warn("NATS disconnected", "error", err)
 		}),
 		nats.ReconnectHandler(func(nc *nats.Conn) {
-			slog.Info("NATS reconnected", "url", nc.ConnectedUrl())
+			slog.Info("NATS reconnected")
 		}),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("connecting to NATS at %s: %w", natsURL, err)
+		return nil, fmt.Errorf("connecting to NATS: %w", err)
 	}
 
 	js, err := jetstream.New(nc)

@@ -1,0 +1,4 @@
+values-local.yaml
+.env
+.env.*
+tests/

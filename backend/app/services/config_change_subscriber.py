@@ -95,7 +95,7 @@ async def start_config_change_subscriber() -> Optional[Any]:
 
     global _nc
     try:
-        logger.info("NATS config-change: connecting to %s", settings.NATS_URL)
+        logger.info("NATS config-change: connecting")
         _nc = await nats.connect(settings.NATS_URL)
         js = _nc.jetstream()
         await js.subscribe(

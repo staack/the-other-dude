@@ -8,25 +8,27 @@ These are pure function/middleware tests -- no database or async required
 for startup validation, async only for middleware tests.
 """
 
-from types import SimpleNamespace
+import base64
 
 import pytest
 
-from app.config import KNOWN_INSECURE_DEFAULTS, validate_production_settings
+from app.config import KNOWN_INSECURE_DEFAULTS, Settings, validate_production_settings
 
 
 class TestStartupValidation:
     """Tests for validate_production_settings()."""
 
     def _make_settings(self, **kwargs):
-        """Create a mock settings object with given field values."""
+        """Use the actual settings validators with synthetic secrets."""
         defaults = {
             "ENVIRONMENT": "dev",
+            "OPENBAO_TOKEN": "synthetic-transit-token",
+            "WINBOX_WORKER_TOKEN": "",
             "JWT_SECRET_KEY": "change-this-in-production-use-a-long-random-string",
             "CREDENTIAL_ENCRYPTION_KEY": "LLLjnfBZTSycvL2U07HDSxUeTtLxb9cZzryQl0R9E4w=",
         }
         defaults.update(kwargs)
-        return SimpleNamespace(**defaults)
+        return Settings(_env_file=None, **defaults)
 
     def test_production_rejects_insecure_jwt_secret(self):
         """Production with default JWT secret must exit."""
@@ -64,10 +66,49 @@ class TestStartupValidation:
         settings = self._make_settings(
             ENVIRONMENT="production",
             JWT_SECRET_KEY="a-real-secure-jwt-secret-that-is-long-enough-for-production",
-            CREDENTIAL_ENCRYPTION_KEY="dGhpcyBpcyBhIHNlY3VyZSBrZXkgdGhhdCBpcw==",
+            CREDENTIAL_ENCRYPTION_KEY=base64.b64encode(b"k" * 32).decode(),
         )
         # Should NOT raise
         validate_production_settings(settings)
+
+    @pytest.mark.parametrize(
+        "field,value",
+        [
+            ("JWT_SECRET_KEY", ""),
+            ("JWT_SECRET_KEY", "   "),
+            ("JWT_SECRET_KEY", "dev-jwt-secret-do-not-use-in-production-replace-me"),
+            ("JWT_SECRET_KEY", "CHANGE_ME_STAGING"),
+            ("OPENBAO_TOKEN", "  "),
+            ("OPENBAO_TOKEN", "dev-openbao-token"),
+            ("WINBOX_WORKER_TOKEN", "dev-winbox-worker-token-replace-me"),
+            ("WINBOX_WORKER_TOKEN", "CHANGE_ME_STAGING"),
+            ("WINBOX_WORKER_TOKEN", "   "),
+        ],
+    )
+    def test_staging_rejects_sample_values_without_echo(self, field, value, capsys):
+        values = {
+            "ENVIRONMENT": "staging",
+            "JWT_SECRET_KEY": "synthetic-jwt-signing-key-used-by-the-test",
+            "CREDENTIAL_ENCRYPTION_KEY": base64.b64encode(b"k" * 32).decode(),
+        }
+        values[field] = value
+        with pytest.raises(SystemExit):
+            validate_production_settings(self._make_settings(**values))
+        message = capsys.readouterr().err
+        assert f"FATAL: {field}" in message
+        if value.strip():
+            assert value not in message
+
+    @pytest.mark.parametrize(
+        "origins,expected",
+        [
+            ("https://one.test, https://two.test, ", True),
+            ("https://one.test, http://localhost:3000", False),
+            ("", True),
+        ],
+    )
+    def test_cookie_security_for_normalized_origins(self, origins, expected):
+        assert self._make_settings(CORS_ORIGINS=origins).secure_cookies is expected
 
 
 class TestSecurityHeadersMiddleware:

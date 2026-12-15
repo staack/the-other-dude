@@ -210,7 +210,7 @@ func TestProfileCache_GetUnknownID(t *testing.T) {
 	cache := &ProfileCache{
 		profiles: make(map[string]*CompiledProfile),
 	}
-	result := cache.Get("nonexistent-uuid")
+	result := cache.Get("tenant-a", "nonexistent-uuid")
 	assert.Nil(t, result, "Get with unknown ID should return nil, not panic")
 }
 
@@ -219,7 +219,7 @@ func TestProfileCache_GetKnownID(t *testing.T) {
 	cache := &ProfileCache{
 		profiles: map[string]*CompiledProfile{"abc-123": p},
 	}
-	result := cache.Get("abc-123")
+	result := cache.Get("tenant-a", "abc-123")
 	require.NotNil(t, result)
 	assert.Equal(t, "test-profile", result.Name)
 }
@@ -333,4 +333,14 @@ func TestCompileProfileData_VerifyRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, raw.Version)
 	assert.Len(t, raw.PollGroups, 4)
+}
+
+func TestProfileCache_OwnerAndSystemVisibility(t *testing.T) {
+	cache := &ProfileCache{profiles: map[string]*CompiledProfile{
+		"private": {ID: "private", TenantID: "tenant-a"},
+		"system":  {ID: "system"},
+	}}
+	require.NotNil(t, cache.Get("tenant-a", "private"))
+	require.Nil(t, cache.Get("tenant-b", "private"))
+	require.NotNil(t, cache.Get("tenant-b", "system"))
 }

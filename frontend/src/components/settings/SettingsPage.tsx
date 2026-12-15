@@ -1,3 +1,5 @@
+import { keyStore } from '@/lib/crypto/keyStore'
+import { proveAccount } from '@/lib/crypto/accountProof'
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -37,6 +39,29 @@ export function SettingsPage() {
   const navigate = useNavigate()
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
+  const [rememberedEmail, setRememberedEmail] = useState<string | null>(null)
+  const [accountSecretKey, setAccountSecretKey] = useState('')
+  const remembered = !!user && rememberedEmail === user.email
+  useEffect(() => {
+    let active = true
+    if (user?.auth_version === 2) {
+      void keyStore.hasSecretKey(user.email).then(saved => {
+        if (active) setRememberedEmail(saved ? user.email : null)
+      }).catch(() => { if (active) setRememberedEmail(null) })
+    }
+    return () => { active = false }
+  }, [user?.email, user?.auth_version])
+
+  const forgetDevice = async () => {
+    if (!user) return
+    try {
+      await keyStore.deleteSecretKey(user.email)
+      setRememberedEmail(null)
+      toast.success('Device forgotten. Use your Emergency Kit for your next sign-in.')
+    } catch { toast.error('Unable to remove the saved Secret Key from this browser.') }
+  }
+
+  const [accountPassword, setAccountPassword] = useState('')
   const [isDeleting, setIsDeleting] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
 
@@ -53,10 +78,13 @@ export function SettingsPage() {
   }
 
   const handleDeleteAccount = async () => {
-    if (deleteConfirmation !== 'DELETE') return
+    if (deleteConfirmation !== 'DELETE' || !user || !accountPassword) return
     setIsDeleting(true)
     try {
-      await authApi.deleteMyAccount('DELETE')
+      const proof = user.auth_version === 2
+        ? { reauth_token: (await proveAccount(user.email, accountPassword, 'delete-account', accountSecretKey)).token }
+        : { current_password: accountPassword }
+      await authApi.deleteMyAccount('DELETE', proof)
       toast.success('Account deleted successfully')
       await logout()
       navigate({ to: '/login' })
@@ -67,6 +95,8 @@ export function SettingsPage() {
       setIsDeleting(false)
       setShowDeleteDialog(false)
       setDeleteConfirmation('')
+      setAccountPassword('')
+      setAccountSecretKey('')
     }
   }
 
@@ -96,7 +126,10 @@ export function SettingsPage() {
       {/* Password & Security section */}
       <div className="rounded-lg border border-border bg-panel px-4 py-3 space-y-1">
         <SectionHeader icon={Lock} title="Password & Security" />
-        <ChangePasswordForm />
+        {remembered && (
+          <Button type="button" variant="outline" onClick={() => void forgetDevice()}>Forget this device</Button>
+        )}
+        <ChangePasswordForm remembered={remembered} />
       </div>
 
       {/* Permissions section */}
@@ -293,6 +326,15 @@ export function SettingsPage() {
             </div>
 
             <div>
+              {user?.auth_version === 2 && !remembered && (
+                <>
+                  <Label htmlFor="delete-secret-key">Secret Key from your Emergency Kit</Label>
+                  <Input id="delete-secret-key" type="password" autoComplete="off"
+                    value={accountSecretKey} onChange={e => setAccountSecretKey(e.target.value)} />
+                </>
+              )}
+              <Label htmlFor="delete-password">Current password</Label>
+              <Input id="delete-password" type="password" autoComplete="current-password" value={accountPassword} onChange={e => setAccountPassword(e.target.value)} />
               <Label htmlFor="delete-confirm" className="text-sm text-text-secondary">
                 Type <span className="font-mono font-bold text-text-primary">DELETE</span> to confirm
               </Label>
@@ -314,7 +356,7 @@ export function SettingsPage() {
             <Button
               variant="destructive"
               onClick={handleDeleteAccount}
-              disabled={deleteConfirmation !== 'DELETE' || isDeleting}
+              disabled={deleteConfirmation !== 'DELETE' || !accountPassword || isDeleting}
             >
               {isDeleting ? 'Deleting...' : 'Delete My Account'}
             </Button>

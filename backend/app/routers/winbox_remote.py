@@ -202,11 +202,13 @@ async def _open_tunnel(device_id: uuid.UUID, tenant_id: uuid.UUID, user_id: uuid
     return data
 
 
-async def _close_tunnel(tunnel_id: str) -> None:
+async def _close_tunnel(tunnel_id: str, tenant_id: uuid.UUID, device_id: uuid.UUID) -> None:
     """Close a tunnel via NATS — idempotent."""
     try:
         nc = await _get_nats()
-        payload = json.dumps({"tunnel_id": tunnel_id}).encode()
+        payload = json.dumps(
+            {"tunnel_id": tunnel_id, "device_id": str(device_id), "tenant_id": str(tenant_id)}
+        ).encode()
         await nc.request("tunnel.close", payload, timeout=10)
     except Exception:
         pass  # Idempotent — tunnel may already be closed
@@ -298,7 +300,7 @@ async def create_winbox_remote_session(
                     logger.warning("Cleaning stale Redis session %s (worker 404)", stale_sid)
                     tunnel_id = sess.get("tunnel_id")
                     if tunnel_id:
-                        await _close_tunnel(tunnel_id)
+                        await _close_tunnel(tunnel_id, tenant_id, device_id)
                     await _delete_session_from_redis(stale_sid)
                     continue
                 raise HTTPException(
@@ -368,7 +370,7 @@ async def create_winbox_remote_session(
         except WorkerCapacityError:
             # The worker refused before launching anything, so there is nothing to
             # terminate — this is the one failure mode that is unambiguously clean.
-            await _close_tunnel(tunnel_id)
+            await _close_tunnel(tunnel_id, tenant_id, device_id)
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="No capacity for new sessions",
@@ -378,7 +380,7 @@ async def create_winbox_remote_session(
             # should have run, but "should have" is not a guarantee worth a leaked
             # slot, and DELETE /sessions is idempotent, so ask anyway.
             await _rollback_worker_session(session_id)
-            await _close_tunnel(tunnel_id)
+            await _close_tunnel(tunnel_id, tenant_id, device_id)
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=f"Session launch failed: {exc}",
@@ -392,7 +394,7 @@ async def create_winbox_remote_session(
             # customer's router for up to max_lifetime.
             logger.error("Worker create did not respond for %s: %s", session_id, exc)
             await _rollback_worker_session(session_id)
-            await _close_tunnel(tunnel_id)
+            await _close_tunnel(tunnel_id, tenant_id, device_id)
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Session launch did not complete",
@@ -463,7 +465,7 @@ async def create_winbox_remote_session(
         if worker_launched:
             await _rollback_worker_session(session_id)
         if tunnel_data and tunnel_data.get("tunnel_id"):
-            await _close_tunnel(tunnel_data["tunnel_id"])
+            await _close_tunnel(tunnel_data["tunnel_id"], tenant_id, device_id)
         await _delete_session_from_redis(session_id)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -593,7 +595,7 @@ async def terminate_winbox_remote_session(
             reason="Session already terminated or not found",
         )
 
-    if sess.get("tenant_id") != str(tenant_id):
+    if sess.get("tenant_id") != str(tenant_id) or sess.get("device_id") != str(device_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
 
     # Rollback order: worker -> tunnel -> redis -> audit
@@ -601,7 +603,7 @@ async def terminate_winbox_remote_session(
 
     tunnel_id = sess.get("tunnel_id")
     if tunnel_id:
-        await _close_tunnel(tunnel_id)
+        await _close_tunnel(tunnel_id, tenant_id, device_id)
 
     await _delete_session_from_redis(str(session_id))
 
@@ -729,10 +731,13 @@ async def winbox_remote_ws_proxy(
         await websocket.close(code=4001, reason="Authentication required")
         return
 
-    from app.services.auth import verify_token
+    from app.services.auth import get_redis, is_token_revoked, verify_token
 
     try:
         payload = verify_token(token, expected_type="access")
+        if await is_token_revoked(await get_redis(), payload["sub"], float(payload["iat"])):
+            await websocket.close(code=1008)
+            return
     except Exception:
         await websocket.close(code=4001, reason="Invalid token")
         return

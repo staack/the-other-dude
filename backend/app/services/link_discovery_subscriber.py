@@ -276,7 +276,7 @@ async def start_link_discovery_subscriber() -> Optional[NATSClient]:
     """
     global _link_discovery_client
 
-    logger.info("NATS link discovery: connecting to %s", settings.NATS_URL)
+    logger.info("NATS link discovery: connecting")
 
     nc = await nats.connect(
         settings.NATS_URL,
@@ -287,7 +287,7 @@ async def start_link_discovery_subscriber() -> Optional[NATSClient]:
         disconnected_cb=_on_disconnected,
     )
 
-    logger.info("NATS link discovery: connected to %s", settings.NATS_URL)
+    logger.info("NATS link discovery: connected")
 
     js = nc.jetstream()
     await _subscribe_with_retry(js)

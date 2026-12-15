@@ -34,8 +34,7 @@ Pitfall 6 handling:
   On startup, recover_stale_push_operations() resolves any stale rows.
 
 Security policy:
-  known_hosts=None — RouterOS self-signed host keys; mirrors InsecureSkipVerify
-  used in the poller's TLS connection. See Pitfall 2 in 04-RESEARCH.md.
+  Automated SSH jobs verify device identity against SSH_KNOWN_HOSTS.
 """
 
 import asyncio
@@ -244,7 +243,7 @@ async def restore_config(
             port=22,
             username=ssh_username,
             password=ssh_password,
-            known_hosts=None,  # RouterOS self-signed host keys — see module docstring
+            known_hosts=settings.SSH_KNOWN_HOSTS,
             connect_timeout=30,
         ) as conn:
             await conn.run(
@@ -275,7 +274,7 @@ async def restore_config(
             port=22,
             username=ssh_username + SAFE_MODE_USERNAME_SUFFIX,
             password=ssh_password,
-            known_hosts=None,
+            known_hosts=settings.SSH_KNOWN_HOSTS,
             connect_timeout=30,
         )
     except Exception as push_err:
@@ -426,7 +425,7 @@ async def restore_config(
             port=22,
             username=ssh_username,
             password=ssh_password,
-            known_hosts=None,
+            known_hosts=settings.SSH_KNOWN_HOSTS,
             connect_timeout=30,
         ) as conn:
             await conn.run(f"/file remove {_RESTORE_RSC}", check=False)
@@ -480,7 +479,7 @@ async def _check_reachability(ip: str, username: str, password: str) -> bool:
             port=22,
             username=username,
             password=password,
-            known_hosts=None,
+            known_hosts=settings.SSH_KNOWN_HOSTS,
             connect_timeout=30,
         ) as conn:
             result = await conn.run("/system identity print", check=True)
@@ -534,7 +533,7 @@ async def _remove_panic_scheduler(
             ip,
             username=username,
             password=password,
-            known_hosts=None,
+            known_hosts=settings.SSH_KNOWN_HOSTS,
             connect_timeout=30,
         ) as conn:
             # Check if scheduler exists

@@ -23,7 +23,9 @@ Resolve scheduled RouterOS package changes before starting a TOD upgrade. Cross-
 
 MikroTik documents package installation and downgrade behavior in its [RouterOS package manual](https://help.mikrotik.com/docs/spaces/ROS/pages/40992872/Packages).
 
-## SSH authentication (9.12.2)
+## SSH authentication
+
+Before scheduling an upgrade, have the operator verify the router fingerprint independently and install its OpenSSH public host key in `docker-data/ssh-trust/known_hosts`. For nonstandard ports use `[hostname]:port`. If a key changes, verify the replacement before updating the file. See [Compose and Helm trust settings](DEPLOYMENT.md#trust-settings-for-the-9124-security-patch).
 
 Backups and firmware operations use the device's configured **SSH Port** (default 22). A device that disables SSH password authentication needs a stored private key with its matching public key installed on the RouterOS account.
 

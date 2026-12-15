@@ -5,13 +5,89 @@ Each dispatch is wrapped in try/except so one failing channel
 doesn't prevent delivery to other channels.
 """
 
+import asyncio
+import ipaddress
 import logging
+import socket
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
+from app.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def _check_destination(
+    channel: dict[str, Any],
+) -> tuple[str, int, set[ipaddress.IPv4Address | ipaddress.IPv6Address]]:
+    """Approve exact administrator-managed receiver origins for this tenant."""
+    kind = channel.get("channel_type")
+    try:
+        if kind == "email":
+            host = channel.get("smtp_host") or ""
+            port = int(channel.get("smtp_port") or 587)
+            destination = ("smtp", host.lower(), port)
+        else:
+            field = "slack_webhook_url" if kind == "slack" else "webhook_url"
+            url = httpx.URL(channel.get(field) or "")
+            if url.scheme != "https" or not url.host or url.userinfo:
+                raise ValueError
+            destination = (url.scheme, url.raw_host.decode("ascii").lower(), url.port or 443)
+        for entry in settings.NOTIFICATION_DESTINATIONS.get(str(channel.get("tenant_id")), []):
+            origin = entry if isinstance(entry, str) else entry["origin"]
+            target = urlsplit(origin)
+            default_port = 587 if target.scheme == "smtp" else 443
+            if (
+                target.username is None
+                and target.hostname
+                and target.path in ("", "/")
+                and not target.query
+                and not target.fragment
+                and (target.scheme, target.hostname.lower(), target.port or default_port)
+                == destination
+            ):
+                addresses = [] if isinstance(entry, str) else entry.get("addresses", [])
+                if not isinstance(addresses, list):
+                    raise ValueError
+                return (
+                    destination[1],
+                    destination[2],
+                    {ipaddress.ip_address(ip) for ip in addresses},
+                )
+    except (ValueError, KeyError, TypeError, httpx.InvalidURL):
+        pass
+    raise ValueError("Notification receiver is outside the tenant's approved destinations.")
+
+
+async def _delivery_address(channel: dict[str, Any]) -> str:
+    host, port, allowed = _check_destination(channel)
+    loop = asyncio.get_running_loop()
+    records = await asyncio.wait_for(loop.getaddrinfo(host, port, type=socket.SOCK_STREAM), 10)
+    for _, _, _, _, sockaddr in records:
+        address = ipaddress.ip_address(sockaddr[0])
+        effective = getattr(address, "ipv4_mapped", None) or address
+        if allowed:
+            approved = address in allowed
+        else:
+            approved = str(address) == host or (effective.is_global and not effective.is_multicast)
+        if approved:
+            return str(address)
+    raise ValueError("Notification receiver resolved outside its approved addresses.")
+
+
+async def _post_notification(channel: dict, url: str, payload: dict) -> httpx.Response:
+    original = httpx.URL(url)
+    address = await _delivery_address(channel)
+    # Connect to the checked address while authenticating the configured TLS host.
+    async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+        return await client.post(
+            original.copy_with(host=address),
+            json=payload,
+            headers={"Host": original.netloc.decode("ascii")},
+            extensions={"sni_hostname": original.raw_host.decode("ascii")},
+        )
 
 
 async def dispatch_notifications(
@@ -41,7 +117,7 @@ async def dispatch_notifications(
                 "Notification delivery failed for channel %s (%s): %s",
                 channel.get("name"),
                 channel.get("channel_type"),
-                e,
+                type(e).__name__,
             )
 
 
@@ -115,6 +191,7 @@ async def _send_email(channel: dict, alert_event: dict, device_hostname: str) ->
         password=smtp_password,
         use_tls=channel.get("smtp_use_tls", False),
         from_address=channel.get("from_address") or "alerts@the-other-dude.local",
+        delivery_address=await _delivery_address(channel),
     )
 
     to = channel.get("to_address")
@@ -153,13 +230,11 @@ async def _send_webhook(
         logger.warning("Webhook channel %s has no URL configured", channel.get("name"))
         return
 
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        response = await client.post(webhook_url, json=payload)
-        logger.info(
-            "Webhook notification sent to %s — status %d",
-            webhook_url,
-            response.status_code,
-        )
+    response = await _post_notification(channel, webhook_url, payload)
+    logger.info(
+        "Webhook notification for channel %s returned %d", channel.get("id"), response.status_code
+    )
+    response.raise_for_status()
 
 
 async def _send_slack(
@@ -218,9 +293,9 @@ async def _send_slack(
 
     payload = {"attachments": [{"color": color, "blocks": blocks}]}
 
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        response = await client.post(slack_url, json=payload)
-        logger.info("Slack notification sent — status %d", response.status_code)
+    response = await _post_notification(channel, slack_url, payload)
+    logger.info("Slack notification returned %d", response.status_code)
+    response.raise_for_status()
 
 
 async def send_test_notification(channel: dict[str, Any]) -> bool:

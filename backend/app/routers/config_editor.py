@@ -362,7 +362,7 @@ async def execute_command(
         tenant_id=str(tenant_id),
         user_id=str(current_user.user_id),
         user_role=current_user.role,
-        command=body.command,
+        # Raw commands can contain credentials. The event still identifies the actor and device.
         success=result.get("success", False),
     )
 

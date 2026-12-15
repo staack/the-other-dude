@@ -155,7 +155,7 @@ func main() {
 	// -----------------------------------------------------------------------
 	var transitClient *vault.TransitClient
 	if cfg.OpenBaoAddr != "" {
-		transitClient = vault.NewTransitClient(cfg.OpenBaoAddr, cfg.OpenBaoToken)
+		transitClient = vault.NewTransitClient(cfg.OpenBaoAddr, cfg.ReadOpenBaoToken)
 		slog.Info("OpenBao Transit client initialized", "addr", cfg.OpenBaoAddr)
 	}
 

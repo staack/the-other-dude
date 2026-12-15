@@ -10,6 +10,7 @@ Ciphertext format: "vault:v1:base64..." (compatible with Vault Transit format)
 
 import base64
 import logging
+from pathlib import Path
 from typing import Optional
 
 import httpx
@@ -25,15 +26,23 @@ class OpenBaoTransitService:
     def __init__(self, addr: str | None = None, token: str | None = None):
         self.addr = addr or settings.OPENBAO_ADDR
         self.token = token or settings.OPENBAO_TOKEN
+        self.token_file = settings.OPENBAO_TOKEN_FILE if token is None else ""
         self._client: httpx.AsyncClient | None = None
 
     async def _get_client(self) -> httpx.AsyncClient:
+        token = self.token
+        if self.token_file:
+            token = Path(self.token_file).read_bytes().strip()
+            if not token or any(c < 33 or c > 126 for c in token):
+                raise ValueError("Invalid OpenBao service token file")
+            token = token.decode("ascii")
         if self._client is None or self._client.is_closed:
             self._client = httpx.AsyncClient(
                 base_url=self.addr,
-                headers={"X-Vault-Token": self.token},
+                trust_env=False,
                 timeout=5.0,
             )
+        self._client.headers["X-Vault-Token"] = token
         return self._client
 
     async def close(self) -> None:

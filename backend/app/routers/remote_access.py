@@ -348,7 +348,9 @@ async def close_winbox_session(
 
     try:
         nc = await _get_nats()
-        payload = json.dumps({"tunnel_id": tunnel_id}).encode()
+        payload = json.dumps(
+            {"tunnel_id": tunnel_id, "device_id": str(device_id), "tenant_id": str(tenant_id)}
+        ).encode()
         await nc.request("tunnel.close", payload, timeout=10)
     except Exception:
         # Idempotent — tunnel may already be closed or poller unavailable

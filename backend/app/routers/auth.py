@@ -15,6 +15,7 @@ POST /api/auth/register-srp           — store SRP verifier and encrypted key s
 
 import base64
 import hashlib
+import hmac
 import io
 import json
 import logging
@@ -36,7 +37,7 @@ from app.services.audit_service import log_action
 from app.services.srp_service import srp_init, srp_verify
 from app.services.key_service import get_user_key_set, log_key_access, store_user_key_set
 from app.middleware.rate_limit import limiter
-from app.middleware.rbac import require_authenticated
+from app.middleware.rbac import require_human
 from app.middleware.tenant_context import CurrentUser
 from app.models.user import User
 from app.schemas.auth import (
@@ -61,6 +62,7 @@ from app.services.auth import (
     create_access_token,
     create_refresh_token,
     hash_password,
+    get_redis,
     is_token_revoked,
     revoke_user_tokens,
     verify_password,
@@ -73,32 +75,49 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 # Access token cookie settings
 ACCESS_TOKEN_COOKIE = "access_token"
-ACCESS_TOKEN_MAX_AGE = 15 * 60  # 15 minutes in seconds
 
 # Refresh token cookie settings (httpOnly, longer-lived)
 REFRESH_TOKEN_COOKIE = "refresh_token"
-REFRESH_TOKEN_MAX_AGE = 7 * 24 * 60 * 60  # 7 days in seconds
 
-# Cookie Secure flag requires HTTPS. Safari strictly enforces this —
-# it silently drops Secure cookies over plain HTTP, unlike Chrome
-# which exempts localhost. Auto-detect from CORS origins: if all
-# origins are HTTPS, enable Secure; otherwise disable it.
-_COOKIE_SECURE = all(
-    o.startswith("https://") for o in (settings.CORS_ORIGINS or "").split(",") if o.strip()
-)
+
+def _set_session_cookies(response: Response, access_token: str, refresh_token: str | None) -> None:
+    """Keep the long-lived cookie scoped to refresh, including on token rotation."""
+    response.headers["Cache-Control"] = "no-store"
+    secure = settings.secure_cookies
+    response.set_cookie(
+        key=ACCESS_TOKEN_COOKIE,
+        value=access_token,
+        max_age=settings.access_token_seconds,
+        httponly=True,
+        secure=secure,
+        samesite="lax",
+    )
+    if refresh_token:
+        response.set_cookie(
+            key=REFRESH_TOKEN_COOKIE,
+            value=refresh_token,
+            max_age=settings.refresh_token_seconds,
+            httponly=True,
+            secure=secure,
+            samesite="lax",
+            path="/api/auth/refresh",
+        )
+
+
+def _json_refresh_token(
+    request: StarletteRequest, token: str | None, *, cookie_only: bool
+) -> str | None:
+    """Keep legacy JSON delivery for non-browser clients using explicit credentials.
+
+    The UI opts out even behind proxies that strip browser headers. Headers only
+    restrict delivery further. Cookie-based refresh always opts out at the caller.
+    """
+    if cookie_only or "origin" in request.headers or "sec-fetch-mode" in request.headers:
+        return None
+    return token
+
 
 # ─── Redis for SRP Sessions ──────────────────────────────────────────────────
-
-_redis: aioredis.Redis | None = None
-
-
-async def get_redis() -> aioredis.Redis:
-    """Lazily initialise and return the SRP Redis client."""
-    global _redis
-    if _redis is None:
-        _redis = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
-    return _redis
-
 
 # ─── SRP Zero-Knowledge Authentication ───────────────────────────────────────
 
@@ -118,7 +137,7 @@ async def srp_init_endpoint(
 
     Anti-enumeration: returns a deterministic fake response if the user
     does not exist or has no SRP credentials. The fake response is
-    derived from a hash of the email so it is consistent for repeated
+    derived from server-keyed, domain-separated values so it is consistent for repeated
     queries against the same unknown address.
     """
     # Look up user (case-insensitive)
@@ -127,13 +146,21 @@ async def srp_init_endpoint(
 
     # Anti-enumeration: return fake salt/B if user not found or not SRP-enrolled
     if not user or not user.srp_verifier:
-        fake_hash = hashlib.sha256(f"srp-fake-{body.email}".encode()).hexdigest()
+
+        def fake_value(label: str) -> bytes:
+            return hmac.digest(
+                settings.JWT_SECRET_KEY.encode(),
+                f"srp-{label}:{body.email.lower()}".encode(),
+                "sha256",
+            )
+
+        server_public, _ = await srp_init(body.email.lower(), fake_value("verifier").hex())
         return SRPInitResponse(
-            salt=fake_hash[:64],
-            server_public=fake_hash * 8,  # 512 hex chars (256 bytes)
+            salt=fake_value("salt").hex(),
+            server_public=server_public,
             session_id=secrets.token_urlsafe(16),
-            pbkdf2_salt=base64.b64encode(bytes.fromhex(fake_hash[:64])).decode(),
-            hkdf_salt=base64.b64encode(bytes.fromhex(fake_hash[:64])).decode(),
+            pbkdf2_salt=base64.b64encode(fake_value("pbkdf")).decode(),
+            hkdf_salt=base64.b64encode(fake_value("hkdf")).decode(),
         )
 
     # Fetch key derivation salts from user_key_sets (needed by client BEFORE SRP verify)
@@ -156,6 +183,7 @@ async def srp_init_endpoint(
         {
             "email": user.email,
             "server_private": server_private,
+            "purpose": body.purpose,
             "srp_verifier_hex": user.srp_verifier.hex(),
             "srp_salt_hex": user.srp_salt.hex(),
             "user_id": str(user.id),
@@ -183,6 +211,7 @@ async def srp_verify_endpoint(
     body: SRPVerifyRequest,
     response: Response,
     db: AsyncSession = Depends(get_admin_db),
+    cookie_only: bool = False,
 ) -> SRPVerifyResponse:
     """SRP Step 2: Verify client proof M1, return server proof M2 + JWT tokens.
 
@@ -195,14 +224,11 @@ async def srp_verify_endpoint(
         detail="Invalid credentials",
     )
 
-    # Retrieve session from Redis
+    # Consume atomically so concurrent verifications cannot share one session.
     redis = await get_redis()
-    session_raw = await redis.get(f"srp:session:{body.session_id}")
+    session_raw = await redis.getdel(f"srp:session:{body.session_id}")
     if not session_raw:
         raise invalid_error
-
-    # Delete session immediately (one-use)
-    await redis.delete(f"srp:session:{body.session_id}")
 
     session = json.loads(session_raw)
 
@@ -232,15 +258,27 @@ async def srp_verify_endpoint(
 
     # Fetch user for token creation
     user_id = uuid.UUID(session["user_id"])
-    result = await db.execute(select(User).where(User.id == user_id))
+    result = await db.execute(select(User).where(User.id == user_id).with_for_update())
     user = result.scalar_one_or_none()
 
-    if not user or not user.is_active:
+    if (
+        not user
+        or not user.is_active
+        or not user.srp_verifier
+        or user.srp_verifier.hex() != session["srp_verifier_hex"]
+    ):
         raise invalid_error
 
     # Create JWT tokens (same as existing login)
     access_token = create_access_token(user.id, user.tenant_id, user.role)
     refresh_token = create_refresh_token(user.id)
+
+    reauth_token = None
+    purpose = session.get("purpose", "login")
+    if purpose in ("change-password", "delete-account"):
+        reauth_token = secrets.token_urlsafe(32)
+        binding = hashlib.sha256(user.srp_verifier).hexdigest()
+        await redis.set(f"reauth:{user.id}:{purpose}:{reauth_token}", binding, ex=60)
 
     # Update last_login and clear upgrade flag on successful SRP login
     await db.execute(
@@ -253,25 +291,7 @@ async def srp_verify_endpoint(
     )
     await db.commit()
 
-    # Set access token cookie
-    response.set_cookie(
-        key=ACCESS_TOKEN_COOKIE,
-        value=access_token,
-        max_age=ACCESS_TOKEN_MAX_AGE,
-        httponly=True,
-        secure=_COOKIE_SECURE,
-        samesite="lax",
-    )
-    # Set refresh token cookie (httpOnly, scoped to refresh endpoint)
-    response.set_cookie(
-        key=REFRESH_TOKEN_COOKIE,
-        value=refresh_token,
-        max_age=REFRESH_TOKEN_MAX_AGE,
-        httponly=True,
-        secure=_COOKIE_SECURE,
-        samesite="lax",
-        path="/api/auth/refresh",
-    )
+    _set_session_cookies(response, access_token, refresh_token)
 
     # Fetch encrypted key set
     key_set = await get_user_key_set(db, user.id)
@@ -306,9 +326,10 @@ async def srp_verify_endpoint(
 
     return SRPVerifyResponse(
         access_token=access_token,
-        refresh_token=refresh_token,
+        refresh_token=_json_refresh_token(request, refresh_token, cookie_only=cookie_only),
         token_type="bearer",
         server_proof=server_proof or "",
+        reauth_token=reauth_token,
         encrypted_key_set=encrypted_key_set,
     )
 
@@ -320,11 +341,12 @@ async def login(
     body: LoginRequest,
     response: Response,
     db: AsyncSession = Depends(get_admin_db),
+    cookie_only: bool = False,
 ) -> TokenResponse:
     """
-    Login entry point — redirects to SRP for all enrolled users.
+    Legacy password sign-in for accounts awaiting SRP enrollment.
 
-    For SRP-enrolled users: returns 409 srp_required (frontend auto-switches).
+    For SRP-enrolled users: returns the generic credentials error. The browser defaults).
     For legacy bcrypt users (must_upgrade_auth=True): verifies bcrypt password
     and returns a temporary session with auth_upgrade_required=True so the
     frontend can register SRP credentials before completing login.
@@ -353,13 +375,10 @@ async def login(
         verify_password("dummy", "$2b$12$/MSofyKqE3MkwXyzhigw.OHIefMM.qb5xGt/t9OAwbxgDGnyZjmrG")
         raise invalid_credentials_error
 
-    # SRP-enrolled users: redirect to SRP flow
+    # Legacy sign-in has the same response for unknown and SRP-only accounts.
     if user.srp_verifier is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="srp_required",
-            headers={"X-Auth-Method": "srp"},
-        )
+        verify_password("dummy", "$2b$12$/MSofyKqE3MkwXyzhigw.OHIefMM.qb5xGt/t9OAwbxgDGnyZjmrG")
+        raise invalid_credentials_error
 
     # Bcrypt user (auth_version 1) — verify password
     if user.hashed_password:
@@ -372,28 +391,8 @@ async def login(
             tenant_id=user.tenant_id,
             role=user.role,
         )
-        refresh = create_refresh_token(user.id)
-
-        response.set_cookie(
-            key=ACCESS_TOKEN_COOKIE,
-            value=access_token,
-            max_age=ACCESS_TOKEN_MAX_AGE,
-            httponly=True,
-            secure=_COOKIE_SECURE,
-            samesite="lax",
-        )
-        # Also set refresh token as httpOnly cookie so auto-refresh works
-        # without the frontend needing to persist the token in JS memory.
-        if not user.must_upgrade_auth:
-            response.set_cookie(
-                key=REFRESH_TOKEN_COOKIE,
-                value=refresh,
-                max_age=REFRESH_TOKEN_MAX_AGE,
-                httponly=True,
-                secure=_COOKIE_SECURE,
-                samesite="lax",
-                path="/api/auth/refresh",  # scope cookie to refresh endpoint only
-            )
+        refresh = "" if user.must_upgrade_auth else create_refresh_token(user.id)
+        _set_session_cookies(response, access_token, refresh)
 
         # Update last_login
         await db.execute(
@@ -426,7 +425,7 @@ async def login(
 
         return TokenResponse(
             access_token=access_token,
-            refresh_token=refresh if not user.must_upgrade_auth else "",
+            refresh_token=_json_refresh_token(request, refresh, cookie_only=cookie_only),
             token_type="bearer",
             auth_upgrade_required=user.must_upgrade_auth,
         )
@@ -453,9 +452,8 @@ async def refresh_token(
     Rate limited to 10 requests per minute per IP.
     """
     # Resolve token: body takes precedence over cookie
-    raw_token = (
-        body.refresh_token if body and body.refresh_token else None
-    ) or refresh_token_cookie
+    body_token = body.refresh_token if body else None
+    raw_token = body_token or refresh_token_cookie
     if not raw_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -480,6 +478,9 @@ async def refresh_token(
             detail="Invalid refresh token",
         )
 
+    result = await db.execute(select(User).where(User.id == user_id).with_for_update(read=True))
+    user = result.scalar_one_or_none()
+
     # Check if token was revoked (issued before logout)
     issued_at = payload.get("iat", 0)
     if await is_token_revoked(redis, user_id_str, float(issued_at)):
@@ -487,10 +488,6 @@ async def refresh_token(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token has been revoked",
         )
-
-    # Fetch current user state from DB
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
 
     if not user or not user.is_active:
         raise HTTPException(
@@ -506,29 +503,11 @@ async def refresh_token(
     )
     new_refresh_token = create_refresh_token(user_id=user.id)
 
-    # Rotate access token cookie
-    response.set_cookie(
-        key=ACCESS_TOKEN_COOKIE,
-        value=new_access_token,
-        max_age=ACCESS_TOKEN_MAX_AGE,
-        httponly=True,
-        secure=_COOKIE_SECURE,
-        samesite="lax",
-    )
-    # Rotate refresh token cookie (silent token rotation)
-    response.set_cookie(
-        key=REFRESH_TOKEN_COOKIE,
-        value=new_refresh_token,
-        max_age=REFRESH_TOKEN_MAX_AGE,
-        httponly=True,
-        secure=_COOKIE_SECURE,
-        samesite="lax",
-        path="/api/auth/refresh",
-    )
+    _set_session_cookies(response, new_access_token, new_refresh_token)
 
     return TokenResponse(
         access_token=new_access_token,
-        refresh_token=new_refresh_token,
+        refresh_token=_json_refresh_token(request, new_refresh_token, cookie_only=not body_token),
         token_type="bearer",
     )
 
@@ -540,7 +519,7 @@ async def refresh_token(
 async def logout(
     request: StarletteRequest,
     response: Response,
-    current_user: CurrentUser = Depends(require_authenticated),
+    current_user: CurrentUser = Depends(require_human),
     redis: aioredis.Redis = Depends(get_redis),
 ) -> None:
     """Clear the httpOnly access token cookie and revoke all refresh tokens."""
@@ -566,16 +545,31 @@ async def logout(
     response.delete_cookie(
         key=ACCESS_TOKEN_COOKIE,
         httponly=True,
-        secure=_COOKIE_SECURE,
+        secure=settings.secure_cookies,
         samesite="lax",
     )
     response.delete_cookie(
         key=REFRESH_TOKEN_COOKIE,
         httponly=True,
-        secure=_COOKIE_SECURE,
+        secure=settings.secure_cookies,
         samesite="lax",
         path="/api/auth/refresh",
     )
+
+
+async def _require_account_proof(
+    user: User, purpose: str, token: str | None, password: str | None, redis: aioredis.Redis
+) -> None:
+    if user.srp_verifier:
+        if token:
+            bound = await redis.getdel(f"reauth:{user.id}:{purpose}:{token}")
+            if isinstance(bound, bytes):
+                bound = bound.decode()
+            if bound == hashlib.sha256(user.srp_verifier).hexdigest():
+                return
+    elif password and user.hashed_password and verify_password(password, user.hashed_password):
+        return
+    raise HTTPException(status_code=403, detail="Fresh account authentication is required.")
 
 
 @router.post(
@@ -587,19 +581,35 @@ async def logout(
 async def change_password(
     request: StarletteRequest,
     body: ChangePasswordRequest,
-    current_user: CurrentUser = Depends(require_authenticated),
+    current_user: CurrentUser = Depends(require_human),
     db: AsyncSession = Depends(get_admin_db),
     redis: aioredis.Redis = Depends(get_redis),
 ) -> MessageResponse:
     """Change the current user's password. Revokes all existing sessions."""
-    result = await db.execute(select(User).where(User.id == current_user.user_id))
+    result = await db.execute(select(User).where(User.id == current_user.user_id).with_for_update())
     user = result.scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
+    await _require_account_proof(
+        user, "change-password", body.reauth_token, body.current_password, redis
+    )
+
     # For SRP users (auth_version 2): client must provide new salt, verifier, and key bundle
     if user.auth_version == 2:
-        if not body.new_srp_salt or not body.new_srp_verifier:
+        if not all(
+            (
+                body.new_srp_salt,
+                body.new_srp_verifier,
+                body.encrypted_private_key,
+                body.private_key_nonce,
+                body.encrypted_vault_key,
+                body.vault_key_nonce,
+                body.public_key,
+                body.pbkdf2_salt,
+                body.hkdf_salt,
+            )
+        ):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="SRP users must provide new salt and verifier",
@@ -608,31 +618,23 @@ async def change_password(
         user.srp_salt = bytes.fromhex(body.new_srp_salt)
         user.srp_verifier = bytes.fromhex(body.new_srp_verifier)
 
-        # Also update bcrypt hash as a login fallback if SRP ever fails
-        # (e.g., crypto.subtle unavailable on HTTP, stale Secret Key, etc.)
-        if body.new_password:
-            user.hashed_password = hash_password(body.new_password)
+        user.hashed_password = None
 
         # Update re-wrapped key bundle if provided
         if body.encrypted_private_key and body.pbkdf2_salt:
             existing_ks = await get_user_key_set(db, user.id)
-            if existing_ks:
-                existing_ks.encrypted_private_key = base64.b64decode(body.encrypted_private_key)
-                existing_ks.private_key_nonce = base64.b64decode(body.private_key_nonce or "")
-                existing_ks.encrypted_vault_key = base64.b64decode(body.encrypted_vault_key or "")
-                existing_ks.vault_key_nonce = base64.b64decode(body.vault_key_nonce or "")
-                existing_ks.public_key = base64.b64decode(body.public_key or "")
-                existing_ks.pbkdf2_salt = base64.b64decode(body.pbkdf2_salt)
-                existing_ks.hkdf_salt = base64.b64decode(body.hkdf_salt or "")
+            if existing_ks is None:
+                raise HTTPException(status_code=409, detail="Account key set is unavailable.")
+            existing_ks.encrypted_private_key = base64.b64decode(body.encrypted_private_key)
+            existing_ks.private_key_nonce = base64.b64decode(body.private_key_nonce or "")
+            existing_ks.encrypted_vault_key = base64.b64decode(body.encrypted_vault_key or "")
+            existing_ks.vault_key_nonce = base64.b64decode(body.vault_key_nonce or "")
+            existing_ks.public_key = base64.b64decode(body.public_key or "")
+            existing_ks.pbkdf2_salt = base64.b64decode(body.pbkdf2_salt)
+            existing_ks.hkdf_salt = base64.b64decode(body.hkdf_salt or "")
     else:
-        # Legacy bcrypt user — verify current password
-        if not user.hashed_password or not verify_password(
-            body.current_password, user.hashed_password
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Current password is incorrect",
-            )
+        if not body.new_password:
+            raise HTTPException(status_code=422, detail="A new password is required.")
         user.hashed_password = hash_password(body.new_password)
 
     # Revoke all existing sessions
@@ -661,7 +663,7 @@ async def change_password(
 
 @router.get("/me", response_model=UserMeResponse, summary="Get current user profile")
 async def get_me(
-    current_user: CurrentUser = Depends(require_authenticated),
+    current_user: CurrentUser = Depends(require_human),
     db: AsyncSession = Depends(get_admin_db),
 ) -> UserMeResponse:
     """Return current user info from JWT payload."""
@@ -698,7 +700,7 @@ async def delete_my_account(
     request: StarletteRequest,
     body: DeleteAccountRequest,
     response: Response,
-    current_user: CurrentUser = Depends(require_authenticated),
+    current_user: CurrentUser = Depends(require_human),
     db: AsyncSession = Depends(get_admin_db),
 ) -> DeleteAccountResponse:
     """Permanently delete the authenticated user's account.
@@ -716,35 +718,28 @@ async def delete_my_account(
             detail="You must type 'DELETE' to confirm account deletion.",
         )
 
-    # Super admin protection: cannot delete last super admin
-    if current_user.role == "super_admin":
-        result = await db.execute(
-            sa_text(
-                "SELECT COUNT(*) AS cnt FROM users "
-                "WHERE role = 'super_admin' AND is_active = true "
-                "AND id != :current_user_id"
-            ),
-            {"current_user_id": current_user.user_id},
-        )
-        other_admins = result.scalar_one()
-        if other_admins == 0:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Cannot delete the last super admin account. Transfer the role first.",
-            )
-
-    # Fetch user email BEFORE deletion (needed for audit hash)
-    result = await db.execute(
-        sa_text("SELECT email FROM users WHERE id = :user_id"),
-        {"user_id": current_user.user_id},
+    # Serialize administrative membership changes before checking the target role.
+    await db.execute(sa_text("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE"))
+    user = (
+        await db.execute(select(User).where(User.id == current_user.user_id))
+    ).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found.")
+    await _require_account_proof(
+        user, "delete-account", body.reauth_token, body.current_password, await get_redis()
     )
-    email_row = result.mappings().first()
-    if not email_row:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found.",
+    if user.role == "super_admin":
+        others = await db.execute(
+            sa_text(
+                "SELECT 1 FROM users WHERE role = 'super_admin' AND is_active AND id <> :uid LIMIT 1"
+            ),
+            {"uid": user.id},
         )
-    user_email = email_row["email"]
+        if others.first() is None:
+            raise HTTPException(
+                status_code=403, detail="Cannot delete the last super admin account."
+            )
+    user_email = user.email
 
     # Perform account deletion
     await delete_user_account(
@@ -758,7 +753,7 @@ async def delete_my_account(
     response.delete_cookie(
         key=ACCESS_TOKEN_COOKIE,
         httponly=True,
-        secure=_COOKIE_SECURE,
+        secure=settings.secure_cookies,
         samesite="lax",
     )
 
@@ -775,7 +770,7 @@ async def delete_my_account(
 @limiter.limit("3/minute")
 async def export_my_data(
     request: StarletteRequest,
-    current_user: CurrentUser = Depends(require_authenticated),
+    current_user: CurrentUser = Depends(require_human),
     db: AsyncSession = Depends(get_admin_db),
 ) -> JSONResponse:
     """Export all personal data for the authenticated user.
@@ -821,7 +816,7 @@ async def export_my_data(
 @limiter.limit("3/minute")
 async def get_emergency_kit_template(
     request: StarletteRequest,
-    current_user: CurrentUser = Depends(require_authenticated),
+    current_user: CurrentUser = Depends(require_human),
     db: AsyncSession = Depends(get_admin_db),
 ) -> StreamingResponse:
     """Generate Emergency Kit PDF template (without Secret Key).
@@ -855,7 +850,7 @@ async def get_emergency_kit_template(
 async def register_srp(
     request: StarletteRequest,
     body: SRPRegisterRequest,
-    current_user: CurrentUser = Depends(require_authenticated),
+    current_user: CurrentUser = Depends(require_human),
     db: AsyncSession = Depends(get_admin_db),
 ) -> MessageResponse:
     """Store SRP verifier and encrypted key set for the current user.
@@ -863,13 +858,16 @@ async def register_srp(
     Called after client-side key generation during initial setup
     or when upgrading from bcrypt to SRP.
     """
-    result = await db.execute(select(User).where(User.id == current_user.user_id))
+    result = await db.execute(select(User).where(User.id == current_user.user_id).with_for_update())
     user = result.scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
     if user.srp_verifier is not None:
         raise HTTPException(status_code=409, detail="SRP already registered")
+
+    if not user.hashed_password or not verify_password(body.current_password, user.hashed_password):
+        raise HTTPException(status_code=403, detail="Fresh account authentication is required.")
 
     # Update user with SRP credentials and clear upgrade flag
     await db.execute(
@@ -878,6 +876,7 @@ async def register_srp(
         .values(
             srp_salt=bytes.fromhex(body.srp_salt),
             srp_verifier=bytes.fromhex(body.srp_verifier),
+            hashed_password=None,
             auth_version=2,
             must_upgrade_auth=False,
         )
@@ -922,7 +921,7 @@ async def register_srp(
 
 @router.post("/sse-token", summary="Issue a short-lived SSE exchange token")
 async def create_sse_token(
-    current_user: CurrentUser = Depends(require_authenticated),
+    current_user: CurrentUser = Depends(require_human),
     redis: aioredis.Redis = Depends(get_redis),
 ) -> dict:
     """Issue a 30-second, single-use token for SSE connections.
@@ -1016,7 +1015,9 @@ async def forgot_password(
     """
     generic_msg = "If an account with that email exists, a reset link has been sent."
 
-    result = await db.execute(select(User).where(User.email == body.email.lower()))
+    result = await db.execute(
+        select(User).where(User.email == body.email.lower()).with_for_update()
+    )
     user = result.scalar_one_or_none()
 
     if not user or not user.is_active:
@@ -1067,34 +1068,24 @@ async def reset_password(
 
     token_hash = _hash_token(body.token)
 
-    # Find the token record
-    result = await db.execute(
+    # Lock the account first so distinct outstanding links serialize in the same order.
+    account = await db.execute(
         text(
-            "SELECT id, user_id, expires_at, used_at "
-            "FROM password_reset_tokens "
-            "WHERE token_hash = :token_hash"
+            "SELECT u.id FROM users u JOIN password_reset_tokens t ON t.user_id = u.id "
+            "WHERE t.token_hash = :token_hash AND u.is_active FOR UPDATE OF u"
         ),
         {"token_hash": token_hash},
     )
-    row = result.mappings().first()
-
-    if not row:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired reset token.",
-        )
-
-    if row["used_at"] is not None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This reset link has already been used.",
-        )
-
-    if row["expires_at"] < datetime.now(UTC):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired reset token.",
-        )
+    uid = account.scalar_one_or_none()
+    consumed = await db.execute(
+        text(
+            "UPDATE password_reset_tokens SET used_at = now() WHERE user_id = :uid "
+            "AND token_hash = :token_hash AND used_at IS NULL AND expires_at > clock_timestamp() RETURNING id"
+        ),
+        {"uid": uid, "token_hash": token_hash},
+    )
+    if consumed.scalar_one_or_none() is None:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token.")
 
     # Validate password strength (minimum 8 characters)
     if len(body.new_password) < 8:
@@ -1113,15 +1104,18 @@ async def reset_password(
             "must_upgrade_auth = true, srp_salt = NULL, srp_verifier = NULL, "
             "updated_at = now() WHERE id = :uid"
         ),
-        {"pw": new_hash, "uid": row["user_id"]},
+        {"pw": new_hash, "uid": uid},
     )
 
     # Mark token as used
     await db.execute(
-        text("UPDATE password_reset_tokens SET used_at = now() WHERE id = :tid"),
-        {"tid": row["id"]},
+        text(
+            "UPDATE password_reset_tokens SET used_at = now() WHERE user_id = :uid AND used_at IS NULL"
+        ),
+        {"uid": uid},
     )
 
+    await revoke_user_tokens(await get_redis(), str(uid))
     await db.commit()
 
     # Audit log
@@ -1130,7 +1124,7 @@ async def reset_password(
             await log_action(
                 audit_db,
                 tenant_id=uuid.UUID(int=0),
-                user_id=row["user_id"],
+                user_id=uid,
                 action="password_reset",
                 resource_type="auth",
                 ip_address=request.client.host if request.client else None,

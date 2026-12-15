@@ -14,7 +14,11 @@
 
 services:
   postgres:
-    image: timescale/timescaledb:2.17.2-pg17
+    image: tod-local/postgres:9.12.4
+    pull_policy: never
+    build:
+      context: ./infrastructure/dependencies
+      dockerfile: Dockerfile.postgres
     # Explicit for existing PGDATA too; do not rely on first-run auto tuning.
     command: ["postgres", "-c", "max_connections=${POSTGRES_MAX_CONNECTIONS:-100}"]
     container_name: tod_postgres
@@ -23,13 +27,12 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-tod}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-    ports:
-      - "5432:5432"
     volumes:
       - ./docker-data/postgres:/var/lib/postgresql/data
       - ./scripts/init-postgres.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ${POSTGRES_DB:-tod}"]
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      start_period: 240s
       interval: 5s
       timeout: 5s
       retries: 5
@@ -41,11 +44,13 @@ services:
       - tod
 
   redis:
-    image: redis:7-alpine
+    image: &redis-image tod-local/redis:9.12.4
+    pull_policy: never
+    build:
+      context: ./infrastructure/dependencies
+      dockerfile: Dockerfile.redis
     container_name: tod_redis
     restart: unless-stopped
-    ports:
-      - "6379:6379"
     volumes:
       - ./docker-data/redis:/data
     healthcheck:
@@ -61,19 +66,15 @@ services:
       - tod
 
   nats:
-    image: nats:2-alpine
+    image: nats:2.15.3-scratch@sha256:cf783105b65fd68ed9c40fdae8f624f97177c1fc1b705b4939eb25f27df22019
     container_name: tod_nats
-    command: ["--jetstream", "--store_dir", "/data", "-m", "8222"]
-    ports:
-      - "4222:4222"
-      - "8222:8222"
+    command: ["-c", "/etc/nats/tod.conf"]
+    environment:
+      NATS_API_PASSWORD: ${NATS_API_PASSWORD:?Generate NATS credentials with scripts/upgrade_env.py}
+      NATS_POLLER_PASSWORD: ${NATS_POLLER_PASSWORD:?Generate NATS credentials with scripts/upgrade_env.py}
     volumes:
+      - ./infrastructure/helm/files/nats.conf:/etc/nats/tod.conf:ro
       - ./docker-data/nats:/data
-    healthcheck:
-      test: ["CMD-SHELL", "wget --spider -q http://localhost:8222/healthz || exit 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
     restart: unless-stopped
     deploy:
       resources:
@@ -82,34 +83,80 @@ services:
     networks:
       - tod
 
+  # The upstream scratch broker has no shell or HTTP client. Probe it from
+  # the Redis image already used by the stack, with no service credentials.
+  nats-ready:
+    image: *redis-image
+    pull_policy: never
+    user: "65534:65534"
+    entrypoint: ["sleep", "infinity"]
+    command: []
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      nats:
+        condition: service_started
+        restart: true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "-T", "2", "http://nats:8222/healthz?js-enabled-only=true"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    networks: [tod]
+
   openbao:
-    image: openbao/openbao:2.1
+    image: tod-local/openbao:9.12.4
+    pull_policy: never
+    build:
+      context: ./infrastructure/dependencies
+      dockerfile: Dockerfile.openbao
     container_name: tod_openbao
-    entrypoint: /bin/sh
+    # Prepare volume mountpoints, then run the server and bootstrap as the image user.
+    user: "0:0"
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        chown openbao:openbao /openbao/data /run/tod-bootstrap /run/tod-api /run/tod-poller
+        if [ -f /run/tod-bootstrap/init.json ]; then
+          chown openbao:openbao /run/tod-bootstrap/init.json
+        fi
+        exec su-exec openbao /bin/sh "$$@"
+      - --
     command:
       - -c
       - |
+        if [ -d /openbao/data/core ]; then
+          echo "Legacy OpenBao file storage detected. Complete the offline migration in docs/DEPLOYMENT.md." >&2
+          exit 1
+        fi
+        rm -f /tmp/tod-ready
         bao server -config=/etc/openbao/config.hcl &
         BAO_PID=$$!
+        trap 'kill -TERM "$$BAO_PID" 2>/dev/null || true; wait "$$BAO_PID"; exit 0' TERM INT
         sleep 2
         if ! /init/init.sh; then
           echo "OpenBao startup refused - see the message above. Not serving." >&2
           kill $$BAO_PID 2>/dev/null || true
           exit 1
         fi
+        touch /tmp/tod-ready
         wait $$BAO_PID
     environment:
       BAO_ADDR: "http://127.0.0.1:8200"
       BAO_UNSEAL_KEY: "${BAO_UNSEAL_KEY:-}"
       BAO_TOKEN: "${OPENBAO_TOKEN:-}"
-    ports:
-      - "8200:8200"
     volumes:
       - ./infrastructure/openbao/config.hcl:/etc/openbao/config.hcl:ro
       - ./infrastructure/openbao/init.sh:/init/init.sh:ro
       - openbao_data:/openbao/data
+      - bao_bootstrap:/run/tod-bootstrap
+      - bao_api:/run/tod-api
+      - bao_poller:/run/tod-poller
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8200/v1/sys/health | grep -q '\"sealed\":false' || exit 1"]
+      test: ["CMD-SHELL", "test -f /tmp/tod-ready && wget -qO- http://127.0.0.1:8200/v1/sys/health | grep -q '\"sealed\":false' || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 12
@@ -123,11 +170,11 @@ services:
       - tod
 
   wireguard:
-    image: lscr.io/linuxserver/wireguard:latest
+    image: lscr.io/linuxserver/wireguard:latest@sha256:cec2e8d6ea0502079f8f175e5bfe07f4d89511cd036a3536fe2a5e3d117df4cb
     container_name: tod_wireguard
     environment:
       - PUID=1000
-      - PGID=1000
+      - PGID=1001
       - TZ=UTC
     volumes:
       - ./docker-data/wireguard:/config
@@ -153,7 +200,7 @@ services:
       - tod
 
   mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:latest@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     profiles: ["mail-testing"]
     ports:
       - "8026:8025"
@@ -193,7 +240,11 @@ services:
       - tod_remote_worker
 
 volumes:
+  bao_bootstrap:
+  bao_api:
+  bao_poller:
   openbao_data:
+    name: ${TOD_OPENBAO_DATA_VOLUME:-${COMPOSE_PROJECT_NAME}_openbao_data}
 
 networks:
   tod:

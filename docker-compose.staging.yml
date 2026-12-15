@@ -5,7 +5,59 @@
 # but exposes the API port for debugging and uses distinct container names/ports
 # so it can coexist with dev on the same host if needed.
 
+name: tod-staging
 services:
+  postgres:
+    container_name: tod_staging_postgres
+    environment:
+      TOD_STAGING_APP_PASSWORD: ${STAGING_APP_PASSWORD:?Set a distinct staging app role password}
+      TOD_STAGING_POLLER_PASSWORD: ${STAGING_POLLER_PASSWORD:?Set a distinct staging poller role password}
+    volumes:
+      - ./docker-data/staging-postgres:/var/lib/postgresql/data
+      - type: bind
+        source: ./scripts/init-staging-roles.sql
+        target: /docker-entrypoint-initdb.d/init.sql
+        read_only: true
+        bind:
+          create_host_path: false
+
+  migrate:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.api
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      DATABASE_URL: "${DATABASE_URL:?Missing migration database URL}"
+      TOD_SERVICE_DATABASE_URL: "${TOD_SERVICE_DATABASE_URL:?Missing runtime database URL; run python3 scripts/upgrade_env.py}"
+      CREDENTIAL_ENCRYPTION_KEY: "${CREDENTIAL_ENCRYPTION_KEY:?Missing encryption key}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [tod]
+    restart: "no"
+
+  openbao:
+    container_name: tod_staging_openbao
+  winbox-worker:
+    container_name: tod_staging_winbox_worker
+    networks:
+      tod_remote_worker:
+        aliases: [tod_winbox_worker]
+  redis:
+    container_name: tod_staging_redis
+    volumes:
+      - ./docker-data/staging-redis:/data
+  nats:
+    container_name: tod_staging_nats
+    volumes:
+      - ./docker-data/staging-nats:/data
+  wireguard:
+    container_name: tod_staging_wireguard
+    volumes:
+      - ./docker-data/staging-wireguard:/config
+      - ./docker-data/staging-wireguard/custom-cont-init.d:/custom-cont-init.d
+    ports: !override
+      - "51821:51820/udp"
   api:
     build:
       context: .
@@ -15,19 +67,41 @@ services:
       - "8081:8000"
     env_file: .env.staging
     environment:
+      DATABASE_URL: "${TOD_SERVICE_DATABASE_URL:?Missing runtime database URL; run python3 scripts/upgrade_env.py}"
+      SYNC_DATABASE_URL: ""
+      NATS_URL: "nats://api:${NATS_API_PASSWORD:?Missing NATS API password}@nats:4222"
+      NATS_API_PASSWORD: ""
+      NATS_POLLER_PASSWORD: ""
+      GRAFANA_ADMIN_PASSWORD: ""
+      STAGING_APP_PASSWORD: ""
+      STAGING_POLLER_PASSWORD: ""
+      OPENBAO_TOKEN_FILE: /run/tod-transit/token
+      OPENBAO_ADDR: http://openbao:8200
+      OPENBAO_TOKEN: ""
+      BAO_TOKEN: ""
+      BAO_UNSEAL_KEY: ""
+      POLLER_DATABASE_URL: ""
+      POSTGRES_PASSWORD: ""
       ENVIRONMENT: staging
       LOG_LEVEL: info
       GUNICORN_WORKERS: "2"
       WINBOX_WORKER_TOKEN: ${WINBOX_WORKER_TOKEN:?WINBOX_WORKER_TOKEN is missing; run python3 scripts/upgrade_env.py .env.staging}
     command: ["gunicorn", "app.main:app", "--config", "gunicorn.conf.py"]
     volumes:
+      - ./docker-data/ssh-trust:/etc/tod/ssh-trust:ro
+      - bao_api:/run/tod-transit:ro
       - ./docker-data/staging-git-store:/data/git-store
+      - ./docker-data/staging-wireguard:/data/wireguard
     depends_on:
+      migrate:
+        condition: service_completed_successfully
+      openbao:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-      nats:
+      nats-ready:
         condition: service_healthy
     deploy:
       resources:
@@ -48,16 +122,44 @@ services:
       context: ./poller
       dockerfile: ./Dockerfile
     container_name: tod_staging_poller
-    env_file: .env.staging
+    volumes:
+      - bao_poller:/run/tod-transit:ro
     environment:
+      OPENBAO_TOKEN_FILE: /run/tod-transit/token
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      NATS_URL: "nats://poller:${NATS_POLLER_PASSWORD:?Missing NATS poller password}@nats:4222"
+      OPENBAO_ADDR: http://openbao:8200
+      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:?Missing encryption key}
+      WIREGUARD_GATEWAY: ${WIREGUARD_GATEWAY:-}
+      DATABASE_URL: ${POLLER_DATABASE_URL:?Missing poller database URL}
+      POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-}
+      DEVICE_REFRESH_SECONDS: ${DEVICE_REFRESH_SECONDS:-}
+      CONNECTION_TIMEOUT_SECONDS: ${CONNECTION_TIMEOUT_SECONDS:-}
+      CIRCUIT_BREAKER_MAX_FAILURES: ${CIRCUIT_BREAKER_MAX_FAILURES:-}
+      CIRCUIT_BREAKER_BASE_BACKOFF_SECONDS: ${CIRCUIT_BREAKER_BASE_BACKOFF_SECONDS:-}
+      CIRCUIT_BREAKER_MAX_BACKOFF_SECONDS: ${CIRCUIT_BREAKER_MAX_BACKOFF_SECONDS:-}
+      COMMAND_TIMEOUT_SECONDS: ${COMMAND_TIMEOUT_SECONDS:-}
+      TUNNEL_PORT_MIN: ${TUNNEL_PORT_MIN:-}
+      TUNNEL_PORT_MAX: ${TUNNEL_PORT_MAX:-}
+      TUNNEL_IDLE_TIMEOUT: ${TUNNEL_IDLE_TIMEOUT:-}
+      SSH_IDLE_TIMEOUT: ${SSH_IDLE_TIMEOUT:-}
+      SSH_MAX_SESSIONS: ${SSH_MAX_SESSIONS:-}
+      SSH_MAX_PER_USER: ${SSH_MAX_PER_USER:-}
+      SSH_MAX_PER_DEVICE: ${SSH_MAX_PER_DEVICE:-}
+      CONFIG_BACKUP_INTERVAL: ${CONFIG_BACKUP_INTERVAL:-}
+      POLLER_HEARTBEAT_SECONDS: ${POLLER_HEARTBEAT_SECONDS:-}
+      CONFIG_BACKUP_MAX_CONCURRENT: ${CONFIG_BACKUP_MAX_CONCURRENT:-}
+      CONFIG_BACKUP_COMMAND_TIMEOUT: ${CONFIG_BACKUP_COMMAND_TIMEOUT:-}
       ENVIRONMENT: staging
       LOG_LEVEL: info
     depends_on:
+      openbao:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-      nats:
+      nats-ready:
         condition: service_healthy
     deploy:
       resources:

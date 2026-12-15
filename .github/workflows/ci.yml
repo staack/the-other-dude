@@ -11,6 +11,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   # ---------------------------------------------------------------------------
   # LINT — parallel linting for all three services
@@ -19,9 +22,11 @@ jobs:
     name: Lint Python (Ruff)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
@@ -41,14 +46,16 @@ jobs:
       matrix:
         module: [poller, winbox-worker]
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          go-version: "1.25"
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.26.12"
 
       - name: golangci-lint
-        # golangci-lint doesn't support Go 1.25 yet — run vet as a stand-in
+        # Run vet with the same compiler used in the production images.
         run: cd ${{ matrix.module }} && go vet ./...
 
       - name: gofmt check
@@ -65,17 +72,19 @@ jobs:
     name: Lint Frontend (ESLint + tsc)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          node-version: "20"
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         working-directory: frontend
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: ESLint
         working-directory: frontend
@@ -93,39 +102,12 @@ jobs:
     runs-on: ubuntu-latest
 
     services:
-      postgres:
-        image: timescale/timescaledb:latest-pg17
-        env:
-          POSTGRES_DB: tod_test
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
       nats:
-        image: nats:2-alpine
+        image: nats:2.15.3-scratch@sha256:cf783105b65fd68ed9c40fdae8f624f97177c1fc1b705b4939eb25f27df22019
         ports:
-          - 4222:4222
-        options: >-
-          --health-cmd "true"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+          - 127.0.0.1:4222:4222
+        # Isolated CI uses the broker's default anonymous listener. Compose
+        # and Helm mount the separate API and poller account configuration.
 
     env:
       ENVIRONMENT: dev
@@ -133,6 +115,8 @@ jobs:
       SYNC_DATABASE_URL: "postgresql+psycopg2://postgres:postgres@localhost:5432/tod_test"
       APP_USER_DATABASE_URL: "postgresql+asyncpg://app_user:app_password@localhost:5432/tod_test"
       TEST_DATABASE_URL: "postgresql+asyncpg://postgres:postgres@localhost:5432/tod_test"
+      TOD_SERVICE_DATABASE_URL: "postgresql+asyncpg://tod_service:service_password@127.0.0.1:5432/tod_test"
+      TEST_SERVICE_DATABASE_URL: "postgresql+asyncpg://tod_service:service_password@127.0.0.1:5432/tod_test"
       TEST_APP_USER_DATABASE_URL: "postgresql+asyncpg://app_user:app_password@localhost:5432/tod_test"
       CREDENTIAL_ENCRYPTION_KEY: "LLLjnfBZTSycvL2U07HDSxUeTtLxb9cZzryQl0R9E4w="
       JWT_SECRET_KEY: "change-this-in-production-use-a-long-random-string"
@@ -140,37 +124,54 @@ jobs:
       NATS_URL: "nats://localhost:4222"
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/pip
-          key: pip-${{ hashFiles('backend/pyproject.toml') }}
+          key: pip-${{ hashFiles('backend/uv.lock') }}
           restore-keys: pip-
 
       - name: Install backend dependencies
         working-directory: backend
-        run: pip install -e ".[dev]"
+        run: |
+          python -m pip install uv==0.10.3
+          uv export --locked --offline --extra dev --no-emit-project -o "$RUNNER_TEMP/requirements.txt" >/dev/null
+          python -m pip install --require-hashes -r "$RUNNER_TEMP/requirements.txt"
+
+      - name: Start patched database and cache
+        run: |
+          for service in postgres redis; do
+            docker build -f "infrastructure/dependencies/Dockerfile.$service" \
+              -t "tod-local/$service:9.12.4" infrastructure/dependencies
+          done
+          docker run -d --name ci-postgres -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_DB=tod_test -e POSTGRES_PASSWORD=postgres tod-local/postgres:9.12.4
+          docker run -d --name ci-redis -p 127.0.0.1:6379:6379 tod-local/redis:9.12.4
+          timeout 360 bash -ec 'until pg_isready -h 127.0.0.1 -U postgres -d tod_test; do sleep 2; done'
+          timeout 60 bash -ec 'until docker exec ci-redis redis-cli ping | grep -qx PONG; do sleep 1; done'
 
       - name: Set up test database roles
         env:
           PGPASSWORD: postgres
         run: |
           # Create app_user role for RLS-enforced connections
-          psql -h localhost -U postgres -d tod_test -c "
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d tod_test -c "
             CREATE ROLE app_user WITH LOGIN PASSWORD 'app_password' NOSUPERUSER NOCREATEDB NOCREATEROLE;
             GRANT CONNECT ON DATABASE tod_test TO app_user;
             GRANT USAGE ON SCHEMA public TO app_user;
             ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO app_user;
             ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO app_user;
-          " || true
+          "
 
           # Create poller_user role
-          psql -h localhost -U postgres -d tod_test -c "
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d tod_test -c "
             DO \$\$
             BEGIN
               IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'poller_user') THEN
@@ -180,7 +181,29 @@ jobs:
             \$\$;
             GRANT CONNECT ON DATABASE tod_test TO poller_user;
             GRANT USAGE ON SCHEMA public TO poller_user;
-          " || true
+          "
+
+      - name: Check CI broker readiness from the runner
+        timeout-minutes: 1
+        run: |
+          python - <<'PYTHON'
+          import asyncio
+          import nats
+
+          async def ready():
+              client = await nats.connect("nats://127.0.0.1:4222", connect_timeout=2,
+                                          max_reconnect_attempts=5, reconnect_time_wait=1)
+              try:
+                  await client.flush(timeout=2)
+              finally:
+                  await client.close()
+
+          asyncio.run(ready())
+          PYTHON
+
+      - name: Migrate the test database and configure the service login
+        working-directory: backend
+        run: python -m app.migrate
 
       - name: Run backend tests
         working-directory: backend
@@ -191,13 +214,15 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          go-version: "1.25"
+          persist-credentials: false
 
-      - uses: actions/cache@v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.26.12"
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/go/pkg/mod
           key: go-${{ hashFiles('poller/go.sum') }}
@@ -212,13 +237,15 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          go-version: "1.25"
+          persist-credentials: false
 
-      - uses: actions/cache@v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.26.12"
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/go/pkg/mod
           key: go-${{ hashFiles('winbox-worker/go.sum') }}
@@ -232,17 +259,19 @@ jobs:
     name: Test Frontend (Vitest)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          node-version: "20"
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         working-directory: frontend
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Run frontend tests
         working-directory: frontend
@@ -266,128 +295,75 @@ jobs:
       ]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      # Build and scan each image SEQUENTIALLY to avoid OOM.
+      - name: Reserve disk space for the OpenBao compiler on the ephemeral runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux ]]
+          df -h /
+          sudo rm -rf -- /usr/local/lib/android/sdk /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+
+      - name: Build local dependency images
+        run: |
+          for service in openbao postgres redis grafana; do
+            docker build -f "infrastructure/dependencies/Dockerfile.$service" \
+              -t "tod-local/$service:9.12.4" infrastructure/dependencies
+            if [[ "$service" == openbao ]]; then docker builder prune --all --force; fi
+          done
+          df -h /
+
+      # Build images sequentially to avoid OOM.
       # Each multi-stage build (Go, Python/pip, Node/tsc) can peak at 1-2 GB.
       # Running them in parallel would exceed typical runner memory.
 
       - name: Build API image
         run: docker build -f infrastructure/docker/Dockerfile.api -t tod-api:ci .
 
-      # Two scans per image: CRITICAL blocks the build, HIGH is reported but
-      # never blocks. ignore-unfixed is load-bearing on both — without it, a
-      # CVE in a base image with no available patch would block every build
-      # forever, which is exactly how these scans ended up permanently
-      # continue-on-error in the first place.
-      #
-      # These eight blocks are deliberately spelled out rather than shared via
-      # a YAML anchor: GitHub Actions' workflow parser rejects anchors, aliases
-      # and merge keys outright, and the failure mode is the ENTIRE file
-      # failing to load — no jobs, no annotation, just "this run likely failed
-      # because of a workflow file issue". PyYAML accepts them happily, so
-      # linting the file locally with a general-purpose YAML parser will not
-      # catch it. If you change the scan policy, change it in all eight.
-      #
-      # `version:` is pinned deliberately. trivy-action@v0.33.1 defaults to
-      # trivy v0.65.0, and upstream removed that release's assets on
-      # 2026-08-31 — the git tag still resolves, so the installer reports
-      # "found version: 0.65.0" and then exits 1 with no message when the
-      # tarball 404s. Inheriting the action's default means an upstream yank
-      # breaks this build with no change on our side. Bump this pin
-      # deliberately; do not remove it.
-      - name: Scan API image (CRITICAL)
-        uses: aquasecurity/trivy-action@v0.33.1
-        with:
-          version: "v0.74.0"
-          image-ref: "tod-api:ci"
-          format: "table"
-          exit-code: "1"
-          ignore-unfixed: true
-          severity: "CRITICAL"
-
-      - name: Scan API image (HIGH)
-        uses: aquasecurity/trivy-action@v0.33.1
-        continue-on-error: true
-        with:
-          version: "v0.74.0"
-          image-ref: "tod-api:ci"
-          format: "table"
-          exit-code: "1"
-          ignore-unfixed: true
-          severity: "HIGH"
-
       - name: Build Poller image
         run: docker build -f poller/Dockerfile -t tod-poller:ci ./poller
-
-      - name: Scan Poller image (CRITICAL)
-        uses: aquasecurity/trivy-action@v0.33.1
-        with:
-          version: "v0.74.0"
-          image-ref: "tod-poller:ci"
-          format: "table"
-          exit-code: "1"
-          ignore-unfixed: true
-          severity: "CRITICAL"
-
-      - name: Scan Poller image (HIGH)
-        uses: aquasecurity/trivy-action@v0.33.1
-        continue-on-error: true
-        with:
-          version: "v0.74.0"
-          image-ref: "tod-poller:ci"
-          format: "table"
-          exit-code: "1"
-          ignore-unfixed: true
-          severity: "HIGH"
 
       - name: Build Frontend image
         run: docker build -f infrastructure/docker/Dockerfile.frontend -t tod-frontend:ci .
 
-      - name: Scan Frontend image (CRITICAL)
-        uses: aquasecurity/trivy-action@v0.33.1
-        with:
-          version: "v0.74.0"
-          image-ref: "tod-frontend:ci"
-          format: "table"
-          exit-code: "1"
-          ignore-unfixed: true
-          severity: "CRITICAL"
-
-      - name: Scan Frontend image (HIGH)
-        uses: aquasecurity/trivy-action@v0.33.1
-        continue-on-error: true
-        with:
-          version: "v0.74.0"
-          image-ref: "tod-frontend:ci"
-          format: "table"
-          exit-code: "1"
-          ignore-unfixed: true
-          severity: "HIGH"
-
       - name: Build WinBox Worker image
         run: docker build -f winbox-worker/Dockerfile -t tod-winbox-worker:ci ./winbox-worker
 
-      - name: Scan WinBox Worker image (CRITICAL)
-        uses: aquasecurity/trivy-action@v0.33.1
-        with:
-          version: "v0.74.0"
-          image-ref: "tod-winbox-worker:ci"
-          format: "table"
-          exit-code: "1"
-          ignore-unfixed: true
-          severity: "CRITICAL"
+      - name: Reclaim intermediate build cache before image scans
+        run: |
+          docker builder prune --all --force
+          df -h /
 
-      - name: Scan WinBox Worker image (HIGH)
-        uses: aquasecurity/trivy-action@v0.33.1
-        continue-on-error: true
+      - name: Verify nginx configuration and OpenBao restart
+        run: |
+          docker run --rm --network none tod-frontend:ci nginx -t
+          python3 infrastructure/openbao/check_startup.py
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
         with:
-          version: "v0.74.0"
-          image-ref: "tod-winbox-worker:ci"
-          format: "table"
-          exit-code: "1"
-          ignore-unfixed: true
-          severity: "HIGH"
+          version: v0.74.0
+          cache: false
+
+      - name: Gate all application and dependency images on all high and critical findings
+        run: |
+          failed=0
+          for service in api poller frontend winbox-worker; do
+            trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
+              --exit-code 1 "tod-$service:ci" || failed=1
+          done
+          for service in postgres redis openbao grafana; do
+            trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
+              --exit-code 1 "tod-local/$service:9.12.4" || failed=1
+          done
+          exit "$failed"
+
+      - name: Scan digest-pinned upstream services
+        run: bash scripts/scan_vendor_images.sh
 
       # Not continue-on-error: a WinBox version that builds but can't
       # actually start a session must fail this job, not just get logged.

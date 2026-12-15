@@ -12,9 +12,12 @@ These are pure function tests -- no database or async required.
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import jwt
 import pytest
 from fastapi import HTTPException
-from jose import jwt
+from starlette.requests import Request
+
+from app.middleware.request_id import RequestIDMiddleware
 
 from app.services.auth import (
     create_access_token,
@@ -145,9 +148,12 @@ class TestTokenRejection:
         payload = {
             "sub": str(uuid.uuid4()),
             "type": "access",
+            "iat": datetime.now(UTC),
             "exp": datetime.now(UTC) + timedelta(hours=1),
         }
-        wrong_key_token = jwt.encode(payload, "wrong-secret-key", algorithm="HS256")
+        wrong_key_token = jwt.encode(
+            payload, "wrong-secret-key-for-test-only-123456", algorithm="HS256"
+        )
         with pytest.raises(HTTPException) as exc_info:
             verify_token(wrong_key_token, expected_type="access")
         assert exc_info.value.status_code == 401
@@ -156,6 +162,7 @@ class TestTokenRejection:
         """Token without 'sub' claim should be rejected."""
         no_sub_payload = {
             "type": "access",
+            "iat": datetime.now(UTC),
             "exp": datetime.now(UTC) + timedelta(hours=1),
         }
         no_sub_token = jwt.encode(
@@ -164,3 +171,40 @@ class TestTokenRejection:
         with pytest.raises(HTTPException) as exc_info:
             verify_token(no_sub_token, expected_type="access")
         assert exc_info.value.status_code == 401
+
+    @pytest.mark.parametrize("missing", ["exp", "iat"])
+    def test_rejects_missing_lifetime(self, missing):
+        payload = {
+            "sub": str(uuid.uuid4()),
+            "type": "access",
+            "iat": datetime.now(UTC),
+            "exp": datetime.now(UTC) + timedelta(minutes=10),
+        }
+        del payload[missing]
+        token = jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+        with pytest.raises(HTTPException) as exc_info:
+            verify_token(token)
+        assert exc_info.value.status_code == 401
+
+
+def test_log_context_matches_bearer_precedence():
+    middleware = RequestIDMiddleware(app=None)
+    tenant = uuid.uuid4()
+    cookie = create_access_token(uuid.uuid4(), uuid.uuid4(), "viewer")
+    bearer = create_access_token(uuid.uuid4(), tenant, "viewer")
+
+    def read_context(token):
+        request = Request(
+            {
+                "type": "http",
+                "headers": [
+                    (b"authorization", f"Bearer {token}".encode()),
+                    (b"cookie", f"access_token={cookie}".encode()),
+                ],
+            }
+        )
+        return middleware._extract_tenant_id(request)
+
+    assert read_context(bearer) == str(tenant)
+    assert read_context("invalid") is None
+    assert read_context("mktp_synthetic") is None

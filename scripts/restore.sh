@@ -9,14 +9,16 @@
 # and it is invisible until someone opens a device weeks later.
 #
 # Usage:
-#   ./scripts/restore.sh ARCHIVE.tar.gz [--force] [--help]
+#   ./scripts/restore.sh ARCHIVE.tar.gz --sha256 EXPECTED [--force] [--help]
 #
+#   --sha256  Verify the archive against a digest from an independent trusted record.
 #   --force   Overwrite an existing .env / .env.prod and existing data. Without
 #             it the script refuses to clobber a populated install.
 #
 # Runs unattended: no prompts, non-zero exit on any failure.
 
 set -euo pipefail
+umask 077
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PG_CONTAINER="${PG_CONTAINER:-tod_postgres}"
@@ -30,6 +32,7 @@ PG_READY_TIMEOUT="${PG_READY_TIMEOUT:-90}"
 BAO_HEALTH_TIMEOUT="${BAO_HEALTH_TIMEOUT:-90}"
 
 FORCE=0
+EXPECTED_SHA256=
 ARCHIVE=""
 
 log()  { printf '  %s\n' "$*"; }
@@ -47,6 +50,7 @@ usage() { sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^#\{1,2\} \{0,1\}//'; exit
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        --sha256) [ "$#" -ge 2 ] && [[ "$2" =~ ^[[:xdigit:]]{64}$ ]] || die "Expected 64 hexadecimal digits after --sha256."; EXPECTED_SHA256="$2"; shift 2 ;;
         --force) FORCE=1; shift ;;
         -h|--help) usage ;;
         -*) die "Unknown argument: $1" "Run with --help for usage." ;;
@@ -54,20 +58,14 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-[ -n "$ARCHIVE" ] || die "No archive given." "Usage: ./scripts/restore.sh ARCHIVE.tar.gz"
+[ -n "$ARCHIVE" ] || die "No archive given." "Usage: ./scripts/restore.sh ARCHIVE.tar.gz --sha256 EXPECTED"
+[ -n "$EXPECTED_SHA256" ] || die "Supply --sha256 with the archive digest from a separately trusted record."
 [ -f "$ARCHIVE" ] || die "Archive not found: ${ARCHIVE}"
 ARCHIVE="$(cd "$(dirname "$ARCHIVE")" && pwd)/$(basename "$ARCHIVE")"
 
 command -v docker >/dev/null 2>&1 || die "docker is not on PATH."
 
-if command -v sha256sum >/dev/null 2>&1; then
-    SHA256=(sha256sum)
-elif command -v shasum >/dev/null 2>&1; then
-    SHA256=(shasum -a 256)
-else
-    die "Neither sha256sum nor shasum is available." \
-        "Without one the archive cannot be checked for corruption before use."
-fi
+command -v python3 >/dev/null 2>&1 || die "Python 3 is required to verify the backup archive."
 command -v git >/dev/null 2>&1 \
     || die "git is not on PATH." \
            "It is needed to read a config backup out of the git store, which is" \
@@ -81,23 +79,13 @@ compose() { ( cd "$PROJECT_ROOT" && eval docker compose "$COMPOSE_FILES" "$@" );
 step "Unpacking archive"
 STAGING="$(mktemp -d)"
 trap 'rm -rf "$STAGING"' EXIT
-tar xzf "$ARCHIVE" -C "$STAGING"
-
-PAYLOAD="$(find "$STAGING" -mindepth 1 -maxdepth 1 -type d | head -1)"
-[ -n "$PAYLOAD" ] || die "The archive does not contain a backup directory."
-[ -f "${PAYLOAD}/MANIFEST" ] || die "The archive has no MANIFEST -- it was not produced by backup.sh."
-
-log "$(sed -n 's/^tod_version: /version /p;s/^created_utc: /created /p' "${PAYLOAD}/MANIFEST" | paste -sd' ' -)"
-
-step "Verifying checksums"
-( cd "$PAYLOAD" && sed -n 's/^  //p' MANIFEST | grep -E '^[0-9a-f]{64}  ' | "${SHA256[@]}" -c --quiet ) \
-    || die "The archive is corrupt -- checksums in MANIFEST do not match its contents." \
-           "Do not restore from it. Try an older backup."
-log "All files match the manifest"
-
-for required in globals.sql database.dump openbao-data.tar.gz env; do
-    [ -f "${PAYLOAD}/${required}" ] || die "The archive is missing ${required}."
-done
+PAYLOAD="$(python3 "${PROJECT_ROOT}/scripts/check_backup_archive.py" "$ARCHIVE" "$STAGING" --sha256 "$EXPECTED_SHA256")" \
+    || die "Archive verification failed before any services or target volumes were changed."
+log "Verified payload checksums and staged archive contents."
+if [ -d "$STAGING/bao/core" ]; then
+    die "Legacy OpenBao file-backend archive. Restore it with the matching previous release, then follow the offline migration in docs/DEPLOYMENT.md."
+fi
+[ -f "$STAGING/bao/raft/raft.db" ] || die "OpenBao archive is missing the Raft database."
 
 # ---------------------------------------------------------------------------
 # Refuse to clobber a populated install unless told to
@@ -162,12 +150,41 @@ log "OpenBao storage target: ${bao_mount_type} ${bao_target}"
 
 HELPER_IMAGE="$(docker inspect "$PG_CONTAINER" --format '{{.Config.Image}}')"
 
+if [ "$FORCE" -eq 0 ]; then
+    docker run --rm --network none -v "${bao_target}:/dst:ro" "$HELPER_IMAGE" \
+        sh -ec 'test -z "$(ls -A /dst)"' \
+        || die "OpenBao destination ${bao_target} is already populated. Select a new volume before restoring."
+    docker run --rm --network none --volumes-from "${PG_CONTAINER}:ro" "$HELPER_IMAGE" \
+        sh -ec 'test ! -f /var/lib/postgresql/data/PG_VERSION' \
+        || die "PostgreSQL destination is already initialized. Select a new data directory before restoring."
+fi
+
+# ---------------------------------------------------------------------------
+# PostgreSQL
+# ---------------------------------------------------------------------------
+step "Starting PostgreSQL"
+compose start postgres >/dev/null
+deadline=$(( $(date +%s) + PG_READY_TIMEOUT ))
+# The entrypoint uses a temporary socket-only server while initializing PGDATA.
+until docker exec "$PG_CONTAINER" pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d postgres >/dev/null 2>&1; do
+    [ "$(date +%s)" -lt "$deadline" ] || die "PostgreSQL did not become ready in ${PG_READY_TIMEOUT}s."
+    sleep 2
+done
+log "Ready"
+
+source_ext="$(sed -n 's/^timescaledb_version: //p' "${PAYLOAD}/MANIFEST")"
+target_ext="$(docker exec "$PG_CONTAINER" psql -XAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
+    -c "SELECT default_version FROM pg_available_extensions WHERE name='timescaledb'")"
+if [ -n "$source_ext" ] && [ "$source_ext" != "$target_ext" ]; then
+    die "Archive requires TimescaleDB ${source_ext}, target provides ${target_ext}." \
+        "Restore using the matching image first, then follow the deployment upgrade procedure."
+fi
 step "Restoring OpenBao storage"
-docker run --rm \
+docker run --rm --network none \
     -v "${bao_target}:/dst" \
-    -v "${PAYLOAD}:/in:ro" \
+    -v "${STAGING}/bao:/in:ro" \
     "$HELPER_IMAGE" \
-    sh -c 'rm -rf /dst/* /dst/.[!.]* 2>/dev/null; tar xzf /in/openbao-data.tar.gz -C /dst' \
+    sh -ec 'find /dst -mindepth 1 -maxdepth 1 -exec rm -rf {} +; cp -a /in/. /dst/; chown -R 100:1000 /dst' \
     || die "Failed to restore OpenBao storage into ${bao_target}."
 log "Transit keys in place"
 
@@ -178,55 +195,41 @@ step "Restoring the git store"
 if [ -f "${PAYLOAD}/git-store.tar.gz" ]; then
     rm -rf "$GIT_STORE_DIR"
     mkdir -p "$GIT_STORE_DIR"
-    tar xzf "${PAYLOAD}/git-store.tar.gz" -C "$GIT_STORE_DIR"
+    cp -R "$STAGING/git/." "$GIT_STORE_DIR/"
     log "$(find "$GIT_STORE_DIR" -maxdepth 1 -name '*.git' | wc -l | tr -d ' ') tenant repositories"
 else
     log "The archive recorded no git store -- skipping"
 fi
 
-# ---------------------------------------------------------------------------
-# PostgreSQL
-# ---------------------------------------------------------------------------
-step "Starting PostgreSQL"
-compose start postgres >/dev/null
-deadline=$(( $(date +%s) + PG_READY_TIMEOUT ))
-until docker exec "$PG_CONTAINER" pg_isready -U "$POSTGRES_USER" >/dev/null 2>&1; do
-    [ "$(date +%s)" -lt "$deadline" ] || die "PostgreSQL did not become ready in ${PG_READY_TIMEOUT}s."
-    sleep 2
-done
-log "Ready"
-
-# Roles must exist before the dump's GRANT statements run. init-postgres.sql
-# only runs on a virgin data directory, so on an existing one this is the only
-# thing that recreates app_user and poller_user.
 step "Restoring roles"
-docker exec -i "$PG_CONTAINER" psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=0 \
-    < "${PAYLOAD}/globals.sql" >/dev/null 2>&1 || true
-log "Roles applied (pre-existing roles reported as errors and ignored)"
+# pg_dumpall emits separate CREATE and ALTER statements for each role. A
+# fresh container already has the bootstrap roles. Skip only their exact
+# CREATE statements, preserving attributes, memberships and passwords.
+docker exec "$PG_CONTAINER" psql -XAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
+    -c "SELECT format('CREATE ROLE %I;', rolname) FROM pg_roles" > "$STAGING/existing-role-creates"
+awk 'NR == FNR { existing[$0] = 1; next } !($0 in existing)' \
+    "$STAGING/existing-role-creates" "${PAYLOAD}/globals.sql" > "$STAGING/roles.sql"
+docker exec -i "$PG_CONTAINER" psql -Xq -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
+    < "$STAGING/roles.sql" >/dev/null 2>"$STAGING/roles-errors" \
+    || die "Restoring database roles failed. Check the archived role definitions and target privileges."
+log "Roles applied"
 
 step "Restoring database '${POSTGRES_DB}'"
-docker exec "$PG_CONTAINER" psql -U "$POSTGRES_USER" -d postgres \
-    -c "DROP DATABASE IF EXISTS \"${POSTGRES_DB}\" WITH (FORCE)" >/dev/null
-docker exec "$PG_CONTAINER" psql -U "$POSTGRES_USER" -d postgres \
-    -c "CREATE DATABASE \"${POSTGRES_DB}\" OWNER \"${POSTGRES_USER}\"" >/dev/null
-# pg_restore reports benign noise (missing roles for GRANTs, extension owners)
-# alongside real failures, so the log is kept rather than discarded and the
-# schema is checked afterwards instead of trusting the exit status.
-RESTORE_LOG="${STAGING}/pg_restore.log"
-docker exec -i "$PG_CONTAINER" pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner \
-    < "${PAYLOAD}/database.dump" > "$RESTORE_LOG" 2>&1 || true
-
-restore_errors="$(grep -c '^pg_restore: error' "$RESTORE_LOG" 2>/dev/null || true)"
-restore_errors="${restore_errors:-0}"
-if [ "$restore_errors" -gt 0 ]; then
-    warn "pg_restore reported ${restore_errors} errors. First few:"
-    grep '^pg_restore: error' "$RESTORE_LOG" | head -5 >&2
-    cp "$RESTORE_LOG" "${PROJECT_ROOT}/pg_restore-$(date -u +%Y%m%d-%H%M%S).log"
-    warn "Full log kept in ${PROJECT_ROOT}."
+docker exec "$PG_CONTAINER" dropdb -U "$POSTGRES_USER" --maintenance-db=postgres --if-exists --force -- "$POSTGRES_DB"
+docker exec "$PG_CONTAINER" createdb -U "$POSTGRES_USER" --maintenance-db=postgres -O "$POSTGRES_USER" -- "$POSTGRES_DB"
+sql=(docker exec "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB")
+"${sql[@]}" -c "CREATE EXTENSION IF NOT EXISTS timescaledb" >/dev/null
+"${sql[@]}" -c 'SELECT timescaledb_pre_restore()' >/dev/null
+if ! docker exec -i "$PG_CONTAINER" pg_restore --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+        < "${PAYLOAD}/database.dump" > "$STAGING/pg_restore.log" 2>&1; then
+    log_path="$(mktemp "${PROJECT_ROOT}/pg_restore-error.XXXXXXXX")"
+    cp "$STAGING/pg_restore.log" "$log_path"
+    die "Database restore failed. See ${log_path}. Keep the application stopped and retry from a clean target."
 fi
+"${sql[@]}" -c 'SELECT timescaledb_post_restore()' >/dev/null
 
 psql_one() {
-    docker exec "$PG_CONTAINER" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$1" 2>/dev/null | head -1
+    "${sql[@]}" -Atc "$1"
 }
 
 # A restore that leaves no devices table has failed, whatever pg_restore said.
@@ -331,6 +334,12 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+if [ -d "$STAGING/git" ]; then
+    # Extraction deliberately ignores archive ownership. Assign the recreated
+    # store to the API identity after verifying its contents as the operator.
+    docker run --rm --network none -v "${GIT_STORE_DIR}:/git-store" "$HELPER_IMAGE" \
+        chown -R 1001:1001 /git-store
+fi
 step "Restore complete"
 log "Device credentials:  ${cred_verified}"
 log "Config backups:      ${backup_verified}"

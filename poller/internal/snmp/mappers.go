@@ -17,83 +17,43 @@ const (
 	hrStorageFixedDisk = "1.3.6.1.2.1.25.2.1.4"
 )
 
-// ifTableRow holds parsed column values for a single interface index
-// from either ifTable or ifXTable walks.
-type ifTableRow struct {
-	Name       string
-	RxBytes    int64
-	TxBytes    int64
-	OperStatus int
-	Source     string // "ifTable" or "ifXTable"
-}
-
-// mapInterfaceMetrics converts walk results from ifTable and/or ifXTable into
-// InterfaceStats. When both tables provide data for the same interface index,
-// ifXTable (Counter64) supersedes ifTable (Counter32).
-//
-// tableResults maps table name -> index -> column name -> PDU.
-// counterResults maps OID -> CounterResult for rate computation.
-func mapInterfaceMetrics(
-	tableResults map[string]map[string]map[string]gosnmp.SnmpPDU,
-	counterResults map[string]CounterResult,
-) []device.InterfaceStats {
-	// Merge rows: ifXTable preferred over ifTable per PreferOver semantics.
-	merged := make(map[string]*ifTableRow)
-
-	// First pass: ifTable data.
-	if ifTableData, ok := tableResults["ifTable"]; ok {
-		for idx, cols := range ifTableData {
-			row := &ifTableRow{Source: "ifTable"}
-			if pdu, ok := cols["ifDescr"]; ok {
-				row.Name = pduToString(pdu)
-			}
-			if pdu, ok := cols["ifInOctets"]; ok {
-				row.RxBytes = pduToInt64(pdu)
-			}
-			if pdu, ok := cols["ifOutOctets"]; ok {
-				row.TxBytes = pduToInt64(pdu)
-			}
-			if pdu, ok := cols["ifOperStatus"]; ok {
-				row.OperStatus = pduToInt(pdu)
-			}
-			merged[idx] = row
+// mapInterfaceMetrics joins the two walks by interface index, without
+// materializing another table. Prefer ifXTable on a per-column basis.
+func mapInterfaceMetrics(tableResults map[string]map[string]map[string]gosnmp.SnmpPDU) []device.InterfaceStats {
+	base, extended := tableResults["ifTable"], tableResults["ifXTable"]
+	stats := make([]device.InterfaceStats, 0, max(len(base), len(extended)))
+	appendRow := func(cols, ext map[string]gosnmp.SnmpPDU) {
+		name, ok := ext["ifName"]
+		if !ok {
+			name = cols["ifDescr"]
 		}
-	}
-
-	// Second pass: ifXTable supersedes ifTable for overlapping indexes.
-	if ifXTableData, ok := tableResults["ifXTable"]; ok {
-		for idx, cols := range ifXTableData {
-			existing, exists := merged[idx]
-			if !exists {
-				existing = &ifTableRow{}
-				merged[idx] = existing
-			}
-			existing.Source = "ifXTable"
-			if pdu, ok := cols["ifName"]; ok {
-				existing.Name = pduToString(pdu)
-			}
-			if pdu, ok := cols["ifHCInOctets"]; ok {
-				existing.RxBytes = pduToInt64(pdu)
-			}
-			if pdu, ok := cols["ifHCOutOctets"]; ok {
-				existing.TxBytes = pduToInt64(pdu)
-			}
-			// ifXTable doesn't have ifOperStatus; preserve from ifTable if available.
+		ifName := pduToString(name)
+		if ifName == "" {
+			return
 		}
-	}
-
-	stats := make([]device.InterfaceStats, 0, len(merged))
-	for _, row := range merged {
-		if row.Name == "" {
-			continue
+		rx, ok := ext["ifHCInOctets"]
+		if !ok {
+			rx = cols["ifInOctets"]
+		}
+		tx, ok := ext["ifHCOutOctets"]
+		if !ok {
+			tx = cols["ifOutOctets"]
 		}
 		stats = append(stats, device.InterfaceStats{
-			Name:    row.Name,
-			RxBytes: row.RxBytes,
-			TxBytes: row.TxBytes,
-			Running: row.OperStatus == 1,
+			Name:    ifName,
+			RxBytes: pduToInt64(rx),
+			TxBytes: pduToInt64(tx),
+			Running: pduToInt(cols["ifOperStatus"]) == 1,
 			Type:    "ether",
 		})
+	}
+	for idx, cols := range base {
+		appendRow(cols, extended[idx])
+	}
+	for idx, ext := range extended {
+		if _, exists := base[idx]; !exists {
+			appendRow(nil, ext)
+		}
 	}
 	return stats
 }

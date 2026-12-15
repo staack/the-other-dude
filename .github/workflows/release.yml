@@ -1,87 +1,169 @@
 name: Release
 
 on:
+  workflow_dispatch:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: write
-  packages: write
+permissions: {}
 
 env:
-  REGISTRY: ghcr.io
   IMAGE_PREFIX: ghcr.io/staack/the-other-dude
+  SERVICES: api poller frontend winbox-worker
 
 jobs:
-  build-and-push:
-    name: Build & Push Docker Images
+  verify:
+    name: Build and verify release images
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      checksum: ${{ steps.archive.outputs.checksum }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Extract version from tag
-        id: version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+      - name: Validate stable release tag
+        id: tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          number='(0|[1-9][0-9]*)'
+          if [[ ! "$version" =~ ^$number\.$number\.$number$ ]]; then exit 1; fi
+          if [[ "${GITHUB_EVENT_NAME:-push}" != workflow_dispatch && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Expected the release tag for this build" >&2
+            exit 1
+          fi
+          python3 scripts/bump_version.py --check
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      # Build and push each image sequentially to avoid OOM on the runner.
-      # Each multi-stage build (Go, Python/pip, Node/tsc) peaks at 1-2 GB.
-
-      - name: Build & push API
-        uses: docker/build-push-action@v6
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
         with:
-          context: .
-          file: infrastructure/docker/Dockerfile.api
-          push: true
-          tags: |
-            ${{ env.IMAGE_PREFIX }}/api:${{ steps.version.outputs.version }}
-            ${{ env.IMAGE_PREFIX }}/api:latest
-          cache-from: type=gha,scope=api
-          cache-to: type=gha,mode=max,scope=api
+          version: v0.74.0
+          cache: false
 
-      - name: Build & push Poller
-        uses: docker/build-push-action@v6
-        with:
-          context: ./poller
-          file: poller/Dockerfile
-          push: true
-          tags: |
-            ${{ env.IMAGE_PREFIX }}/poller:${{ steps.version.outputs.version }}
-            ${{ env.IMAGE_PREFIX }}/poller:latest
-          cache-from: type=gha,scope=poller
-          cache-to: type=gha,mode=max,scope=poller
+      - name: Reserve disk space for the OpenBao compiler on the ephemeral runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux ]]
+          df -h /
+          sudo rm -rf -- /usr/local/lib/android/sdk /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
 
-      - name: Build & push Frontend
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: infrastructure/docker/Dockerfile.frontend
-          push: true
-          tags: |
-            ${{ env.IMAGE_PREFIX }}/frontend:${{ steps.version.outputs.version }}
-            ${{ env.IMAGE_PREFIX }}/frontend:latest
-          cache-from: type=gha,scope=frontend
-          cache-to: type=gha,mode=max,scope=frontend
+      - name: Build local dependency images
+        run: |
+          for service in openbao postgres redis grafana; do
+            docker build -f "infrastructure/dependencies/Dockerfile.$service" \
+              -t "tod-local/$service:9.12.4" infrastructure/dependencies
+            if [[ "$service" == openbao ]]; then docker builder prune --all --force; fi
+          done
+          df -h /
 
-      - name: Build & push WinBox Worker
-        uses: docker/build-push-action@v6
+      # Keep build peaks sequential. Do not expose registry credentials here.
+      - name: Build local images
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -f infrastructure/docker/Dockerfile.api -t tod-api:release .
+          docker build -f poller/Dockerfile -t tod-poller:release ./poller
+          docker build -f infrastructure/docker/Dockerfile.frontend -t tod-frontend:release .
+          docker build --platform linux/amd64 -f winbox-worker/Dockerfile -t tod-winbox-worker:release ./winbox-worker
+
+      - name: Reclaim intermediate build cache before image scans
+        run: |
+          docker builder prune --all --force
+          df -h /
+
+      - name: Verify nginx configuration and OpenBao restart
+        run: |
+          docker run --rm --network none tod-frontend:release nginx -t
+          python3 infrastructure/openbao/check_startup.py
+
+      - name: Scan all local images
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=0
+          for service in $SERVICES; do
+            trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
+              --exit-code 1 "tod-$service:release" || failed=1
+          done
+          for service in postgres redis openbao grafana; do
+            trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
+              --exit-code 1 "tod-local/$service:9.12.4" || failed=1
+          done
+          exit "$failed"
+
+      - name: Scan digest-pinned upstream services
+        run: bash scripts/scan_vendor_images.sh
+
+      - name: Smoke test WinBox Worker session startup
+        run: winbox-worker/scripts/smoke_test.sh tod-winbox-worker:release
+
+      - name: Archive verified images
+        id: archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          images=()
+          for service in $SERVICES; do images+=("tod-$service:release"); done
+          docker save -o images.tar "${images[@]}"
+          echo "checksum=$(sha256sum images.tar | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Transfer verified images
+        id: upload
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          context: ./winbox-worker
-          file: winbox-worker/Dockerfile
-          platforms: linux/amd64
-          push: true
-          tags: |
-            ${{ env.IMAGE_PREFIX }}/winbox-worker:${{ steps.version.outputs.version }}
-            ${{ env.IMAGE_PREFIX }}/winbox-worker:latest
-          cache-from: type=gha,scope=winbox-worker
-          cache-to: type=gha,mode=max,scope=winbox-worker
+          name: verified-images-${{ github.run_attempt }}
+          path: images.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Publish verified images
+    needs: verify
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    concurrency: tod-publish-images
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
+
+      - name: Check and load images
+        shell: bash
+        env:
+          CHECKSUM: ${{ needs.verify.outputs.checksum }}
+        run: |
+          set -euo pipefail
+          [[ "$CHECKSUM" =~ ^[0-9a-f]{64}$ ]]
+          echo "$CHECKSUM  images.tar" | sha256sum --check -
+          docker load -i images.tar
+          for service in $SERVICES; do docker image inspect "tod-$service:release" >/dev/null; done
+
+      - name: Publish versioned tags before updating latest
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          trap 'docker logout ghcr.io' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+          for tag in "$VERSION" latest; do
+            for service in $SERVICES; do
+              target="$IMAGE_PREFIX/$service:$tag"
+              docker tag "tod-$service:release" "$target"
+              docker push "$target"
+            done
+          done

@@ -25,7 +25,7 @@ function createApiClient(): AxiosInstance {
 
         // Don't try to refresh if this IS the refresh request or login request
         const url = originalRequest.url ?? ''
-        if (url.includes('/auth/refresh') || url.includes('/auth/login')) {
+        if (url.includes('/auth/refresh') || url.includes('/auth/login') || url.includes('/auth/srp/')) {
           return Promise.reject(error as Error)
         }
 
@@ -67,7 +67,6 @@ export interface LoginRequest {
 
 export interface TokenResponse {
   access_token: string
-  refresh_token: string
   token_type: string
   auth_upgrade_required?: boolean
 }
@@ -95,8 +94,8 @@ export interface SRPInitResponse {
 }
 
 export interface SRPVerifyResponse {
+  reauth_token?: string
   access_token: string
-  refresh_token: string
   token_type: string
   server_proof: string
   encrypted_key_set: {
@@ -113,7 +112,7 @@ export interface SRPVerifyResponse {
 
 export const authApi = {
   login: (data: LoginRequest) =>
-    api.post<TokenResponse>('/api/auth/login', data).then((r) => r.data),
+    api.post<TokenResponse>('/api/auth/login?cookie_only=true', data).then((r) => r.data),
 
   logout: () => api.post('/api/auth/logout').then((r) => r.data),
 
@@ -132,8 +131,8 @@ export const authApi = {
       })
       .then((r) => r.data),
 
-  srpInit: async (email: string): Promise<SRPInitResponse> => {
-    const { data } = await api.post<SRPInitResponse>('/api/auth/srp/init', { email })
+  srpInit: async (email: string, purpose: 'login' | 'change-password' | 'delete-account' = 'login'): Promise<SRPInitResponse> => {
+    const { data } = await api.post<SRPInitResponse>('/api/auth/srp/init', { email, purpose })
     return data
   },
 
@@ -143,11 +142,12 @@ export const authApi = {
     client_public: string
     client_proof: string
   }): Promise<SRPVerifyResponse> => {
-    const { data } = await api.post<SRPVerifyResponse>('/api/auth/srp/verify', params)
+    const { data } = await api.post<SRPVerifyResponse>('/api/auth/srp/verify?cookie_only=true', params)
     return data
   },
 
   registerSRP: async (params: {
+    current_password: string
     srp_salt: string
     srp_verifier: string
     encrypted_private_key: string
@@ -170,8 +170,9 @@ export const authApi = {
   },
 
   changePassword: async (params: {
-    current_password: string
-    new_password: string
+    current_password?: string
+    new_password?: string
+    reauth_token?: string
     new_srp_salt?: string
     new_srp_verifier?: string
     encrypted_private_key?: string
@@ -186,9 +187,9 @@ export const authApi = {
     return data
   },
 
-  deleteMyAccount: async (confirmation: string): Promise<MessageResponse> => {
+  deleteMyAccount: async (confirmation: string, proof: { current_password?: string; reauth_token?: string }): Promise<MessageResponse> => {
     const { data } = await api.delete<MessageResponse>('/api/auth/delete-my-account', {
-      data: { confirmation },
+      data: { confirmation, ...proof },
     })
     return data
   },

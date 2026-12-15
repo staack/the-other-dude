@@ -13,6 +13,7 @@ report caching/storage is added. The generation pipeline is Transit-ready --
 wrap the file_bytes with encrypt_data_transit() before any future INSERT.
 """
 
+import asyncio
 import csv
 import io
 import os
@@ -34,6 +35,21 @@ _jinja_env = Environment(
     loader=FileSystemLoader(_TEMPLATE_DIR),
     autoescape=True,
 )
+
+
+# Each API worker admits one report before materializing its database results.
+_report_slot = asyncio.Lock()
+
+
+class ReportBusyError(Exception):
+    """A report is already being prepared or rendered on this API worker."""
+
+
+def _release_render_slot(rendering: asyncio.Future[bytes]) -> None:
+    _report_slot.release()
+    # The requesting task may have disconnected before the renderer failed.
+    if not rendering.cancelled():
+        rendering.exception()
 
 
 async def generate_report(
@@ -59,36 +75,43 @@ async def generate_report(
     """
     start = time.monotonic()
 
-    # Fetch tenant name for the header
-    tenant_name = await _get_tenant_name(db, tenant_id)
+    # Request authentication can already hold a DB connection. Avoid a waiting
+    # queue behind a long render. Lock.acquire does not suspend for a free lock.
+    if _report_slot.locked():
+        raise ReportBusyError()
+    await _report_slot.acquire()
+    try:
+        tenant_name = await _get_tenant_name(db, tenant_id)
+        handlers = {
+            "device_inventory": _device_inventory,
+            "metrics_summary": _metrics_summary,
+            "alert_history": _alert_history,
+            "change_log": _change_log,
+        }
+        template_data = await handlers[report_type](db, tenant_id, date_from, date_to)
+        generated_at = datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
+        timestamp_str = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
 
-    # Dispatch to the appropriate handler
-    handlers = {
-        "device_inventory": _device_inventory,
-        "metrics_summary": _metrics_summary,
-        "alert_history": _alert_history,
-        "change_log": _change_log,
-    }
-    handler = handlers[report_type]
-    template_data = await handler(db, tenant_id, date_from, date_to)
+        if fmt == "csv":
+            render = _render_csv
+            data = template_data
+            content_type = "text/csv; charset=utf-8"
+            filename = f"{report_type}_{timestamp_str}.csv"
+        else:
+            render = _render_pdf
+            data = {"tenant_name": tenant_name, "generated_at": generated_at, **template_data}
+            content_type = "application/pdf"
+            filename = f"{report_type}_{timestamp_str}.pdf"
 
-    # Common template context
-    generated_at = datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
-    base_context = {
-        "tenant_name": tenant_name,
-        "generated_at": generated_at,
-    }
+        rendering = asyncio.get_running_loop().run_in_executor(None, render, report_type, data)
+    except BaseException:
+        _report_slot.release()
+        raise
 
-    timestamp_str = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
-
-    if fmt == "csv":
-        file_bytes = _render_csv(report_type, template_data)
-        content_type = "text/csv; charset=utf-8"
-        filename = f"{report_type}_{timestamp_str}.csv"
-    else:
-        file_bytes = _render_pdf(report_type, {**base_context, **template_data})
-        content_type = "application/pdf"
-        filename = f"{report_type}_{timestamp_str}.pdf"
+    # Thread work cannot be interrupted by cancelling the HTTP request. Keep its
+    # slot until the underlying renderer returns, even if the caller goes away.
+    rendering.add_done_callback(_release_render_slot)
+    file_bytes = await asyncio.shield(rendering)
 
     elapsed = time.monotonic() - start
     logger.info(

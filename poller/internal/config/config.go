@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"strconv"
+	"strings"
 )
 
 // Config holds all runtime configuration for the poller service.
@@ -34,8 +35,10 @@ type Config struct {
 	// Example: http://openbao:8200
 	OpenBaoAddr string
 
-	// OpenBaoToken is the authentication token for OpenBao API calls.
-	OpenBaoToken string
+	// OpenBaoTokenFile is re-read for each Transit request. OpenBaoToken
+	// supports deployments that supply a token directly, such as Helm.
+	OpenBaoTokenFile string
+	OpenBaoToken     string
 
 	// PollIntervalSeconds is how often each device is polled.
 	PollIntervalSeconds int
@@ -147,10 +150,16 @@ func Load() (*Config, error) {
 
 	// OpenBao Transit configuration (optional -- required for Phase 29+ envelope encryption)
 	cfg.OpenBaoAddr = getEnv("OPENBAO_ADDR", "")
-	cfg.OpenBaoToken = getEnv("OPENBAO_TOKEN", "")
-
-	if cfg.OpenBaoAddr != "" && cfg.OpenBaoToken == "" {
-		return nil, fmt.Errorf("OPENBAO_TOKEN is required when OPENBAO_ADDR is set")
+	cfg.OpenBaoTokenFile = os.Getenv("OPENBAO_TOKEN_FILE")
+	if cfg.OpenBaoTokenFile == "" {
+		cfg.OpenBaoToken = os.Getenv("OPENBAO_TOKEN")
+	} else if cfg.OpenBaoAddr == "" {
+		return nil, fmt.Errorf("OPENBAO_ADDR is required when OPENBAO_TOKEN_FILE is set")
+	}
+	if cfg.OpenBaoAddr != "" {
+		if _, err := cfg.ReadOpenBaoToken(); err != nil {
+			return nil, err
+		}
 	}
 
 	// Decode the AES-256-GCM encryption key from base64.
@@ -189,6 +198,24 @@ func Load() (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// ReadOpenBaoToken resolves the current token. Never fall back to the
+// environment token when a configured token file is missing or invalid.
+func (cfg *Config) ReadOpenBaoToken() (string, error) {
+	token := cfg.OpenBaoToken
+	if cfg.OpenBaoTokenFile != "" {
+		data, err := os.ReadFile(cfg.OpenBaoTokenFile)
+		if err != nil {
+			return "", fmt.Errorf("read OPENBAO_TOKEN_FILE: %w", err)
+		}
+		token = string(data)
+	}
+	token = strings.TrimSpace(token)
+	if token == "" || strings.ContainsAny(token, " \t\r\n\x00") {
+		return "", fmt.Errorf("OPENBAO_TOKEN_FILE or OPENBAO_TOKEN must supply a single non-empty token")
+	}
+	return token, nil
 }
 
 // getEnv returns the value of an environment variable, or the defaultValue if not set.

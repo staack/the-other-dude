@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "the-other-dude-backend"
-version = "9.12.3"
+version = "9.12.4"
 description = "MikroTik Fleet Management Portal - Backend API"
 requires-python = ">=3.12"
 dependencies = [
@@ -12,9 +12,9 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0.0",
     "asyncpg>=0.30.0",
     "alembic>=1.14.0",
-    "pydantic>=2.0.0",
+    "pydantic>=2.12.0",
     "pydantic-settings>=2.0.0",
-    "python-jose[cryptography]>=3.3.0",
+    "pyjwt[crypto]>=2.12.0,<3",
     "bcrypt>=4.0.0,<5.0.0",
     "redis>=5.0.0",
     "nats-py>=2.7.0",
@@ -31,7 +31,7 @@ dependencies = [
     "prometheus-fastapi-instrumentator>=7.0.0",
     "gunicorn>=23.0.0",
     "sse-starlette>=2.0.0",
-    "weasyprint>=62.0",
+    "weasyprint>=70.0",
     "srptools==1.0.1",
 ]
 

@@ -28,12 +28,15 @@ type TunnelOpenRequest struct {
 
 // TunnelCloseRequest is the JSON payload for a tunnel.close NATS request.
 type TunnelCloseRequest struct {
+	TenantID string `json:"tenant_id"`
+	DeviceID string `json:"device_id"`
 	TunnelID string `json:"tunnel_id"`
 }
 
 // TunnelStatusRequest is the JSON payload for tunnel.status and
 // tunnel.status.list NATS requests.
 type TunnelStatusRequest struct {
+	TenantID string `json:"tenant_id"`
 	TunnelID string `json:"tunnel_id,omitempty"`
 	DeviceID string `json:"device_id,omitempty"`
 }
@@ -100,7 +103,7 @@ func (tr *TunnelResponder) handleOpen(msg *nats.Msg) {
 	defer cancel()
 
 	dev, err := tr.deviceStore.GetDevice(ctx, req.DeviceID)
-	if err != nil {
+	if err != nil || req.TenantID == "" || dev.TenantID != req.TenantID {
 		slog.Error("tunnel: device lookup failed", "device_id", req.DeviceID, "err", err)
 		tr.respondError(msg, "device not found")
 		return
@@ -133,6 +136,10 @@ func (tr *TunnelResponder) handleClose(msg *nats.Msg) {
 		return
 	}
 
+	if !tr.manager.OwnsTunnel(req.TunnelID, req.TenantID, req.DeviceID) {
+		tr.respondError(msg, "tunnel not found")
+		return
+	}
 	if err := tr.manager.CloseTunnel(req.TunnelID); err != nil {
 		tr.respondError(msg, err.Error())
 		return
@@ -151,6 +158,10 @@ func (tr *TunnelResponder) handleStatus(msg *nats.Msg) {
 		return
 	}
 
+	if !tr.manager.OwnsTunnel(req.TunnelID, req.TenantID, req.DeviceID) {
+		tr.respondError(msg, "tunnel not found")
+		return
+	}
 	status, err := tr.manager.GetTunnel(req.TunnelID)
 	if err != nil {
 		tr.respondError(msg, err.Error())
@@ -172,7 +183,7 @@ func (tr *TunnelResponder) handleStatusList(msg *nats.Msg) {
 		return
 	}
 
-	list := tr.manager.ListTunnels(req.DeviceID)
+	list := tr.manager.ListTunnels(req.DeviceID, req.TenantID)
 	data, _ := json.Marshal(list)
 	if err := msg.Respond(data); err != nil {
 		slog.Error("tunnel: failed to respond to status list request", "error", err)

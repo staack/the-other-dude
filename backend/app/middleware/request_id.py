@@ -8,6 +8,7 @@ lines emitted during the request include these correlation fields.
 import uuid
 
 import structlog
+from fastapi import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
@@ -40,29 +41,21 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
     def _extract_tenant_id(self, request: Request) -> str | None:
         """Best-effort extraction of tenant_id from JWT.
 
-        Looks in cookies first (access_token), then Authorization header.
-        Returns None if no valid token is found -- this is fine for
-        unauthenticated endpoints like /login.
+        Use the same Bearer-first precedence and access token validation as
+        the authentication dependency. Invalid tokens never block logging.
         """
-        token = request.cookies.get("access_token")
-        if not token:
-            auth_header = request.headers.get("Authorization", "")
-            if auth_header.startswith("Bearer "):
-                token = auth_header[7:]
-
-        if not token:
+        scheme, _, credentials = request.headers.get("Authorization", "").partition(" ")
+        token = (
+            credentials
+            if scheme.lower() == "bearer" and credentials
+            else request.cookies.get("access_token")
+        )
+        if not token or token.startswith("mktp_"):
             return None
 
         try:
-            from jose import jwt as jose_jwt
+            from app.services.auth import verify_token
 
-            from app.config import settings
-
-            payload = jose_jwt.decode(
-                token,
-                settings.JWT_SECRET_KEY,
-                algorithms=[settings.JWT_ALGORITHM],
-            )
-            return payload.get("tenant_id")
-        except Exception:
+            return verify_token(token, expected_type="access").get("tenant_id")
+        except HTTPException:
             return None

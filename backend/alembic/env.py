@@ -26,7 +26,9 @@ config = context.config
 # is a fallback for test runners that set only that variable.
 _db_url = os.environ.get("DATABASE_URL") or os.environ.get("TEST_DATABASE_URL")
 if _db_url:
-    config.set_main_option("sqlalchemy.url", _db_url)
+    # Alembic passes through ConfigParser before handing the URL to SQLAlchemy.
+    # Escape literal percent signs here so URL-encoded credentials survive intact.
+    config.set_main_option("sqlalchemy.url", _db_url.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 if config.config_file_name is not None:
@@ -73,7 +75,11 @@ async def run_async_migrations() -> None:
 
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
-    asyncio.run(run_async_migrations())
+    connection = config.attributes.get("connection")
+    if connection is None:
+        asyncio.run(run_async_migrations())
+    else:
+        do_run_migrations(connection)
 
 
 if context.is_offline_mode():

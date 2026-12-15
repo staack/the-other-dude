@@ -5,15 +5,9 @@ metadata:
   labels:
     {{- include "tod.labels" . | nindent 4 }}
 data:
-  # -- Database URLs (built from helpers)
-  DATABASE_URL: {{ include "tod.databaseUrl" . | quote }}
-  SYNC_DATABASE_URL: {{ include "tod.syncDatabaseUrl" . | quote }}
-  APP_USER_DATABASE_URL: {{ include "tod.appUserDatabaseUrl" . | quote }}
-
-  # -- Infrastructure URLs
-  REDIS_URL: {{ include "tod.redisUrl" . | quote }}
-  NATS_URL: {{ include "tod.natsUrl" . | quote }}
-  OPENBAO_ADDR: {{ include "tod.openbaoAddr" . | quote }}
+  NOTIFICATION_DESTINATIONS: {{ .Values.api.notificationDestinations | toJson | quote }}
+  TOD_VPN_SITE_ROUTES: {{ .Values.api.vpnSiteRoutes | toJson | quote }}
+  # Connection strings live in the Secret, including external service URLs.
 
   # -- Application settings
   ENVIRONMENT: {{ .Values.api.env.environment | quote }}

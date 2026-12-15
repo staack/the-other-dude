@@ -12,29 +12,27 @@ data:
     CREATE EXTENSION IF NOT EXISTS timescaledb;
 
     -- app_user role (RLS enforced, DML only)
-    DO $$
-    BEGIN
-      IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{{ .Values.postgres.auth.appUsername }}') THEN
-        CREATE ROLE {{ .Values.postgres.auth.appUsername }} WITH LOGIN PASSWORD '{{ .Values.secrets.dbAppPassword }}';
-      END IF;
-    END $$;
+    \getenv app_role APP_USER
+    \getenv app_pw APP_USER_PASSWORD
+    SELECT format('CREATE ROLE %I WITH LOGIN PASSWORD %L', :'app_role', :'app_pw')
+      WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'app_role')
+    \gexec
 
-    GRANT CONNECT ON DATABASE {{ .Values.postgres.auth.database }} TO {{ .Values.postgres.auth.appUsername }};
-    GRANT USAGE ON SCHEMA public TO {{ .Values.postgres.auth.appUsername }};
-    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {{ .Values.postgres.auth.appUsername }};
-    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {{ .Values.postgres.auth.appUsername }};
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public
-      GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {{ .Values.postgres.auth.appUsername }};
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public
-      GRANT USAGE, SELECT ON SEQUENCES TO {{ .Values.postgres.auth.appUsername }};
+    GRANT CONNECT ON DATABASE {{ .Values.postgres.auth.database }} TO :"app_role";
+    GRANT USAGE ON SCHEMA public TO :"app_role";
+    -- Alembic assigns table privileges explicitly to the app_user runtime role.
+    {{- if ne .Values.postgres.auth.appUsername "app_user" }}
+    SELECT 'CREATE ROLE app_user NOLOGIN'
+      WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'app_user')
+    \gexec
+    GRANT app_user TO :"app_role";
+    {{- end }}
 
     -- poller_user role (bypasses RLS for cross-tenant device polling)
-    DO $$
-    BEGIN
-      IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'poller_user') THEN
-        CREATE ROLE poller_user WITH LOGIN PASSWORD '{{ .Values.secrets.dbPollerPassword }}' NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS;
-      END IF;
-    END $$;
+    \getenv poller_pw POLLER_USER_PASSWORD
+    SELECT format('CREATE ROLE poller_user WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS', :'poller_pw')
+      WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'poller_user')
+    \gexec
 
     GRANT CONNECT ON DATABASE {{ .Values.postgres.auth.database }} TO poller_user;
     GRANT USAGE ON SCHEMA public TO poller_user;
@@ -81,6 +79,11 @@ spec:
                 secretKeyRef:
                   name: {{ include "tod.fullname" . }}-secrets
                   key: DB_APP_PASSWORD
+            - name: POLLER_USER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tod.fullname" . }}-secrets
+                  key: DB_POLLER_PASSWORD
           volumeMounts:
             - name: postgres-data
               mountPath: /var/lib/postgresql/data
@@ -89,22 +92,19 @@ spec:
               readOnly: true
           resources:
             {{- toYaml .Values.postgres.resources | nindent 12 }}
+          startupProbe:
+            exec:
+              command: [pg_isready, -h, 127.0.0.1, -U, postgres, -d, tod]
+            periodSeconds: 5
+            failureThreshold: 60
           livenessProbe:
             exec:
-              command:
-                - pg_isready
-                - -U
-                - postgres
-                - -d
-                - tod
-            initialDelaySeconds: 30
+              command: [pg_isready, -h, 127.0.0.1, -U, postgres, -d, tod]
             periodSeconds: 10
             failureThreshold: 5
           readinessProbe:
             exec:
-              command:
-                - pg_isready
-            initialDelaySeconds: 10
+              command: [pg_isready, -h, 127.0.0.1, -U, postgres, -d, tod]
             periodSeconds: 5
             failureThreshold: 3
       volumes:

@@ -77,7 +77,7 @@ func (c *SNMPCollector) Collect(ctx context.Context, dev store.Device, pub *bus.
 	} else {
 		return fmt.Errorf("device %s: no SNMP profile assigned and profile cache not available", dev.ID)
 	}
-	profile := c.profiles.Get(profileID)
+	profile := c.profiles.Get(dev.TenantID, profileID)
 	if profile == nil {
 		return fmt.Errorf("device %s: SNMP profile not found for ID %s", dev.ID, profileID)
 	}
@@ -315,17 +315,11 @@ func (c *SNMPCollector) collectPollGroup(
 		}
 	}
 
-	// Compute counter deltas.
-	var counterResults map[string]CounterResult
+	// Refresh Redis counter state. InterfaceStats publishes cumulative
+	// counters, so the per-OID deltas do not need to be indexed here.
 	if len(counterInputs) > 0 && c.counters != nil {
-		deltas, err := c.counters.ComputeDeltas(ctx, dev.ID, counterInputs)
-		if err != nil {
+		if _, err := c.counters.ComputeDeltas(ctx, dev.ID, counterInputs); err != nil {
 			slog.Warn("counter delta computation failed", "device_id", dev.ID, "error", err)
-		} else {
-			counterResults = make(map[string]CounterResult, len(deltas))
-			for _, d := range deltas {
-				counterResults[d.OID] = d
-			}
 		}
 	}
 
@@ -340,7 +334,7 @@ func (c *SNMPCollector) collectPollGroup(
 		}
 	}
 	if hasInterfaceTable {
-		stats := mapInterfaceMetrics(tableResults, counterResults)
+		stats := mapInterfaceMetrics(tableResults)
 		*interfaceStats = append(*interfaceStats, stats...)
 	}
 
@@ -429,13 +423,7 @@ func walkTable(
 			}
 		}
 
-		// Also try the table OID itself as a parent (for indexed walks).
-		tablePrefix := table.OID + "."
-		if strings.HasPrefix(pdu.Name, tablePrefix) || strings.HasPrefix(pdu.Name, "."+tablePrefix) {
-			// PDU is under this table but doesn't match any known column.
-			return nil
-		}
-
+		// Ignore PDUs that don't match a configured column.
 		return nil
 	}
 

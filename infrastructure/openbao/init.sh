@@ -16,15 +16,8 @@ export BAO_ADDR="http://127.0.0.1:8200"
 #     prune`), or
 #   - the container is pointed at the wrong path.
 #
-# Without this guard the script initialises a brand-new store and prints new
-# credentials.  The old ciphertext is still on disk and still recoverable from
-# any backup at that moment -- what makes the loss permanent is the operator
-# seeing 403s from the API, finding fresh credentials in the container log, and
-# pasting them into .env.prod.  At that point the key that opened the data is
-# gone and so is the paper trail to it.  Stopping here breaks that chain.
-#
 # A genuine first run has no unseal key: .env.example ships it empty, and
-# setup.py writes the PLACEHOLDER_RUN_SETUP sentinel (setup.py:1272-1273) until
+# setup.py writes the PLACEHOLDER_RUN_SETUP sentinel until
 # the real value is captured, so both read as "no key yet".
 # ---------------------------------------------------------------------------
 refuse_if_storage_was_lost() {
@@ -49,10 +42,10 @@ Initialising now would create NEW Transit keys. Every device credential,
 config backup body and audit log detail already in your database is
 encrypted with the OLD keys and would become permanently unreadable.
 
-Do NOT copy new credentials out of this log into your .env file.
+Preserve the original environment file and backups.
 
   Storage destroyed (`docker compose down -v`, `docker volume prune`)?
-      Restore it:  ./scripts/restore.sh <your-backup.tar.gz>
+      Restore it:  ./scripts/restore.sh <your-backup.tar.gz> --sha256 <trusted-digest>
 
   Wrong mount path?
       Check the openbao volume in docker-compose.yml against where your
@@ -75,105 +68,87 @@ if [ -n "${OPENBAO_INIT_SOURCE_ONLY:-}" ]; then
     return 0 2>/dev/null || exit 0
 fi
 
-# ---------------------------------------------------------------------------
-# Wait for OpenBao HTTP listener to accept connections.
-# We hit /v1/sys/health which returns 200 (unsealed), 429 (standby),
-# 472 (perf-standby), 501 (uninitialized), or 503 (sealed).
-# Any HTTP response means the server is up; connection refused means not yet.
-# ---------------------------------------------------------------------------
-echo "Waiting for OpenBao to start..."
-until wget -qO /dev/null http://127.0.0.1:8200/v1/sys/health 2>/dev/null; do
-    # wget returns 0 only on 2xx; for 4xx/5xx it returns 8.
-    # But connection refused returns 4. Check if we got ANY HTTP response.
+umask 077
+fail() { echo "OpenBao: $1" >&2; exit 1; }
+missing() { [ -z "$1" ] || [ "$1" = PLACEHOLDER_RUN_SETUP ]; }
+
+# bao status exits 2 for sealed or uninitialized stores. Network errors
+# and malformed responses must never be interpreted as a fresh installation.
+attempts=0
+while :; do
     rc=0
-    wget -S -qO /dev/null http://127.0.0.1:8200/v1/sys/health 2>&1 | grep -q "HTTP/" && break
-    sleep 0.5
+    status=$(bao status -format=json 2>/dev/null) || rc=$?
+    case "$rc" in 0|2) break ;; esac
+    attempts=$((attempts + 1))
+    [ "$attempts" -lt 45 ] || fail "server unavailable"
+    sleep 1
 done
-echo "OpenBao is ready"
+boolean() {
+    printf '%s\n' "$status" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\\([a-z]*\\).*/\\1/p"
+}
+initialized=$(boolean initialized)
+sealed=$(boolean sealed)
+base=${TOD_RUN_DIR:-/run}
+dir="$base/tod-bootstrap"
+handoff="$dir/init.json"
+mkdir -p "$dir"
+chmod 700 "$dir"
+case "$initialized:$sealed" in
+    false:true)
+        refuse_if_storage_was_lost || exit 1
+        missing "${BAO_TOKEN:-}" || fail "existing token with empty storage"
+        [ ! -e "$handoff" ] || fail "existing handoff with empty storage"
+        (set -C; bao operator init -key-shares=1 -key-threshold=1 -format=json > "$handoff") ||
+            fail "initialization failed, preserve the bootstrap volume for recovery"
+        ;;
+    true:true|true:false) ;;
+    *) fail "unexpected storage status" ;;
+esac
 
-# ---------------------------------------------------------------------------
-# Determine current state via structured output
-# ---------------------------------------------------------------------------
-STATUS_JSON="$(bao status -format=json 2>/dev/null || true)"
-INITIALIZED="$(echo "$STATUS_JSON" | grep '"initialized"' | head -1 | awk -F: '{gsub(/[^a-z]/, "", $2); print $2}')"
-SEALED="$(echo "$STATUS_JSON" | grep '"sealed"' | head -1 | awk -F: '{gsub(/[^a-z]/, "", $2); print $2}')"
-
-# ---------------------------------------------------------------------------
-# Scenario 1 – First run (not initialized)
-# ---------------------------------------------------------------------------
-if [ "$INITIALIZED" != "true" ]; then
-    # Never auto-initialise over storage that should already exist.
-    refuse_if_storage_was_lost || exit 1
-
-    echo "OpenBao is not initialized — running first-time setup..."
-
-    INIT_JSON="$(bao operator init -key-shares=1 -key-threshold=1 -format=json)"
-    UNSEAL_KEY="$(echo "$INIT_JSON" | grep '"unseal_keys_b64"' -A1 | tail -1 | tr -d ' ",[]\r')"
-    ROOT_TOKEN="$(echo "$INIT_JSON" | grep '"root_token"' | awk -F'"' '{print $4}')"
-
-    export BAO_TOKEN="$ROOT_TOKEN"
-
-    echo ""
-    echo "═══════════════════════════════════════════════════════════════"
-    echo "  OPENBAO FIRST-RUN CREDENTIALS — SAVE THESE TO .env"
-    echo "═══════════════════════════════════════════════════════════════"
-    echo ""
-    echo "  BAO_UNSEAL_KEY=$UNSEAL_KEY"
-    echo "  OPENBAO_TOKEN=$ROOT_TOKEN"
-    echo ""
-    echo "  Add both values to your .env file so subsequent starts"
-    echo "  can unseal and authenticate automatically."
-    echo ""
-    echo "═══════════════════════════════════════════════════════════════"
-    echo ""
-
-    echo "Unsealing OpenBao..."
-    bao operator unseal "$UNSEAL_KEY"
-
-# ---------------------------------------------------------------------------
-# Scenario 2 – Sealed, key provided
-# ---------------------------------------------------------------------------
-elif [ "$SEALED" = "true" ]; then
-    if [ -z "$BAO_UNSEAL_KEY" ]; then
-        echo "ERROR: OpenBao is sealed but BAO_UNSEAL_KEY is not set." >&2
-        echo "       Provide BAO_UNSEAL_KEY in the environment or .env file." >&2
-        exit 1
-    fi
-
-    echo "OpenBao is sealed — unsealing..."
-    bao operator unseal "$BAO_UNSEAL_KEY"
-
-# ---------------------------------------------------------------------------
-# Scenario 3 – Already unsealed
-# ---------------------------------------------------------------------------
-else
-    echo "OpenBao is already unsealed"
+# An interrupted installation may restart before setup saves the environment.
+if missing "${BAO_UNSEAL_KEY:-}" || missing "${BAO_TOKEN:-}"; then
+    [ -s "$handoff" ] || fail "missing bootstrap credentials, restore the original environment"
+    key=$(awk '/"unseal_keys_b64"/ {getline; gsub(/[ ",\r\t]/,""); print; exit}' "$handoff")
+    token=$(awk -F'"' '/"root_token"/ {print $4; exit}' "$handoff")
+    missing "${BAO_UNSEAL_KEY:-}" || [ "$BAO_UNSEAL_KEY" = "$key" ] || fail "conflicting key"
+    missing "${BAO_TOKEN:-}" || [ "$BAO_TOKEN" = "$token" ] || fail "conflicting token"
+    BAO_UNSEAL_KEY=$key
+    BAO_TOKEN=$token
 fi
-
-# ---------------------------------------------------------------------------
-# Verify BAO_TOKEN is available for Transit setup
-# (Scenario 1 exports it from init output; Scenarios 2/3 inherit from env)
-# ---------------------------------------------------------------------------
-if [ -z "$BAO_TOKEN" ]; then
-    echo "ERROR: BAO_TOKEN is not set. Set OPENBAO_TOKEN in .env / .env.prod." >&2
-    exit 1
-fi
+missing "$BAO_TOKEN" && fail "missing token"
+missing "$BAO_UNSEAL_KEY" && fail "missing key"
 export BAO_TOKEN
+if [ "$sealed" = true ]; then
+    # Keep the unseal key out of process arguments.
+    printf '%s' "$BAO_UNSEAL_KEY" | bao write sys/unseal key=- >/dev/null 2>&1 ||
+        fail "unseal failed"
+fi
+unset BAO_UNSEAL_KEY key token
 
-# ---------------------------------------------------------------------------
-# Transit engine + policy setup (idempotent)
-# ---------------------------------------------------------------------------
-echo "Configuring Transit engine and policies..."
+# A single-node Raft store elects its leader after unseal. A sealed-state
+# transition alone does not make the node ready for policy and token writes.
+attempts=0
+until wget -qO /dev/null "$BAO_ADDR/v1/sys/health" 2>/dev/null; do
+    attempts=$((attempts + 1))
+    [ "$attempts" -lt 60 ] || fail "unsealed node did not become active"
+    sleep 1
+done
 
-bao secrets enable transit 2>/dev/null || true
-echo "Transit engine enabled"
+bao secrets enable transit 2>/dev/null ||
+    bao secrets list -format=json | grep -q '"transit/"' || fail "Transit unavailable"
 
 bao policy write api-policy - <<'POLICY'
-path "transit/*" {
-  capabilities = ["create", "read", "update", "delete", "list"]
+path "transit/keys/tenant_*" {
+  capabilities = ["create", "read", "update"]
+  allowed_parameters = { "type" = ["aes256-gcm96"] }
+}
+path "transit/decrypt/tenant_*" {
+  capabilities = ["update"]
+}
+path "transit/encrypt/tenant_*" {
+  capabilities = ["update"]
 }
 POLICY
-
 bao policy write poller-policy - <<'POLICY'
 path "transit/decrypt/tenant_*" {
   capabilities = ["update"]
@@ -183,4 +158,23 @@ path "transit/encrypt/tenant_*" {
 }
 POLICY
 
+# Each read-only consumer sees only its own directory. Rename within that
+# directory so readers cannot observe a partial token during rotation.
+issue() (
+    dest="$base/tod-$1"
+    tmp="$dest/.next"
+    trap 'rm -f "$tmp"' EXIT
+    bao token create -policy="$1-policy" -no-default-policy -renewable=false \
+        -ttl=24h -field=token > "$tmp" || exit 1
+    [ -s "$tmp" ] && chmod 0444 "$tmp" && mv -f "$tmp" "$dest/token"
+)
+issue api && issue poller || fail "service token issuance failed"
+(
+    while sleep 21600; do
+        until issue api && issue poller; do
+            echo "OpenBao service token refresh failed, retrying in 5 minutes" >&2
+            sleep 300
+        done
+    done
+) &
 echo "OpenBao Transit initialization complete"

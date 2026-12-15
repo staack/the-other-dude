@@ -60,13 +60,15 @@ Web UI
 
 ---
 
-Existing installations can update without reinstalling. See [Updating](docs/DEPLOYMENT.md#updating), including the firmware-cache Compose requirement when upgrading from before 9.11.0.
+**Upgrading to 9.12.4?** Schedule a maintenance window and follow the [upgrade guide](docs/DEPLOYMENT.md#updating) before starting new containers. The bundled database and key store need migration. Keep the original data, keys and images for rollback.
 
 ## Quick Start
 
+For a new install, use Git, Python 3.10+ and Docker with BuildKit and Compose v2. The wizard can pull the four application images. It builds missing PostgreSQL, Redis and OpenBao images locally. See [build requirements and offline installs](docs/DEPLOYMENT.md#9124-security-rebuild).
+
 ```bash
 # Clone and run the setup wizard
-git clone https://github.com/staack/the-other-dude.git && cd the-other-dude
+git clone --branch v9.12.4 --depth 1 https://github.com/staack/the-other-dude.git && cd the-other-dude
 python3 setup.py
 ```
 
@@ -87,7 +89,7 @@ For CI/CD or headless servers, pass `--non-interactive` with the required flags:
 
 ```bash
 python3 setup.py --non-interactive \
-    --postgres-password 'MyP@ss!' \
+    --postgres-password "$TOD_INSTALL_DB_PASSWORD" \
     --domain tod.example.com \
     --admin-email admin@example.com \
     --no-telemetry --yes

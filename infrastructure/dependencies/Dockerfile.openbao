@@ -1,0 +1,29 @@
+# Rebuild the bundled Transit server with the patched JOSE module.
+FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
+WORKDIR /src
+RUN curl -fsSL --retry 3 https://codeload.github.com/openbao/openbao/tar.gz/refs/tags/v2.7.3 -o /tmp/source.tar.gz \
+    && echo '8e8007ecaf08c4a17d64257f415a4459de32f1760537ade0000f4220d66f417d  /tmp/source.tar.gz' | sha256sum -c - \
+    && tar xzf /tmp/source.tar.gz --strip-components=1
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local
+# The pinned Okta SDK still signs with the unsupported JOSE v3 API.
+# Adapt the two signing imports in a private copy of the checksum-verified module.
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    go mod download github.com/okta/okta-sdk-golang/v2 \
+    && cp -R /go/pkg/mod/github.com/okta/okta-sdk-golang/v2@v2.20.0 /tmp/okta \
+    && sed -i -e 's|github.com/go-jose/go-jose/v3|github.com/go-jose/go-jose/v4|g' \
+              -e 's/jwtBuilder.CompactSerialize()/jwtBuilder.Serialize()/' \
+              /tmp/okta/okta/config.go /tmp/okta/okta/requestExecutor.go \
+    && go mod edit -replace=github.com/okta/okta-sdk-golang/v2=/tmp/okta \
+        -require=github.com/go-jose/go-jose/v4@v4.1.9 -require=github.com/hashicorp/cap@v0.16.0 \
+    && go build -mod=mod -p 6 -trimpath -tags openbao \
+        -ldflags '-s -w -X github.com/openbao/openbao/v2/internal/version.fullVersion=2.7.3 -X github.com/openbao/openbao/v2/internal/version.VersionMetadata=tod.r1 -X github.com/openbao/openbao/v2/internal/version.GitCommit=0439ef5812538733afb277b4445a54706edc1db7' \
+        -o /bao . \
+    && go version -m /bao > /modules \
+    && grep -F 'github.com/go-jose/go-jose/v4' /modules | grep -F 'v4.1.9' \
+    && ! grep -F 'github.com/go-jose/go-jose/v3' /modules
+
+FROM openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
+USER root
+RUN apk upgrade --no-cache
+COPY --from=build --chmod=0555 /bao /usr/bin/bao
+USER openbao

@@ -179,3 +179,11 @@ func TestHandleHealth_NoProbesConfigured(t *testing.T) {
 	assert.Equal(t, http.StatusOK, code)
 	assert.Equal(t, "ok", body["status"])
 }
+
+func TestPendingReservationsUseCapacity(t *testing.T) {
+	s := &Server{maxSessions: 8, maxPerDevice: 1, maxPerUser: 2}
+	require.NoError(t, s.reserve(&Session{ID: "one", UserID: "u", DeviceID: "device"}))
+	require.Error(t, s.reserve(&Session{ID: "two", UserID: "other", DeviceID: "device"}))
+	require.NoError(t, s.reserve(&Session{ID: "three", UserID: "u", DeviceID: "another"}))
+	require.Error(t, s.reserve(&Session{ID: "four", UserID: "u", DeviceID: "third"}))
+}

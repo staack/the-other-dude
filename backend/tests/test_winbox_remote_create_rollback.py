@@ -84,7 +84,8 @@ def harness(monkeypatch):
     async def fake_open_tunnel(device_id, tenant_id, user_id):
         return {"tunnel_id": "tun-1", "local_port": 49001}
 
-    async def fake_close_tunnel(tunnel_id):
+    async def fake_close_tunnel(tunnel_id, tenant_id, device_id):
+        assert tenant_id == TENANT and device_id == DEVICE
         calls.append(("close_tunnel", tunnel_id))
 
     async def fake_terminate(session_id):

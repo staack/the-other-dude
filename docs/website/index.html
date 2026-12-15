@@ -66,7 +66,7 @@
       "Zero-knowledge authentication (SRP-6a)"
     ],
     "softwareRequirements": "Docker, PostgreSQL 17, Redis, NATS",
-    "softwareVersion": "9.12.3",
+    "softwareVersion": "9.12.4",
     "license": "https://mariadb.com/bsl11/"
   }
   </script>
@@ -256,7 +256,7 @@
       <section class="wp-section">
         <h2>Status</h2>
         <table class="wp-status-table">
-          <tr><td>Version</td><td>9.12.3</td></tr>
+          <tr><td>Version</td><td>9.12.4</td></tr>
           <tr><td>License</td><td>BSL 1.1 (converts to Apache 2.0 in 2030)</td></tr>
           <tr><td>Free tier</td><td>250 devices</td></tr>
           <tr><td>Commercial license</td><td>$499 one time &mdash; unlimited devices, perpetual</td></tr>
@@ -276,10 +276,10 @@
       <!-- 6. Setup -->
       <section class="wp-section">
         <h2>Setup</h2>
-        <p>Requires Docker and PostgreSQL. See the <a href="docs.html#quickstart" style="color:#326d9e;text-decoration:underline;text-underline-offset:3px">documentation</a> for full setup instructions.</p>
+        <p>New installs need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The installer builds missing database, Redis and OpenBao images locally. For an existing installation, follow the <a href="docs.html#updating-tod">9.12.4 upgrade checklist</a> first. See the <a href="docs.html#quickstart" style="color:#326d9e;text-decoration:underline;text-underline-offset:3px">documentation</a> for full setup instructions.</p>
         <div class="wp-quickstart">
           <code><span class="wp-comment"># clone and run the setup wizard</span>
-git clone https://github.com/staack/the-other-dude.git
+git clone --branch v9.12.4 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py</code>
         </div>

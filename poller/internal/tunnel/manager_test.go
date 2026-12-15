@@ -80,6 +80,7 @@ func TestManager_StatusList(t *testing.T) {
 	mgr.OpenTunnel("dev-1", "ten-1", "usr-2", routerAddr)
 	mgr.OpenTunnel("dev-2", "ten-1", "usr-1", routerAddr)
 
-	list := mgr.ListTunnels("dev-1")
+	assert.Empty(t, mgr.ListTunnels("dev-1", "different-tenant"))
+	list := mgr.ListTunnels("dev-1", "ten-1")
 	assert.Len(t, list, 2)
 }

@@ -16,15 +16,17 @@ IMPORTANT: OpenBao requires manual initialization.
      Save the unseal key and root token from the output!
 
   3. Unseal OpenBao:
-     kubectl exec -it -n {{ .Release.Namespace }} {{ include "tod.fullname" . }}-openbao-0 -- bao operator unseal <UNSEAL_KEY>
+     kubectl exec -it -n {{ .Release.Namespace }} {{ include "tod.fullname" . }}-openbao-0 -- bao operator unseal
 
-  4. Update your release with the token:
-     helm upgrade {{ .Release.Name }} <chart-path> \
-       --set secrets.openbaoToken=<ROOT_TOKEN> \
-       --set secrets.baoUnsealKey=<UNSEAL_KEY>
+  4. Enable Transit and provision scoped workload tokens as described in README.md.
 
   NOTE: OpenBao must be manually unsealed after every pod restart.
 {{- end }}
+
+The API and poller each require an existing Secret with key OPENBAO_TOKEN:
+  API     {{ include "tod.apiTokenSecret" . }}
+  Poller  {{ include "tod.pollerTokenSecret" . }}
+Keep root and unseal material out of Helm values and workload Secrets.
 
 {{- if .Values.ingress.enabled }}
 {{- if .Values.ingress.host }}

@@ -10,15 +10,29 @@ services:
   postgres:
     volumes:
       - ./docker-data/postgres:/var/lib/postgresql/data
-      - ./scripts/init-postgres-prod.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ${TOD_INIT_SQL_PATH:-./scripts/init-postgres-prod.sql}:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ${POSTGRES_DB:-tod}"]
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      start_period: 240s
       interval: 5s
       timeout: 5s
       retries: 5
 
+  migrate:
+    image: ghcr.io/staack/the-other-dude/api:${TOD_VERSION:-9.12.4}
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      DATABASE_URL: "${DATABASE_URL:?Missing migration database URL}"
+      TOD_SERVICE_DATABASE_URL: "${TOD_SERVICE_DATABASE_URL:?Missing runtime database URL; run python3 scripts/upgrade_env.py}"
+      CREDENTIAL_ENCRYPTION_KEY: "${CREDENTIAL_ENCRYPTION_KEY:?Missing encryption key}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [tod]
+    restart: "no"
+
   api:
-    image: ghcr.io/staack/the-other-dude/api:${TOD_VERSION:-latest}
+    image: ghcr.io/staack/the-other-dude/api:${TOD_VERSION:-9.12.4}
     container_name: tod_api
     ulimits:
       nofile:
@@ -26,6 +40,19 @@ services:
         hard: 8192
     env_file: .env.prod
     environment:
+      DATABASE_URL: "${TOD_SERVICE_DATABASE_URL:?Missing runtime database URL; run python3 scripts/upgrade_env.py}"
+      SYNC_DATABASE_URL: ""
+      NATS_URL: "nats://api:${NATS_API_PASSWORD:?Missing NATS API password}@nats:4222"
+      NATS_API_PASSWORD: ""
+      NATS_POLLER_PASSWORD: ""
+      GRAFANA_ADMIN_PASSWORD: ""
+      OPENBAO_TOKEN_FILE: /run/tod-transit/token
+      OPENBAO_ADDR: http://openbao:8200
+      OPENBAO_TOKEN: ""
+      BAO_TOKEN: ""
+      BAO_UNSEAL_KEY: ""
+      POLLER_DATABASE_URL: ""
+      POSTGRES_PASSWORD: ""
       ENVIRONMENT: production
       LOG_LEVEL: info
       GUNICORN_WORKERS: "2"
@@ -38,7 +65,6 @@ services:
     command: >
       sh -c "
         if [ -n \"$$WIREGUARD_GATEWAY\" ]; then
-          apt-get update -qq && apt-get install -y -qq iproute2 >/dev/null 2>&1 || true;
           GW_IP=$$(getent hosts $$WIREGUARD_GATEWAY 2>/dev/null | awk '{print $$1}');
           [ -z \"$$GW_IP\" ] && GW_IP=$$WIREGUARD_GATEWAY;
           ip route add 10.10.0.0/16 via $$GW_IP 2>/dev/null || true;
@@ -49,6 +75,8 @@ services:
     ports:
       - "8001:8000"
     volumes:
+      - ./docker-data/ssh-trust:/etc/tod/ssh-trust:ro
+      - bao_api:/run/tod-transit:ro
       - ./docker-data/git-store:/data/git-store
       - ./docker-data/firmware-cache:/data/firmware-cache
       - ./docker-data/wireguard:/data/wireguard
@@ -59,11 +87,13 @@ services:
       retries: 3
       start_period: 60s
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-      nats:
+      nats-ready:
         condition: service_healthy
       openbao:
         condition: service_healthy
@@ -82,15 +112,33 @@ services:
       - tod_remote_worker
 
   poller:
-    image: ghcr.io/staack/the-other-dude/poller:${TOD_VERSION:-latest}
+    image: ghcr.io/staack/the-other-dude/poller:${TOD_VERSION:-9.12.4}
     container_name: tod_poller
-    env_file: .env.prod
     cap_add:
       - NET_ADMIN
+    volumes:
+      - bao_poller:/run/tod-transit:ro
     environment:
+      OPENBAO_TOKEN_FILE: /run/tod-transit/token
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      NATS_URL: "nats://poller:${NATS_POLLER_PASSWORD:?Missing NATS poller password}@nats:4222"
+      OPENBAO_ADDR: http://openbao:8200
+      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:?Missing encryption key}
+      WIREGUARD_GATEWAY: ${WIREGUARD_GATEWAY:-}
+      POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-}
+      DEVICE_REFRESH_SECONDS: ${DEVICE_REFRESH_SECONDS:-}
+      CONNECTION_TIMEOUT_SECONDS: ${CONNECTION_TIMEOUT_SECONDS:-}
+      CIRCUIT_BREAKER_MAX_FAILURES: ${CIRCUIT_BREAKER_MAX_FAILURES:-}
+      CIRCUIT_BREAKER_BASE_BACKOFF_SECONDS: ${CIRCUIT_BREAKER_BASE_BACKOFF_SECONDS:-}
+      CIRCUIT_BREAKER_MAX_BACKOFF_SECONDS: ${CIRCUIT_BREAKER_MAX_BACKOFF_SECONDS:-}
+      COMMAND_TIMEOUT_SECONDS: ${COMMAND_TIMEOUT_SECONDS:-}
+      CONFIG_BACKUP_INTERVAL: ${CONFIG_BACKUP_INTERVAL:-}
+      POLLER_HEARTBEAT_SECONDS: ${POLLER_HEARTBEAT_SECONDS:-}
+      CONFIG_BACKUP_MAX_CONCURRENT: ${CONFIG_BACKUP_MAX_CONCURRENT:-}
+      CONFIG_BACKUP_COMMAND_TIMEOUT: ${CONFIG_BACKUP_COMMAND_TIMEOUT:-}
       ENVIRONMENT: production
       LOG_LEVEL: info
-      DATABASE_URL: ${POLLER_DATABASE_URL:-postgres://poller_user:poller_password@postgres:5432/tod}
+      DATABASE_URL: ${POLLER_DATABASE_URL:?Missing poller database URL}
       TUNNEL_PORT_MIN: 49000
       TUNNEL_PORT_MAX: 49100
       TUNNEL_IDLE_TIMEOUT: 300
@@ -110,7 +158,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      nats:
+      nats-ready:
         condition: service_healthy
       openbao:
         condition: service_healthy
@@ -134,12 +182,10 @@ services:
       - tod_remote_worker
 
   openbao:
-    env_file: .env.prod
     environment:
       BAO_ADDR: "http://127.0.0.1:8200"
       BAO_UNSEAL_KEY: "${BAO_UNSEAL_KEY}"
       BAO_TOKEN: "${OPENBAO_TOKEN}"
-    ports: []
     restart: unless-stopped
     logging:
       driver: json-file
@@ -148,7 +194,7 @@ services:
         max-file: "3"
 
   winbox-worker:
-    image: ghcr.io/staack/the-other-dude/winbox-worker:${TOD_VERSION:-latest}
+    image: ghcr.io/staack/the-other-dude/winbox-worker:${TOD_VERSION:-9.12.4}
     # PID-1 init so orphaned session processes (Xvfb after an xpra crash)
     # are reaped; the worker also sweeps zombies itself as a fallback.
     init: true
@@ -163,7 +209,7 @@ services:
     restart: unless-stopped
 
   frontend:
-    image: ghcr.io/staack/the-other-dude/frontend:${TOD_VERSION:-latest}
+    image: ghcr.io/staack/the-other-dude/frontend:${TOD_VERSION:-9.12.4}
     container_name: tod_frontend
     ports:
       - "3000:80"

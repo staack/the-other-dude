@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import os
 import pathlib
 import secrets
 import sys
@@ -91,8 +92,9 @@ def init_signing_key(path: pathlib.Path) -> None:
         serialization.PrivateFormat.Raw,
         serialization.NoEncryption(),
     )
-    path.write_text(raw.hex())
-    path.chmod(0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(raw.hex())
     print(f"Signing key written to {path} (keep this secret, back it up)")
     print(f"Public key for backend/app/config.py:\n  {public_key_hex(private_key)}")
 

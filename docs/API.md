@@ -11,18 +11,15 @@ Both Swagger and ReDoc are disabled in staging/production environments.
 
 ## Authentication
 
-### SRP-6a Login
+### Sign-in and refresh
 
-- `POST /api/auth/login` -- SRP-6a authentication (returns JWT access + refresh tokens)
-- `POST /api/auth/refresh` -- Refresh an expired access token
-- `POST /api/auth/logout` -- Invalidate the current session
+- For Secret Key sign-in, start the SRP handshake with `POST /api/auth/srp/init` and submit the proof to `POST /api/auth/srp/verify`.
+- `POST /api/auth/login` is the password-only flow for eligible accounts. Use HTTPS for sign-in and recovery.
+- Browser clients use `?cookie_only=true` on login or verification. Call `POST /api/auth/refresh` with the HttpOnly refresh cookie and no body. A browser request never needs a JSON refresh token.
+- Non-browser clients can send `{"refresh_token":"…"}` to the refresh endpoint. Use `Authorization: Bearer <access_token>` for authenticated calls. Default lifetimes are 15 minutes for access and 7 days for refresh.
+- `POST /api/auth/logout` clears the session cookie. See [session tokens](SECURITY.md#session-tokens) for rotation and browser header handling.
 
-All authenticated endpoints require one of:
-
-- `Authorization: Bearer <token>` header
-- httpOnly cookie (set automatically by the login flow)
-
-Access tokens expire after 15 minutes. Refresh tokens are valid for 7 days.
+Use identifiers belonging to the selected tenant for sites, devices, rules and alerts. Before testing a notification channel, have the operator [approve its destination](DEPLOYMENT.md#trust-settings-for-the-9124-security-patch).
 
 ### API Key Authentication
 
