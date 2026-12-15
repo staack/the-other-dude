@@ -66,7 +66,7 @@ function MaintenancePage() {
         <div className="flex flex-col items-center justify-center py-16 text-center">
           <Building2 className="h-10 w-10 text-text-muted mb-3" />
           <p className="text-sm text-text-muted">
-            Select an organization from the header to view maintenance windows.
+            Select an organization in the sidebar to view maintenance windows.
           </p>
         </div>
       )}

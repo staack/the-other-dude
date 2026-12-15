@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{{ title }} • The Other Dude</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .page { background:#071422 !important }
+      .sheet { background:#10273d !important; color:#ecf6ff !important }
+      .brand { background:#0a2137 !important; color:#74e6fc !important }
+      .muted { color:#adc6df !important }
+      .action { background:#6de2fc !important; color:#092338 !important }
+      .state { background:#203c55 !important; color:#ecf6ff !important }
+    }
+    @media (max-width:480px) { .content { padding:20px !important } }
+  </style>
+</head>
+<body class="page" style="margin:0;background:#eef2f8;font:16px/1.5 'IBM Plex Sans',Arial,sans-serif">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 10px">
+    <table class="sheet" role="presentation" width="100%" cellspacing="0" cellpadding="0"
+      style="max-width:580px;background:#fff;color:#102040;border-collapse:separate;border-radius:9px;table-layout:fixed">
+      <tr><td class="brand" style="padding:18px 28px;background:#143cbd;color:white;border-radius:9px 9px 0 0;font:bold 19px 'Space Grotesk',Arial,sans-serif">
+        &#9672;&nbsp; The Other Dude
+      </td></tr>
+      <tr><td class="content" style="padding:28px;overflow-wrap:anywhere;word-break:break-word">
+        {% if state %}
+        <strong class="state" style="display:inline-block;color:{{ ink }};background:{{ tint }};font-size:13px;padding:4px 9px;border-radius:4px">{{ state }}</strong>
+        {% endif %}
+        <h1 style="font:bold 25px/1.2 'Space Grotesk',Arial,sans-serif;margin:12px 0 16px">{{ title }}</h1>
+        {% if intro %}<p style="margin:0 0 16px">{{ intro }}</p>{% endif %}
+        {% if rows %}
+        <table width="100%" cellspacing="0" cellpadding="0" style="color:inherit;font-size:15px;table-layout:fixed">
+          {% for name, value in rows %}
+          <tr>
+            <th class="muted" scope="row" width="35%" align="left" style="padding:9px 0;color:#526682;border-top:1px solid #c5d2e1">{{ name }}</th>
+            <td style="padding:9px 0;border-top:1px solid #c5d2e1;font-family:'IBM Plex Mono',Consolas,monospace;overflow-wrap:anywhere">{{ value if value is not none and value != '' else '—' }}</td>
+          </tr>
+          {% endfor %}
+        </table>
+        {% endif %}
+        {% if reset_url %}
+        <a class="action" href="{{ reset_url }}" style="display:inline-block;background:#1d4acd;color:white;padding:12px 20px;border-radius:6px;font-weight:bold;text-decoration:none">Reset password</a>
+        {% endif %}
+        <p class="muted" style="color:#526682;font-size:14px;margin:24px 0 0">{{ footer }}</p>
+      </td></tr>
+    </table>
+  </td></tr></table>
+</body>
+</html>

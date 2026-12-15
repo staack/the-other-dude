@@ -128,20 +128,13 @@ async def send_test_email(to: str, smtp_config: SMTPConfig) -> dict:
     Returns:
         dict with "success" bool and "message" string.
     """
-    html = """
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto;">
-        <div style="background: #0f172a; padding: 24px; border-radius: 8px 8px 0 0;">
-            <h2 style="color: #38bdf8; margin: 0;">TOD — Email Test</h2>
-        </div>
-        <div style="background: #1e293b; padding: 24px; border-radius: 0 0 8px 8px; color: #e2e8f0;">
-            <p>This is a test email from The Other Dude.</p>
-            <p>If you're reading this, your SMTP configuration is working correctly.</p>
-            <p style="color: #94a3b8; font-size: 13px; margin-top: 24px;">
-                Sent from TOD Fleet Management
-            </p>
-        </div>
-    </div>
-    """
+    from app.services.email_templates import render_email
+
+    html = render_email(
+        "Email delivery test",
+        "No action is required.",
+        intro="This message confirms that your portal can send email through the configured SMTP server.",
+    )
     plain = "TOD — Email Test\n\nThis is a test email from The Other Dude.\nIf you're reading this, your SMTP configuration is working correctly."
 
     try:

@@ -20,7 +20,7 @@ function SectionHeader({ icon: Icon, title }: { icon: React.FC<{ className?: str
   return (
     <div className="flex items-center gap-2 mb-3">
       <Icon className="h-4 w-4 text-text-muted" />
-      <h2 className="text-sm font-medium text-text-secondary">{title}</h2>
+      <h2 className="text-base font-semibold text-text-primary">{title}</h2>
     </div>
   )
 }
@@ -103,7 +103,7 @@ export function SettingsPage() {
   return (
     <div className="space-y-6 max-w-2xl">
       <div>
-        <h1 className="text-lg font-semibold">Settings</h1>
+        <h1 className="text-2xl font-semibold">Settings</h1>
         <p className="text-sm text-text-muted mt-0.5">Account and system information</p>
       </div>
 
@@ -481,7 +481,7 @@ function SMTPSettingsSection() {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <Label className="text-xs">SMTP Host</Label>
           <Input value={host} onChange={(e) => setHost(e.target.value)} readOnly={provider !== 'custom'} />
@@ -492,7 +492,7 @@ function SMTPSettingsSection() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <Label className="text-xs">Username</Label>
           <Input value={smtpUser} onChange={(e) => setSmtpUser(e.target.value)} placeholder="user@example.com" />
@@ -508,7 +508,7 @@ function SMTPSettingsSection() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <Label className="text-xs">From Address</Label>
           <Input value={fromAddress} onChange={(e) => setFromAddress(e.target.value)} placeholder="noreply@example.com" />

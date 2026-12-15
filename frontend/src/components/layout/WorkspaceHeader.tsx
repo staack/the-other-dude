@@ -27,6 +27,9 @@ export function WorkspaceHeader() {
       <Link to="/" className="flex items-center gap-2 font-display font-semibold tracking-tight text-lg">
         <RugLogo size={32} />The Other Dude
       </Link>
+      {import.meta.env.VITE_PREVIEW_LABEL && (
+        <span className="hidden xl:block font-mono text-xs">{import.meta.env.VITE_PREVIEW_LABEL}</span>
+      )}
       <nav aria-label="Operations">
         {modes.map(([key, label, Icon]) => (
           <Link key={key} to="/operations" search={{ view: key, device: inWorkspace ? device : undefined }}

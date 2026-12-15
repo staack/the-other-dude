@@ -35,7 +35,7 @@ function LoginPage() {
   const [password, setPassword] = useState('')
   const [secretKey, setSecretKey] = useState('')
   const [rememberDevice, setRememberDevice] = useState(false)
-  const [legacy, setLegacy] = useState(false)
+  const [legacy, setLegacy] = useState(import.meta.env.VITE_PREVIEW_LEGACY_LOGIN === 'true')
   const [submitting, setSubmitting] = useState(false)
 
   // Redirect if already authenticated
@@ -105,6 +105,9 @@ function LoginPage() {
           <p className="text-xs text-text-muted mt-1">MikroTik Fleet Management</p>
         </div>
 
+        {import.meta.env.VITE_PREVIEW_LABEL && (
+          <p className="text-center text-accent font-semibold mb-4">{import.meta.env.VITE_PREVIEW_LABEL}</p>
+        )}
         {/* Login card */}
         <div className="rounded-lg border border-border bg-panel p-6">
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">

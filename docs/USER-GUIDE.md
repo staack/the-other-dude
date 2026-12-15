@@ -71,7 +71,7 @@ On the 9.13 development branch, use the header to move between three views of a 
 | **Maintenance** | Schedule maintenance windows to suppress alerts during planned work. |
 | **Settings** | System configuration and profile settings. |
 | **Audit Log** | Immutable, append-only log of all operations -- configuration changes, logins, user management, and admin actions. |
-| **Reports** | Generate and export PDF reports: fleet summary, device health, compliance, and SLA. |
+| **Reports** | Download inventory, metrics, alert history and change logs as PDF or CSV. |
 
 ---
 
@@ -192,16 +192,16 @@ Schedule maintenance periods to suppress alerts during planned work:
 
 ## Reports
 
-Generate PDF reports from the Reports page. Four report types are available:
+Open Reports and select a report for the current organization. Device Inventory always shows the current fleet. For other reports, choose a start and end date.
 
 | Report | Content |
 |--------|---------|
-| **Fleet Summary** | Overall fleet health, device counts by status, top alerts, and aggregate statistics. |
-| **Device Health** | Per-device detailed report with hardware info, resource trends, and recent events. |
-| **Compliance** | Security posture audit -- firmware versions, default credentials, firewall policy checks. |
-| **SLA** | Uptime and availability metrics over a selected period with percentage calculations. |
+| **Device Inventory** | A snapshot of the selected organization’s devices and their current status. |
+| **Metrics Summary** | Resource usage by device over the selected dates. |
+| **Alert History** | Alerts and their severity, start time and resolution. |
+| **Change Log** | Recorded management actions from the organization’s audit log. |
 
-Reports are generated as downloadable PDFs using server-side rendering.
+Select PDF for a printable report or CSV for a spreadsheet, then use the download button. In the 9.13 preview both dates are inclusive and use UTC. To review one day, use the same date in both fields.
 
 ---
 

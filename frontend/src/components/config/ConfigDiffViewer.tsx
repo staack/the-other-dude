@@ -1,3 +1,4 @@
+import { useUIStore } from '@/lib/store'
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DiffView, DiffModeEnum, DiffFile } from '@git-diff-view/react'
@@ -41,6 +42,7 @@ export function ConfigDiffViewer({
   newDate,
   isEncrypted = false,
 }: ConfigDiffViewerProps) {
+  const theme = useUIStore((s) => s.theme)
   const [mode, setMode] = useState<DiffModeEnum>(DiffModeEnum.Split)
 
   const { data: oldText, isLoading: loadingOld } = useQuery({
@@ -70,13 +72,13 @@ export function ConfigDiffViewer({
       hunks: [],
     })
 
-    file.initTheme('dark')
+    file.initTheme(theme)
     file.init()
     file.buildSplitDiffLines()
     file.buildUnifiedDiffLines()
 
     return file
-  }, [oldText, newText])
+  }, [oldText, newText, theme])
 
   const isLoading = loadingOld || loadingNew
 
@@ -138,7 +140,7 @@ export function ConfigDiffViewer({
           <DiffView
             diffFile={diffFile}
             diffViewMode={mode}
-            diffViewTheme="dark"
+            diffViewTheme={theme}
             diffViewHighlight
             registerHighlighter={highlighter}
           />

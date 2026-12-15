@@ -433,7 +433,7 @@ export function Sidebar() {
               <span className="text-xs text-text-muted">
                 {CONNECTION_LABELS[connectionState]}
               </span>
-              <span className="text-xs text-text-muted font-mono ml-auto">
+              <span className="text-[11px] text-text-muted font-mono ml-auto whitespace-nowrap">
                 {APP_VERSION}
               </span>
             </div>

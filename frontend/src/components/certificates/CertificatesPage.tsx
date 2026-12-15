@@ -59,7 +59,7 @@ export function CertificatesPage() {
         <EmptyState
           icon={Building2}
           title="No Organization Selected"
-          description="Select an organization from the header to manage certificates."
+          description="Select an organization in the sidebar to manage certificates."
         />
       </div>
     )

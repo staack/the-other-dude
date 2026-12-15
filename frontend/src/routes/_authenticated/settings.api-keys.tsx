@@ -35,7 +35,7 @@ function ApiKeysRoute() {
         <div className="rounded-lg border border-border bg-panel p-8 text-center space-y-2">
           <Building2 className="h-6 w-6 mx-auto text-text-muted" />
           <p className="text-sm text-text-muted">
-            Select an organization from the header to manage API keys.
+            Select an organization in the sidebar to manage API keys.
           </p>
         </div>
       ) : (

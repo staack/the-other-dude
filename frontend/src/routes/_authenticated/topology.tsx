@@ -2,7 +2,7 @@
  * Topology page route -- /_authenticated/topology
  *
  * Renders a full-height reactflow network topology map for the user's tenant.
- * Uses the global org selector in the header for tenant context.
+ * Uses the organization selector in the sidebar for tenant context.
  */
 
 import { createFileRoute } from '@tanstack/react-router'

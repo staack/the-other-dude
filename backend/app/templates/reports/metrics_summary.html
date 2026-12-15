@@ -1,5 +1,7 @@
 {% extends "reports/base.html" %}
 
+{% block page_size %}A4 landscape{% endblock %}
+
 {% block content %}
 <div class="date-range">
   Report period: {{ date_from }} to {{ date_to }}
@@ -7,7 +9,7 @@
 
 {% if devices %}
 <h2 class="section-title">Resource Usage by Device</h2>
-<table>
+<table class="numeric">
   <thead>
     <tr>
       <th>Hostname</th>

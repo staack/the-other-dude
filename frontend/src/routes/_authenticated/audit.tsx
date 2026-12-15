@@ -2,7 +2,7 @@
  * Audit Trail page route -- /_authenticated/audit
  *
  * Displays a centralized, filterable audit log for MSP accountability.
- * Uses the global org selector in the header for tenant context.
+ * Uses the organization selector in the sidebar for tenant context.
  */
 
 import { createFileRoute } from '@tanstack/react-router'
@@ -55,7 +55,7 @@ function AuditPage() {
         <div className="rounded-lg border border-border bg-panel p-12 text-center">
           <Building2 className="h-8 w-8 text-text-muted mx-auto mb-3" />
           <p className="text-sm text-text-muted">
-            Select an organization from the header to view audit logs.
+            Select an organization in the sidebar to view audit logs.
           </p>
         </div>
       )}

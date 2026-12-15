@@ -1,3 +1,4 @@
+import { Appearance } from '@/components/layout/Appearance'
 import { createFileRoute, Link } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/privacy')({
@@ -6,8 +7,9 @@ export const Route = createFileRoute('/privacy')({
 
 function PrivacyPage() {
   return (
-    <div className="min-h-screen bg-background">
-      <div className="max-w-3xl mx-auto px-6 py-12">
+    <div className="min-h-screen bg-background px-3 py-5">
+      <div className="mx-auto max-w-3xl flex justify-end mb-4"><Appearance /></div>
+      <div className="max-w-3xl mx-auto rounded-lg bg-panel border px-6 py-8 sm:px-10">
         <Link to="/login" className="text-sm text-accent hover:underline mb-8 inline-block">
           &larr; Back
         </Link>
@@ -17,7 +19,7 @@ function PrivacyPage() {
 
         <div className="prose prose-sm dark:prose-invert max-w-none space-y-6 text-text-secondary">
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">1. Overview</h2>
+            <h2 className="text-xl font-semibold text-text-primary">1. Overview</h2>
             <p>
               The Other Dude stores fleet records on infrastructure you control. This page
               describes what your installation stores and when it contacts outside services.
@@ -25,7 +27,7 @@ function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">2. Data We Store</h2>
+            <h2 className="text-xl font-semibold text-text-primary">2. Data We Store</h2>
             <p>When deployed, The Other Dude stores the following data in your local database:</p>
             <ul className="list-disc pl-6 space-y-1">
               <li>
@@ -63,7 +65,7 @@ function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">3. External connections</h2>
+            <h2 className="text-xl font-semibold text-text-primary">3. External connections</h2>
             <p>
               Diagnostics are optional. Other features can contact outside services even when
               diagnostics are off.
@@ -98,7 +100,7 @@ function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">4. Multi-Tenancy</h2>
+            <h2 className="text-xl font-semibold text-text-primary">4. Multi-Tenancy</h2>
             <p>
               The Other Dude supports multiple tenants (organizations). Data isolation between
               tenants is enforced at the database level using PostgreSQL Row-Level Security (RLS).
@@ -108,7 +110,7 @@ function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">5. Security Measures</h2>
+            <h2 className="text-xl font-semibold text-text-primary">5. Security Measures</h2>
             <ul className="list-disc pl-6 space-y-1">
               <li>SRP-6a login keeps your password in your browser</li>
               <li>OpenBao Transit for encrypted configuration backups and audit details</li>
@@ -123,7 +125,7 @@ function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">6. Your Rights</h2>
+            <h2 className="text-xl font-semibold text-text-primary">6. Your Rights</h2>
             <p>
               As a user of this deployment, you have the following rights regarding your personal data:
             </p>
@@ -159,7 +161,7 @@ function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">7. Data Retention</h2>
+            <h2 className="text-xl font-semibold text-text-primary">7. Data Retention</h2>
             <p className="mb-4">
               The Other Dude applies the following data retention periods:
             </p>
@@ -232,7 +234,7 @@ function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">8. Cookies</h2>
+            <h2 className="text-xl font-semibold text-text-primary">8. Cookies</h2>
             <p>
               The Other Dude uses HttpOnly cookies for access and refresh tokens. No
               tracking cookies, analytics cookies, or third-party cookies are used. The
@@ -242,7 +244,7 @@ function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">9. Your Responsibilities</h2>
+            <h2 className="text-xl font-semibold text-text-primary">9. Your Responsibilities</h2>
             <p>
               As the operator of a self-hosted deployment, you are the data controller. You are
               responsible for compliance with applicable data protection laws (GDPR, CCPA, etc.)
@@ -251,7 +253,7 @@ function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">10. Contact</h2>
+            <h2 className="text-xl font-semibold text-text-primary">10. Contact</h2>
             <p>
               For questions about this privacy policy or the data practices of The Other Dude,
               please open an issue in the project repository.

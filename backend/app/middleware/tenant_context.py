@@ -15,6 +15,7 @@ from fastapi import Cookie, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.database import get_db, set_tenant_context
 from app.services.auth import get_redis, is_token_revoked, verify_token
 
@@ -71,7 +72,7 @@ def _extract_token(
 async def get_current_user(
     request: Request,
     credentials: Annotated[Optional[HTTPAuthorizationCredentials], Depends(bearer_scheme)] = None,
-    access_token: Annotated[Optional[str], Cookie()] = None,
+    access_token: Annotated[Optional[str], Cookie(alias=settings.COOKIE_PREFIX + "access_token")] = None,
     db: AsyncSession = Depends(get_db),
 ) -> CurrentUser:
     """

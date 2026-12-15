@@ -291,3 +291,19 @@
   color: hsl(var(--text-primary));
 }
 .leaflet-container .leaflet-popup-content a { color: hsl(var(--accent)); }
+
+/* Keep dense device tables and editors legible at the default scale. */
+#main-content :is(.text-\[7px\],.text-\[8px\],.text-\[9px\],.text-\[10px\]),
+[role="dialog"] :is(.text-\[8px\],.text-\[9px\],.text-\[10px\]) {
+  font-size: .75rem;
+  line-height: 1.4;
+}
+#main-content :is(table, input, select, textarea) { font-variant-numeric: tabular-nums; }
+#main-content table thead { color: hsl(var(--text-secondary)); background: hsl(var(--sidebar)); }
+#main-content tbody tr:hover { background-color: hsl(var(--accent) / .07); }
+#main-content :is(input[type=date],select,textarea) { max-width: 100%; }
+.diff-view-wrapper :is(code,pre,td) { font-family: 'IBM Plex Mono', monospace; }
+@media (max-width: 640px) {
+  [role=dialog][data-state=open] { max-width: calc(100vw - 1.5rem); }
+  #main-content :is(input:not([type=checkbox],[type=radio]),select,textarea) { font-size: 16px; }
+}

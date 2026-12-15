@@ -726,7 +726,7 @@ async def winbox_remote_ws_proxy(
     5. Proxy bidirectionally until close
     """
     # --- Auth: extract token from cookie or query param ---
-    token = websocket.cookies.get("access_token") or websocket.query_params.get("token")
+    token = websocket.cookies.get(settings.COOKIE_PREFIX + "access_token") or websocket.query_params.get("token")
     if not token:
         await websocket.close(code=4001, reason="Authentication required")
         return

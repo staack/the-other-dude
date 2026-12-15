@@ -110,8 +110,16 @@ async def generate_report(
 
     # Thread work cannot be interrupted by cancelling the HTTP request. Keep its
     # slot until the underlying renderer returns, even if the caller goes away.
-    rendering.add_done_callback(_release_render_slot)
-    file_bytes = await asyncio.shield(rendering)
+    try:
+        file_bytes = await asyncio.shield(rendering)
+    finally:
+        # A completed Future can return before asyncio runs scheduled callbacks.
+        # Release synchronously for immediate retries, but keep the slot for
+        # background work when the caller disconnects during rendering.
+        if rendering.done():
+            _release_render_slot(rendering)
+        else:
+            rendering.add_done_callback(_release_render_slot)
 
     elapsed = time.monotonic() - start
     logger.info(
@@ -511,7 +519,7 @@ def _render_pdf(report_type: str, context: dict[str, Any]) -> bytes:
 
     template = _jinja_env.get_template(f"reports/{report_type}.html")
     html_str = template.render(**context)
-    pdf_bytes = weasyprint.HTML(string=html_str).write_pdf()
+    pdf_bytes = weasyprint.HTML(string=html_str, base_url=_TEMPLATE_DIR + os.sep).write_pdf()
     return pdf_bytes
 
 

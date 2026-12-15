@@ -691,7 +691,7 @@ export function AlertRulesPage() {
 
         {!tenantId ? (
           <p className="text-sm text-text-muted py-6 text-center">
-            Select an organization from the header to manage alert rules.
+            Select an organization in the sidebar to manage alert rules.
           </p>
         ) : rules.length === 0 ? (
           <p className="text-sm text-text-muted py-6 text-center">
@@ -738,7 +738,7 @@ export function AlertRulesPage() {
                   >
                     <span
                       className={cn(
-                        'absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all',
+                        'absolute top-0.5 w-3 h-3 rounded-full bg-primary-foreground transition-all',
                         rule.enabled ? 'left-4' : 'left-0.5',
                       )}
                     />
@@ -798,7 +798,7 @@ export function AlertRulesPage() {
 
         {!tenantId ? (
           <p className="text-sm text-text-muted py-6 text-center">
-            Select an organization from the header to manage channels.
+            Select an organization in the sidebar to manage channels.
           </p>
         ) : channels.length === 0 ? (
           <p className="text-sm text-text-muted py-6 text-center">

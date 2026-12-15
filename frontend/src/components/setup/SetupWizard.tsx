@@ -41,7 +41,7 @@ function StepIndicator({ currentStep }: { currentStep: Step }) {
               <div
                 className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-medium transition-colors ${
                   isCompleted
-                    ? 'bg-success text-white'
+                    ? 'bg-success text-primary-foreground'
                     : isCurrent
                       ? 'bg-accent text-primary-foreground'
                       : 'bg-elevated text-text-muted'

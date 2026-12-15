@@ -418,7 +418,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
             <tr><td><code>topology</code></td><td>Network topology (ReactFlow data)</td></tr>
             <tr><td><code>sse</code></td><td>Server-Sent Events streams</td></tr>
             <tr><td><code>audit_logs</code></td><td>Immutable audit trail</td></tr>
-            <tr><td><code>reports</code></td><td>PDF report generation (Jinja2 + WeasyPrint)</td></tr>
+            <tr><td><code>reports</code></td><td>PDF (Jinja2 + WeasyPrint) and CSV exports</td></tr>
             <tr><td><code>api_keys</code></td><td>API key management (<code>mktp_</code> prefix)</td></tr>
             <tr><td><code>maintenance_windows</code></td><td>Scheduled maintenance with alert suppression</td></tr>
             <tr><td><code>remote_access</code></td><td>WinBox tunnel and SSH terminal session management</td></tr>
@@ -743,7 +743,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
             <tr><td><strong>Alert Rules</strong></td><td>Define threshold-based alert rules on device metrics with configurable severity and notification channels.</td></tr>
             <tr><td><strong>Audit Trail</strong></td><td>Immutable, append-only log of all operations &mdash; configuration changes, logins, user management, and admin actions.</td></tr>
             <tr><td><strong>Transparency</strong></td><td>KMS access event dashboard showing encryption key usage across your organization (admin only).</td></tr>
-            <tr><td><strong>Reports</strong></td><td>Generate and export PDF reports: fleet summary, device health, compliance, and SLA.</td></tr>
+            <tr><td><strong>Reports</strong></td><td>Download inventory, metrics, alert history and change logs as PDF or CSV.</td></tr>
           </tbody>
         </table>
 
@@ -965,19 +965,19 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
       <!-- REPORTS -->
       <section id="reports">
         <h2>Reports</h2>
-        <p>Generate PDF reports from the Reports page. Four report types are available:</p>
+        <p>Open Reports and select a report for the current organization. Device Inventory always shows the current fleet. For other reports, choose a start and end date.</p>
         <table>
           <thead>
             <tr><th>Report</th><th>Content</th></tr>
           </thead>
           <tbody>
-            <tr><td><strong>Fleet Summary</strong></td><td>Overall fleet health, device counts by status, top alerts, and aggregate statistics.</td></tr>
-            <tr><td><strong>Device Health</strong></td><td>Per-device detailed report with hardware info, resource trends, and recent events.</td></tr>
-            <tr><td><strong>Compliance</strong></td><td>Security posture audit &mdash; firmware versions, default credentials, firewall policy checks.</td></tr>
-            <tr><td><strong>SLA</strong></td><td>Uptime and availability metrics over a selected period with percentage calculations.</td></tr>
+            <tr><td><strong>Device Inventory</strong></td><td>A snapshot of the selected organization’s devices and their current status.</td></tr>
+            <tr><td><strong>Metrics Summary</strong></td><td>Resource usage by device over the selected dates.</td></tr>
+            <tr><td><strong>Alert History</strong></td><td>Alerts and their severity, start time and resolution.</td></tr>
+            <tr><td><strong>Change Log</strong></td><td>Recorded management actions from the organization’s audit log.</td></tr>
           </tbody>
         </table>
-        <p>Reports are generated as downloadable PDFs using server-side rendering (Jinja2 + WeasyPrint).</p>
+        <p>Select PDF for a printable report or CSV for a spreadsheet, then use the download button. In the 9.13 preview both dates are inclusive and use UTC. To review one day, use the same date in both fields.</p>
       </section>
 
       <!-- ============================================================ -->
@@ -1207,7 +1207,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
             <tr><td>Topology</td><td><code>/api/topology/*</code></td><td>Network topology map data</td></tr>
             <tr><td>SSE</td><td><code>/api/sse/*</code></td><td>Server-Sent Events for real-time updates</td></tr>
             <tr><td>Audit Logs</td><td><code>/api/audit-logs/*</code></td><td>Immutable audit trail</td></tr>
-            <tr><td>Reports</td><td><code>/api/reports/*</code></td><td>PDF report generation (Jinja2 + WeasyPrint)</td></tr>
+            <tr><td>Reports</td><td><code>/api/reports/*</code></td><td>PDF (Jinja2 + WeasyPrint) and CSV exports</td></tr>
             <tr><td>API Keys</td><td><code>/api/api-keys/*</code></td><td>API key CRUD</td></tr>
             <tr><td>Maintenance Windows</td><td><code>/api/maintenance-windows/*</code></td><td>Scheduled maintenance window management</td></tr>
             <tr><td>Remote Access</td><td><code>/api/tenants/{id}/devices/{id}/remote-access/*</code></td><td>WinBox tunnel and SSH terminal session management</td></tr>

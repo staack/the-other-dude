@@ -43,11 +43,20 @@ export function ShiftLog({ device, user }: { device: FleetDevice; user: string }
         {current.metric && <p>{current.metric} · {current.value ?? '—'} · threshold {current.threshold ?? '—'}</p>}
         <form key={current.id} onSubmit={async (event) => {
           event.preventDefault()
-          const note = new FormData(event.currentTarget).get('note')
+          const field = event.currentTarget.elements.namedItem('note') as HTMLTextAreaElement
           try {
-            await navigator.clipboard.writeText(String(note))
+            if (navigator.clipboard) {
+              await navigator.clipboard.writeText(field.value)
+            } else {
+              // HTTP lab portals lack the async clipboard API.
+              field.select()
+              if (!document.execCommand('copy')) throw new Error('Copy unavailable')
+            }
             setCopyStatus('Copied')
-          } catch { setCopyStatus('Select and copy the text manually.') }
+          } catch {
+            field.select()
+            setCopyStatus('Text selected. Use your browser’s Copy command.')
+          }
         }}>
           <label>Draft · local to this view
             <textarea name="note" rows={6} className="block bg-sidebar w-full border rounded-md p-3 my-3"

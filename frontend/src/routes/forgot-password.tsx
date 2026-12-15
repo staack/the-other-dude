@@ -1,3 +1,4 @@
+import { Appearance } from '@/components/layout/Appearance'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -32,14 +33,15 @@ function ForgotPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background">
+    <div className="flex min-h-screen items-center justify-center map-paper relative px-4 py-20">
+      <div className="absolute top-4 right-4"><Appearance /></div>
       <div className="w-full max-w-sm">
         {/* Logo / branding */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center mb-4">
-            <RugLogo size={48} />
+            <RugLogo size={48} className="text-accent" />
           </div>
-          <h1 className="text-lg font-semibold text-text-primary">Reset Password</h1>
+          <h1 className="text-2xl font-semibold text-text-primary">Reset Password</h1>
           <p className="text-xs text-text-muted mt-1">
             Enter your email to receive a reset link.
             After resetting, you will set up zero-knowledge authentication.

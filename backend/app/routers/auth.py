@@ -74,10 +74,10 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 # Access token cookie settings
-ACCESS_TOKEN_COOKIE = "access_token"
+ACCESS_TOKEN_COOKIE = settings.COOKIE_PREFIX + "access_token"
 
 # Refresh token cookie settings (httpOnly, longer-lived)
-REFRESH_TOKEN_COOKIE = "refresh_token"
+REFRESH_TOKEN_COOKIE = settings.COOKIE_PREFIX + "refresh_token"
 
 
 def _set_session_cookies(response: Response, access_token: str, refresh_token: str | None) -> None:
@@ -442,7 +442,7 @@ async def refresh_token(
     response: Response = None,
     db: AsyncSession = Depends(get_admin_db),
     redis: aioredis.Redis = Depends(get_redis),
-    refresh_token_cookie: Optional[str] = Cookie(default=None, alias="refresh_token"),
+    refresh_token_cookie: Optional[str] = Cookie(default=None, alias=REFRESH_TOKEN_COOKIE),
 ) -> TokenResponse:
     """
     Exchange a valid refresh token for a new access token.
@@ -970,28 +970,14 @@ async def _send_reset_email(email: str, token: str) -> None:
         f"If you did not request this, you can safely ignore this email."
     )
 
-    html = f"""
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto;">
-        <div style="background: #0f172a; padding: 24px; border-radius: 8px 8px 0 0;">
-            <h2 style="color: #38bdf8; margin: 0;">Password Reset</h2>
-        </div>
-        <div style="background: #1e293b; padding: 24px; border-radius: 0 0 8px 8px; color: #e2e8f0;">
-            <p>You requested a password reset for The Other Dude.</p>
-            <p>Click the button below to reset your password. This link is valid for {expire_mins} minutes.</p>
-            <div style="text-align: center; margin: 32px 0;">
-                <a href="{reset_url}" style="background: #38bdf8; color: #0f172a; padding: 12px 32px; border-radius: 6px; text-decoration: none; font-weight: 600;">
-                    Reset Password
-                </a>
-            </div>
-            <p style="color: #94a3b8; font-size: 13px;">
-                If you did not request this, you can safely ignore this email.
-            </p>
-            <p style="color: #64748b; font-size: 12px; margin-top: 24px;">
-                TOD — Fleet Management for MikroTik RouterOS
-            </p>
-        </div>
-    </div>
-    """
+    from app.services.email_templates import render_email
+
+    html = render_email(
+        "Reset your password",
+        "If you did not request a password reset, you can ignore this email.",
+        intro=f"Use the link below to reset your password. It expires in {expire_mins} minutes.",
+        reset_url=reset_url,
+    )
 
     smtp_config = await get_smtp_config()
     await send_email(email, "TOD — Password Reset", html, plain, smtp_config)
