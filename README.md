@@ -60,15 +60,15 @@ Web UI
 
 ---
 
-**Upgrading to 9.12.4?** Schedule a maintenance window and follow the [upgrade guide](docs/DEPLOYMENT.md#updating) before starting new containers. The bundled database and key store need migration. Keep the original data, keys and images for rollback.
+**Upgrading to 9.12.5?** Follow the [upgrade guide](docs/DEPLOYMENT.md#updating). Sites on 9.12.4 can keep their existing storage. Older releases require additional migration steps. Scheduled SSH backups now skip SNMP devices while monitoring continues.
 
 ## Quick Start
 
-For a new install, use Git, Python 3.10+ and Docker with BuildKit and Compose v2. The wizard can pull the four application images. It builds missing PostgreSQL, Redis and OpenBao images locally. See [build requirements and offline installs](docs/DEPLOYMENT.md#9124-security-rebuild).
+For a new install, use Git, Python 3.10+ and Docker with BuildKit and Compose v2. The wizard can pull the four application images. It builds missing PostgreSQL, Redis and OpenBao images locally. See [build requirements and offline installs](docs/DEPLOYMENT.md#dependency-images).
 
 ```bash
 # Clone and run the setup wizard
-git clone --branch v9.12.4 --depth 1 https://github.com/staack/the-other-dude.git && cd the-other-dude
+git clone --branch v9.12.5 --depth 1 https://github.com/staack/the-other-dude.git && cd the-other-dude
 python3 setup.py
 ```
 

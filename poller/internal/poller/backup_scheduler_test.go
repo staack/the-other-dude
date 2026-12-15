@@ -245,3 +245,38 @@ func TestBackupScheduler_ReconcileStopsRemovedDevices(t *testing.T) {
 	cancel()
 	wg.Wait()
 }
+
+func TestBackupScheduler_ReconcileDeviceTypes(t *testing.T) {
+	fetcher := &mockDeviceFetcher{devices: []store.Device{
+		{ID: "router", DeviceType: "routeros"},
+		{ID: "legacy"},
+		{ID: "monitor", DeviceType: "snmp"},
+	}}
+	bs := NewBackupScheduler(fetcher, nil, nil, nil, nil, nil, time.Hour, time.Minute, time.Minute, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	defer func() { cancel(); wg.Wait() }()
+
+	require.NoError(t, bs.reconcileBackupDevices(ctx, &wg))
+	require.Contains(t, bs.activeDevices, "router")
+	require.Contains(t, bs.activeDevices, "legacy")
+	require.NotContains(t, bs.activeDevices, "monitor")
+
+	// Reclassification must stop the old loop and allow new RouterOS jobs.
+	fetcher.devices[0].DeviceType = "snmp"
+	fetcher.devices[2].DeviceType = "routeros"
+	require.NoError(t, bs.reconcileBackupDevices(ctx, &wg))
+	require.NotContains(t, bs.activeDevices, "router")
+	require.Contains(t, bs.activeDevices, "monitor")
+	require.Len(t, bs.activeDevices, 2)
+}
+
+func TestBackupScheduler_SkipsReclassifiedDeviceBeforeRedis(t *testing.T) {
+	bs := &BackupScheduler{devices: fakeDeviceGetter{dev: store.Device{ID: "router", DeviceType: "snmp"}}}
+	state := &backupDeviceState{}
+	ctx := context.Background()
+	dev := bs.refreshDevice(ctx, store.Device{ID: "router", DeviceType: "routeros"}, state)
+	// No Redis, lock, or credential provider should be needed to skip this tick.
+	bs.executeBackupTick(ctx, dev, state)
+	assert.Equal(t, "skipped_unsupported", state.lastStatus)
+}

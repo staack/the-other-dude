@@ -149,11 +149,11 @@ jobs:
         run: |
           for service in postgres redis; do
             docker build -f "infrastructure/dependencies/Dockerfile.$service" \
-              -t "tod-local/$service:9.12.4" infrastructure/dependencies
+              -t "tod-local/$service:9.12.5" infrastructure/dependencies
           done
           docker run -d --name ci-postgres -p 127.0.0.1:5432:5432 \
-            -e POSTGRES_DB=tod_test -e POSTGRES_PASSWORD=postgres tod-local/postgres:9.12.4
-          docker run -d --name ci-redis -p 127.0.0.1:6379:6379 tod-local/redis:9.12.4
+            -e POSTGRES_DB=tod_test -e POSTGRES_PASSWORD=postgres tod-local/postgres:9.12.5
+          docker run -d --name ci-redis -p 127.0.0.1:6379:6379 tod-local/redis:9.12.5
           timeout 360 bash -ec 'until pg_isready -h 127.0.0.1 -U postgres -d tod_test; do sleep 2; done'
           timeout 60 bash -ec 'until docker exec ci-redis redis-cli ping | grep -qx PONG; do sleep 1; done'
 
@@ -312,7 +312,7 @@ jobs:
         run: |
           for service in openbao postgres redis grafana; do
             docker build -f "infrastructure/dependencies/Dockerfile.$service" \
-              -t "tod-local/$service:9.12.4" infrastructure/dependencies
+              -t "tod-local/$service:9.12.5" infrastructure/dependencies
             if [[ "$service" == openbao ]]; then docker builder prune --all --force; fi
           done
           df -h /
@@ -358,7 +358,7 @@ jobs:
           done
           for service in postgres redis openbao grafana; do
             trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
-              --exit-code 1 "tod-local/$service:9.12.4" || failed=1
+              --exit-code 1 "tod-local/$service:9.12.5" || failed=1
           done
           exit "$failed"
 

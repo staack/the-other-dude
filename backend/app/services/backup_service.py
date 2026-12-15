@@ -230,7 +230,7 @@ async def run_backup(
                       If None, uses AdminAsyncSessionLocal (for scheduler context).
 
     Returns:
-        Dict: {"commit_sha": str, "trigger_type": str, "lines_added": int|None, "lines_removed": int|None}
+        Backup metadata, or a "skipped" reason for an ineligible scheduled device.
 
     Raises:
         ValueError:    If device not found or missing credentials.
@@ -269,6 +269,11 @@ async def run_backup(
         device = result.scalar_one_or_none()
         if device is None:
             raise ValueError(f"Device {device_id!r} not found for tenant {tenant_id!r}")
+
+        # Cron jobs hold device IDs until the next schedule reload. Check the
+        # current row before resolving credentials for a stale job.
+        if trigger_type == "scheduled" and device.device_type != "routeros":
+            return {"skipped": "unsupported device type"}
 
         # Resolve device credentials or the attached profile just as the poller does.
         creds = await _backup_credentials(session, device)
