@@ -47,6 +47,9 @@ jobs:
           version: v0.74.0
           cache: false
 
+      - name: Scan source and locked dependencies including test tools
+        run: trivy fs --scanners vuln,secret --include-dev-deps --severity HIGH,CRITICAL --exit-code 1 .
+
       - name: Reserve disk space for the OpenBao compiler on the ephemeral runner
         shell: bash
         run: |

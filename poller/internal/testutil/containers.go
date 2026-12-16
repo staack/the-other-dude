@@ -202,6 +202,8 @@ func SetupNATS(t *testing.T) (url string, cleanup func()) {
 		testcontainers.WithWaitStrategy(
 			wait.ForLog("Server is ready").
 				WithStartupTimeout(30*time.Second),
+			// On a Docker VM, host forwarding can lag the server log.
+			wait.ForListeningPort("4222/tcp").SkipInternalCheck().WithStartupTimeout(30*time.Second),
 		),
 	)
 	if err != nil {
