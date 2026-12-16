@@ -1,3 +1,4 @@
+import { Appearance } from '@/components/layout/Appearance'
 import { createFileRoute, Link, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -44,7 +45,8 @@ function ResetPasswordPage() {
 
   if (!token) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
+      <div className="flex min-h-screen items-center justify-center map-paper relative px-4 py-20">
+      <div className="absolute top-4 right-4"><Appearance /></div>
         <div className="w-full max-w-sm text-center">
           <div className="rounded-lg border border-border bg-panel/50 p-6 space-y-4">
             <p className="text-sm text-error">Invalid reset link. No token provided.</p>
@@ -58,14 +60,15 @@ function ResetPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background">
+    <div className="flex min-h-screen items-center justify-center map-paper relative px-4 py-20">
+      <div className="absolute top-4 right-4"><Appearance /></div>
       <div className="w-full max-w-sm">
         {/* Logo / branding */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center mb-4">
-            <RugLogo size={48} />
+            <RugLogo size={48} className="text-accent" />
           </div>
-          <h1 className="text-lg font-semibold text-text-primary">Set New Password</h1>
+          <h1 className="text-2xl font-semibold text-text-primary">Set New Password</h1>
           <p className="text-xs text-text-muted mt-1">Choose a strong password</p>
         </div>
 

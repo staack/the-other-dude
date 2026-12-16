@@ -313,7 +313,7 @@ export function MenuTree({ onPathSelect, currentPath }: MenuTreeProps) {
   return (
     <div className="flex flex-col h-full">
       <div className="px-2 py-2 border-b border-border">
-        <div className="text-[10px] uppercase tracking-wider font-semibold text-text-muted mb-1">Menu</div>
+        <div className="text-xs uppercase tracking-wider font-semibold text-text-muted mb-1">Menu</div>
       </div>
       <div className="flex-1 overflow-y-auto py-1">
         {MENU_TREE.map((node) => (
@@ -326,7 +326,7 @@ export function MenuTree({ onPathSelect, currentPath }: MenuTreeProps) {
         ))}
       </div>
       <div className="px-2 py-2 border-t border-border">
-        <div className="text-[10px] uppercase tracking-wider font-semibold text-text-muted mb-1">Custom path</div>
+        <div className="text-xs uppercase tracking-wider font-semibold text-text-muted mb-1">Custom path</div>
         <Input
           value={customPath}
           onChange={(e) => setCustomPath(e.target.value)}
@@ -336,7 +336,7 @@ export function MenuTree({ onPathSelect, currentPath }: MenuTreeProps) {
             }
           }}
           placeholder="/caps-man/interface"
-          className="h-7 text-xs bg-elevated/50 border-border"
+          className="h-9 text-sm bg-elevated/50 border-border"
         />
       </div>
     </div>

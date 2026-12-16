@@ -16,6 +16,7 @@ from jinja2 import Environment, FileSystemLoader
 from app.config import settings
 
 TEMPLATE_DIR = Path(__file__).parent.parent.parent / "templates"
+SHARED = Path(__file__).parent.parent / "templates"
 
 
 async def generate_emergency_kit_template(
@@ -33,7 +34,7 @@ async def generate_emergency_kit_template(
         PDF bytes ready for streaming response.
     """
     env = Environment(
-        loader=FileSystemLoader(str(TEMPLATE_DIR)),
+        loader=FileSystemLoader([TEMPLATE_DIR, SHARED]),
         autoescape=True,
     )
     template = env.get_template("emergency_kit.html")
@@ -48,5 +49,7 @@ async def generate_emergency_kit_template(
     # Run weasyprint in thread to avoid blocking the event loop
     from weasyprint import HTML
 
-    pdf_bytes = await asyncio.to_thread(lambda: HTML(string=html_content).write_pdf())
+    pdf_bytes = await asyncio.to_thread(
+        lambda: HTML(string=html_content, base_url=SHARED.as_uri() + "/").write_pdf()
+    )
     return pdf_bytes

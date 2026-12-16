@@ -1,3 +1,4 @@
+import { Appearance } from '@/components/layout/Appearance'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/lib/auth'
@@ -34,7 +35,7 @@ function LoginPage() {
   const [password, setPassword] = useState('')
   const [secretKey, setSecretKey] = useState('')
   const [rememberDevice, setRememberDevice] = useState(false)
-  const [legacy, setLegacy] = useState(false)
+  const [legacy, setLegacy] = useState(import.meta.env.VITE_PREVIEW_LEGACY_LOGIN === 'true')
   const [submitting, setSubmitting] = useState(false)
 
   // Redirect if already authenticated
@@ -92,41 +93,21 @@ function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background relative overflow-hidden" data-testid="login-page">
-      {/* Decorative rug border accent */}
-      <div
-        className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[400px] pointer-events-none opacity-[0.04]"
-        style={{
-          backgroundImage: `repeating-linear-gradient(
-            90deg,
-            #8B1A1A 0px, #8B1A1A 2px,
-            transparent 2px, transparent 8px,
-            #F5E6C8 8px, #F5E6C8 10px,
-            transparent 10px, transparent 16px,
-            #2A9D8F 16px, #2A9D8F 18px,
-            transparent 18px, transparent 24px
-          ),
-          repeating-linear-gradient(
-            0deg,
-            #8B1A1A 0px, #8B1A1A 2px,
-            transparent 2px, transparent 8px,
-            #F5E6C8 8px, #F5E6C8 10px,
-            transparent 10px, transparent 16px,
-            #2A9D8F 16px, #2A9D8F 18px,
-            transparent 18px, transparent 24px
-          )`,
-        }}
-      />
+    <div className="flex min-h-screen items-center justify-center map-paper relative px-4 py-20" data-testid="login-page">
+      <div className="absolute top-4 right-4"><Appearance /></div>
       <div className="w-full max-w-sm relative z-10">
         {/* Logo / branding */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center mb-4">
-            <RugLogo size={56} />
+            <RugLogo size={56} className="text-accent" />
           </div>
-          <h1 className="text-lg font-semibold text-text-primary">TOD - The Other Dude</h1>
+          <h1 className="text-2xl font-semibold text-text-primary">The Other Dude</h1>
           <p className="text-xs text-text-muted mt-1">MikroTik Fleet Management</p>
         </div>
 
+        {import.meta.env.VITE_PREVIEW_LABEL && (
+          <p className="text-center text-accent font-semibold mb-4">{import.meta.env.VITE_PREVIEW_LABEL}</p>
+        )}
         {/* Login card */}
         <div className="rounded-lg border border-border bg-panel p-6">
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">

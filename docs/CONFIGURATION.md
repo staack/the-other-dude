@@ -9,7 +9,7 @@ TOD uses Pydantic Settings for configuration. All values can be set via environm
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `APP_NAME` | `TOD - The Other Dude` | Application display name |
-| `APP_VERSION` | `9.12.5` | Semantic version string (see VERSION file at project root) |
+| `APP_VERSION` | `9.13.0` | Semantic version string (see VERSION file at project root) |
 | `TOD_VERSION` | From `VERSION` | Use the release tag without the leading v for all four application images. |
 | `ENVIRONMENT` | `dev` | Runtime environment: `dev`, `staging`, or `production` |
 | `DEBUG` | `false` | Enable debug mode |
@@ -23,6 +23,7 @@ TOD uses Pydantic Settings for configuration. All values can be set via environm
 | `JWT_SECRET_KEY` | *(insecure dev default)* | HMAC signing key for JWTs. **Must be changed in production.** Generate with: `python -c "import secrets; print(secrets.token_urlsafe(64))"` |
 | `JWT_ALGORITHM` | `HS256` | JWT signing algorithm |
 | `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Access token lifetime in minutes |
+| `COOKIE_PREFIX` | Empty | Optional in 9.13. Prefix both session cookie names with up to 32 ASCII letters, digits or underscores. Different prefixes avoid name collisions on shared hosts. Cookies are shared across ports, so use separate hostnames for security isolation. Changing this value requires signing in again. |
 | `JWT_REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Refresh token lifetime in days |
 | `PASSWORD_RESET_TOKEN_EXPIRE_MINUTES` | `30` | Password reset link validity in minutes |
 

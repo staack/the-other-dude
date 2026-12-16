@@ -6,7 +6,11 @@ interface BadgeProps extends Omit<React.HTMLAttributes<HTMLSpanElement>, 'color'
 }
 
 function Badge({ className, color, children, ...props }: BadgeProps) {
-  const style = color ? { backgroundColor: color + '33', color, borderColor: color + '66' } : undefined
+  const style = color ? {
+    color,
+    backgroundColor: 'color-mix(in srgb, ' + color + ' 10%, transparent)',
+    borderColor: 'color-mix(in srgb, ' + color + ' 35%, transparent)',
+  } : undefined
   return (
     <span
       className={cn(

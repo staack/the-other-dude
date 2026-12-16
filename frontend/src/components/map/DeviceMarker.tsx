@@ -11,9 +11,9 @@ interface DeviceMarkerProps {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  online: '#22c55e',  // green-500
-  offline: '#ef4444', // red-500
-  unknown: '#eab308', // yellow-500
+  online: 'hsl(var(--success))',
+  offline: 'hsl(var(--error))',
+  unknown: 'hsl(var(--unknown))',
 }
 
 function getStatusColor(status: string): string {
@@ -23,13 +23,13 @@ function getStatusColor(status: string): string {
 function createMarkerIcon(status: string): L.DivIcon {
   const color = getStatusColor(status)
   return L.divIcon({
-    className: '', // Remove default leaflet-div-icon styling
+    className: status === 'online' ? 'tod-marker-online' : status === 'offline' ? 'tod-marker-offline' : 'tod-marker-unknown',
     html: `<div style="
       width: 14px;
       height: 14px;
       border-radius: 50%;
       background: ${color};
-      border: 2px solid white;
+      border: 2px solid hsl(var(--panel));
       box-shadow: 0 1px 4px rgba(0,0,0,0.4);
     "></div>`,
     iconSize: [14, 14],

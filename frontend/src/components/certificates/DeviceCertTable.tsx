@@ -50,7 +50,7 @@ const STATUS_CONFIG: Record<
   },
   deploying: {
     label: 'Deploying...',
-    className: 'bg-amber-500/20 text-amber-500 border-amber-500/40',
+    className: 'bg-warning/20 text-warning border-warning/40',
     icon: Loader2,
   },
   deployed: {

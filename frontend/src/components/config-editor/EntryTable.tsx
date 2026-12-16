@@ -65,7 +65,7 @@ export function EntryTable({
   if (isLoading) {
     return (
       <div className="py-8 text-center">
-        <span className="text-[9px] text-text-muted">Loading&hellip;</span>
+        <span className="text-xs text-text-muted">Loading&hellip;</span>
       </div>
     )
   }
@@ -86,7 +86,7 @@ export function EntryTable({
           <span className="text-text-secondary font-mono">{currentPath}</span>
         </div>
         {writable && (
-          <Button size="sm" onClick={onAdd} className="h-7 text-xs gap-1">
+          <Button size="sm" onClick={onAdd} className="h-9 text-sm gap-1">
             <Plus className="h-3 w-3" />
             Add New
           </Button>
@@ -105,13 +105,13 @@ export function EntryTable({
                 {columns.map((col) => (
                   <th
                     key={col}
-                    className="text-left px-3 py-2 text-[10px] uppercase tracking-wider font-semibold text-text-muted whitespace-nowrap"
+                    className="text-left px-3 py-2 text-xs uppercase tracking-wider font-semibold text-text-muted whitespace-nowrap"
                   >
                     {col}
                   </th>
                 ))}
                 {writable && (
-                  <th className="text-right px-3 py-2 text-[10px] uppercase tracking-wider font-semibold text-text-muted w-20">
+                  <th className="text-right px-3 py-2 text-xs uppercase tracking-wider font-semibold text-text-muted w-20">
                     Actions
                   </th>
                 )}

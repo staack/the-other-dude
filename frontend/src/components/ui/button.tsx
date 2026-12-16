@@ -8,8 +8,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-accent text-background active:brightness-90 rounded-[var(--radius-control)]',
-        solid: 'bg-accent text-background active:brightness-90 rounded-[var(--radius-control)]',
+        default: 'bg-accent text-primary-foreground active:brightness-90 rounded-[var(--radius-control)]',
+        solid: 'bg-accent text-primary-foreground active:brightness-90 rounded-[var(--radius-control)]',
         destructive: 'bg-error/15 text-error hover:bg-error/20 active:bg-error/25 rounded-[var(--radius-control)]',
         outline:
           'border border-border-default bg-transparent text-text-secondary hover:border-accent active:bg-elevated rounded-[var(--radius-control)]',

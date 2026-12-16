@@ -3,7 +3,7 @@
  *
  * Allows operators to generate and download device inventory,
  * metrics summary, alert history, and change log reports.
- * Uses the global org selector in the header for tenant context.
+ * Uses the organization selector in the sidebar for tenant context.
  * Requires at least operator role.
  */
 
@@ -28,8 +28,8 @@ function ReportsPageRoute() {
   // RBAC: require at least operator role
   if (!canWrite(user)) {
     return (
-      <div className="max-w-3xl space-y-4">
-        <h1 className="text-lg font-semibold flex items-center gap-2">
+      <div className="max-w-4xl mx-auto space-y-4">
+        <h1 className="text-2xl font-semibold flex items-center gap-2">
           <FileText className="h-5 w-5 text-text-muted" />
           Reports
         </h1>
@@ -43,7 +43,7 @@ function ReportsPageRoute() {
   }
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="max-w-4xl mx-auto space-y-4">
       {/* Breadcrumb */}
       <div className="flex items-center gap-1 text-xs text-text-muted">
         <span>Home</span>
@@ -52,19 +52,19 @@ function ReportsPageRoute() {
       </div>
 
       {/* Title */}
-      <h1 className="text-lg font-semibold flex items-center gap-2">
+      <h1 className="text-2xl font-semibold flex items-center gap-2">
         <FileText className="h-5 w-5 text-text-muted" />
         Reports
       </h1>
 
       {/* Reports panel */}
       {tenantId ? (
-        <ReportsPage tenantId={tenantId} />
+        <ReportsPage key={tenantId} tenantId={tenantId} />
       ) : (
         <div className="rounded-lg border border-border bg-panel p-12 text-center">
           <Building2 className="h-8 w-8 text-text-muted mx-auto mb-3" />
           <p className="text-sm text-text-muted">
-            Select an organization from the header to view reports.
+            Select an organization from the sidebar to view reports.
           </p>
         </div>
       )}

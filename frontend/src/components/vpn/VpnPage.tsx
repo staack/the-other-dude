@@ -183,7 +183,7 @@ export function VpnPage() {
         <EmptyState
           icon={Building2}
           title="Select an Organization"
-          description="Select an organization from the header to view VPN peers."
+          description="Select an organization in the sidebar to view VPN peers."
         />
       </div>
     )

@@ -408,7 +408,7 @@ export function FirmwarePage() {
         <div className="flex flex-col items-center justify-center py-16 text-center">
           <Building2 className="h-10 w-10 text-text-muted mb-3" />
           <p className="text-sm text-text-muted">
-            Select an organization from the header to view firmware status.
+            Select an organization in the sidebar to view firmware status.
           </p>
         </div>
       ) : isLoading ? (

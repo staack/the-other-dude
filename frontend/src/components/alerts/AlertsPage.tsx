@@ -260,7 +260,7 @@ export function AlertsPage() {
           {!tenantId ? (
             <div className="flex flex-col items-center gap-2 py-12 text-text-muted">
               <Building2 className="h-8 w-8" />
-              <p className="text-sm">Select an organization from the header to view alerts.</p>
+              <p className="text-sm">Select an organization in the sidebar to view alerts.</p>
             </div>
           ) : isLoading ? (
             <TableSkeleton />
@@ -291,7 +291,7 @@ export function AlertsPage() {
           {!tenantId ? (
             <div className="flex flex-col items-center gap-2 py-12 text-text-muted">
               <Building2 className="h-8 w-8" />
-              <p className="text-sm">Select an organization from the header to view alerts.</p>
+              <p className="text-sm">Select an organization in the sidebar to view alerts.</p>
             </div>
           ) : isLoading ? (
             <TableSkeleton />

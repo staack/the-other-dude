@@ -116,13 +116,13 @@ export function CommandExecutor({ tenantId, deviceId, currentPath }: CommandExec
               onKeyDown={handleKeyDown}
               placeholder={`${currentPath}/print`}
               disabled={executing}
-              className="h-7 text-xs bg-elevated/50 border-border font-mono flex-1"
+              className="h-9 text-sm bg-elevated/50 border-border font-mono flex-1"
             />
             <Button
               size="sm"
               onClick={executeCommand}
               disabled={executing || !command.trim()}
-              className="h-7 text-xs gap-1 px-3"
+              className="h-9 text-sm gap-1 px-3"
             >
               {executing ? (
                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -136,13 +136,13 @@ export function CommandExecutor({ tenantId, deviceId, currentPath }: CommandExec
           {results.length > 0 && (
             <div className="max-h-48 overflow-y-auto space-y-2">
               {results.map((r, i) => (
-                <div key={i} className="bg-panel border-border rounded-md font-mono text-xs p-2 border">
+                <div key={i} className="bg-sidebar border border-border rounded-md font-mono text-xs p-2 border">
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="text-[10px] text-text-muted">{r.timestamp}</span>
+                    <span className="text-xs text-text-muted">{r.timestamp}</span>
                     <span className="text-xs font-mono text-text-secondary">{r.command}</span>
                     <span
                       className={cn(
-                        'text-[10px] px-1.5 py-0.5 rounded',
+                        'text-xs px-1.5 py-0.5 rounded',
                         r.success
                           ? 'bg-success/20 text-success'
                           : 'bg-error/20 text-error',

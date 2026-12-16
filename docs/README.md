@@ -6,6 +6,10 @@ Monitor routers, detect configuration drift, manage backups, and safely push con
 
 The Other Dude is a self-hosted, multi-tenant platform (one installation serves multiple organizations, each with fully isolated data) that gives you centralized visibility, configuration management, real-time monitoring, and zero-knowledge security across your entire MikroTik fleet -- from a single pane of glass.
 
+## 9.13.0
+
+The [operations workspace](USER-GUIDE.md#operations-workspace) adds Line map, Shift log and Scope. Beacon and Sonar share the same layout in the portal and on the website. See the [design and review notes](DESIGN.md).
+
 ---
 
 ## Features
@@ -145,11 +149,11 @@ The Other Dude is a self-hosted, multi-tenant platform (one installation serves 
 
 ## Quick Start
 
-New installations need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The [Quick Start Guide](../QUICKSTART.md) covers local dependency builds. For existing installations, follow the [9.12.5 upgrade guide](DEPLOYMENT.md#updating) before starting new services.
+New installations need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The [Quick Start Guide](../QUICKSTART.md) covers local dependency builds. For existing installations, follow the [9.13.0 upgrade guide](DEPLOYMENT.md#updating) before starting new services.
 
 ```bash
 # Clone and run the setup wizard
-git clone --branch v9.12.5 --depth 1 https://github.com/staack/the-other-dude.git
+git clone --branch v9.13.0 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py
 ```

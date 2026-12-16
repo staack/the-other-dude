@@ -103,6 +103,8 @@ class Settings(BaseSettings):
 
     # JWT configuration
     JWT_SECRET_KEY: str = "change-this-in-production-use-a-long-random-string"
+    # Browsers share cookies across ports. Allow parallel portals on the same host.
+    COOKIE_PREFIX: str = Field(default="", pattern=r"^[a-zA-Z0-9_]{0,32}$")
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=15, ge=1)
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, ge=1)
@@ -173,7 +175,7 @@ class Settings(BaseSettings):
 
     # App settings
     APP_NAME: str = "TOD - The Other Dude"
-    APP_VERSION: str = "9.12.5"
+    APP_VERSION: str = "9.13.0"
     DEBUG: bool = False
 
     @field_validator("CREDENTIAL_ENCRYPTION_KEY")

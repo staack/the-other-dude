@@ -2,7 +2,7 @@
  * Data Transparency page route -- /_authenticated/transparency
  *
  * Displays a filterable timeline of every KMS credential access event.
- * Uses the global org selector in the header for tenant context.
+ * Uses the organization selector in the sidebar for tenant context.
  * Admin-only access (tenant_admin, super_admin).
  *
  * Phase 31 -- TRUST-01, TRUST-02
@@ -64,7 +64,7 @@ function TransparencyPage() {
         <div className="rounded-lg border border-border bg-panel p-12 text-center">
           <Building2 className="h-8 w-8 text-text-muted mx-auto mb-3" />
           <p className="text-sm text-text-muted">
-            Select an organization from the header to view transparency logs.
+            Select an organization in the sidebar to view transparency logs.
           </p>
         </div>
       )}

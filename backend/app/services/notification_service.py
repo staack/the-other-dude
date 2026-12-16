@@ -129,36 +129,27 @@ async def _send_email(channel: dict, alert_event: dict, device_hostname: str) ->
     status = alert_event.get("status", "firing")
     rule_name = alert_event.get("rule_name") or alert_event.get("message", "Unknown Rule")
     metric = alert_event.get("metric_name") or alert_event.get("metric", "")
-    value = alert_event.get("current_value") or alert_event.get("value", "")
+    value = alert_event.get("current_value")
+    if value is None:
+        value = alert_event.get("value", "")
     threshold = alert_event.get("threshold", "")
 
-    severity_colors = {
-        "critical": "#ef4444",
-        "warning": "#f59e0b",
-        "info": "#38bdf8",
-    }
-    color = severity_colors.get(severity, "#38bdf8")
-    status_label = "RESOLVED" if status == "resolved" else "FIRING"
+    from app.services.email_templates import render_email
 
-    html = f"""
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto;">
-        <div style="background: {color}; padding: 16px 24px; border-radius: 8px 8px 0 0;">
-            <h2 style="color: #fff; margin: 0;">[{status_label}] {rule_name}</h2>
-        </div>
-        <div style="background: #1e293b; padding: 24px; border-radius: 0 0 8px 8px; color: #e2e8f0;">
-            <table style="width: 100%; border-collapse: collapse;">
-                <tr><td style="padding: 8px 0; color: #94a3b8;">Device</td><td style="padding: 8px 0;">{device_hostname}</td></tr>
-                <tr><td style="padding: 8px 0; color: #94a3b8;">Severity</td><td style="padding: 8px 0;">{severity.upper()}</td></tr>
-                <tr><td style="padding: 8px 0; color: #94a3b8;">Metric</td><td style="padding: 8px 0;">{metric}</td></tr>
-                <tr><td style="padding: 8px 0; color: #94a3b8;">Value</td><td style="padding: 8px 0;">{value}</td></tr>
-                <tr><td style="padding: 8px 0; color: #94a3b8;">Threshold</td><td style="padding: 8px 0;">{threshold}</td></tr>
-            </table>
-            <p style="color: #64748b; font-size: 12px; margin-top: 24px;">
-                TOD — Fleet Management for MikroTik RouterOS
-            </p>
-        </div>
-    </div>
-    """
+    status_label = {"resolved": "RESOLVED", "flapping": "FLAPPING"}.get(status, "FIRING")
+    html = render_email(
+        rule_name,
+        "The Other Dude · MikroTik fleet monitoring",
+        state=status_label,
+        tone="resolved" if status == "resolved" else severity,
+        rows=(
+            ("Device", device_hostname),
+            ("Severity", severity.upper()),
+            ("Metric", metric),
+            ("Value", value),
+            ("Threshold", threshold),
+        ),
+    )
 
     plain = (
         f"[{status_label}] {rule_name}\n\n"
@@ -195,7 +186,7 @@ async def _send_email(channel: dict, alert_event: dict, device_hostname: str) ->
     )
 
     to = channel.get("to_address")
-    subject = f"[TOD {status_label}] {rule_name} — {device_hostname}"
+    subject = " ".join(f"[TOD {status_label}] {rule_name} — {device_hostname}".splitlines())
     await send_email(to, subject, html, plain, config)
 
 

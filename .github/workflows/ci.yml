@@ -82,6 +82,9 @@ jobs:
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
+      - name: Verify shared application and website assets
+        run: python3 scripts/sync_visual_assets.py --check
+
       - name: Install dependencies
         working-directory: frontend
         run: npm ci --ignore-scripts
@@ -149,11 +152,11 @@ jobs:
         run: |
           for service in postgres redis; do
             docker build -f "infrastructure/dependencies/Dockerfile.$service" \
-              -t "tod-local/$service:9.12.5" infrastructure/dependencies
+              -t "tod-local/$service:9.13.0" infrastructure/dependencies
           done
           docker run -d --name ci-postgres -p 127.0.0.1:5432:5432 \
-            -e POSTGRES_DB=tod_test -e POSTGRES_PASSWORD=postgres tod-local/postgres:9.12.5
-          docker run -d --name ci-redis -p 127.0.0.1:6379:6379 tod-local/redis:9.12.5
+            -e POSTGRES_DB=tod_test -e POSTGRES_PASSWORD=postgres tod-local/postgres:9.13.0
+          docker run -d --name ci-redis -p 127.0.0.1:6379:6379 tod-local/redis:9.13.0
           timeout 360 bash -ec 'until pg_isready -h 127.0.0.1 -U postgres -d tod_test; do sleep 2; done'
           timeout 60 bash -ec 'until docker exec ci-redis redis-cli ping | grep -qx PONG; do sleep 1; done'
 
@@ -312,7 +315,7 @@ jobs:
         run: |
           for service in openbao postgres redis grafana; do
             docker build -f "infrastructure/dependencies/Dockerfile.$service" \
-              -t "tod-local/$service:9.12.5" infrastructure/dependencies
+              -t "tod-local/$service:9.13.0" infrastructure/dependencies
             if [[ "$service" == openbao ]]; then docker builder prune --all --force; fi
           done
           df -h /
@@ -349,6 +352,9 @@ jobs:
           version: v0.74.0
           cache: false
 
+      - name: Scan source and locked dependencies including test tools
+        run: trivy fs --scanners vuln,secret --include-dev-deps --severity HIGH,CRITICAL --exit-code 1 .
+
       - name: Gate all application and dependency images on all high and critical findings
         run: |
           failed=0
@@ -358,7 +364,7 @@ jobs:
           done
           for service in postgres redis openbao grafana; do
             trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
-              --exit-code 1 "tod-local/$service:9.12.5" || failed=1
+              --exit-code 1 "tod-local/$service:9.13.0" || failed=1
           done
           exit "$failed"
 

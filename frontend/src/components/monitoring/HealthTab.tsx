@@ -65,7 +65,7 @@ export function HealthTab({ tenantId, deviceId, active = true }: HealthTabProps)
               data={data}
               metric="avg_mem_pct"
               label="Memory Usage"
-              color="#4ADE80"
+              color="hsl(var(--chart-3))"
               unit="%"
               maxY={100}
             />
@@ -75,7 +75,7 @@ export function HealthTab({ tenantId, deviceId, active = true }: HealthTabProps)
               data={data}
               metric="avg_disk_pct"
               label="Disk Usage"
-              color="#FBBF24"
+              color="hsl(var(--warning))"
               unit="%"
               maxY={100}
             />
@@ -85,7 +85,7 @@ export function HealthTab({ tenantId, deviceId, active = true }: HealthTabProps)
               data={data}
               metric="avg_temp"
               label="Temperature"
-              color="#F87171"
+              color="hsl(var(--error))"
               unit="C"
             />
           </div>

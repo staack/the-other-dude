@@ -147,22 +147,22 @@ export function ConfigEditorPage() {
   // Breadcrumb segments
   const pathSegments = currentPath.split('/').filter(Boolean)
 
-  // Super_admin with no tenant selected -- prompt to use header org selector
+  // Super_admin with no tenant selected -- prompt to use sidebar organization selector
   if (isSuper && !tenantId) {
     return (
-      <div className="flex-1 flex flex-col">
+      <div className="mx-auto max-w-4xl rounded-lg bg-panel border overflow-hidden">
         <div className="border-b border-border px-6 py-3 flex items-center gap-2">
           <Terminal className="h-4 w-4 text-text-muted" />
-          <h1 className="text-sm font-medium text-text-primary">Config Editor</h1>
+          <h1 className="text-xl font-semibold text-text-primary">Config Editor</h1>
         </div>
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-center space-y-4 max-w-sm">
+        <div className="map-paper flex items-center justify-center px-4 py-16 min-h-[350px]">
+          <div className="bg-panel border rounded-lg text-center space-y-4 max-w-sm w-full p-6">
             <Building2 className="h-8 w-8 mx-auto text-accent" />
             <div className="text-sm text-text-secondary">
-              Select an organization from the header to view its devices.
+              Select an organization in the sidebar to view its devices.
             </div>
             <div className="text-xs text-text-muted">
-              Use the organization selector in the top navigation bar.
+              Use the organization selector above the sidebar menu.
             </div>
           </div>
         </div>
@@ -175,15 +175,15 @@ export function ConfigEditorPage() {
     const onlineDevices = devices?.filter((d) => d.status === 'online') ?? []
 
     return (
-      <div className="flex-1 flex flex-col">
+      <div className="mx-auto max-w-4xl rounded-lg bg-panel border overflow-hidden">
         <div className="border-b border-border px-6 py-3 flex items-center gap-2">
           <Terminal className="h-4 w-4 text-text-muted" />
-          <h1 className="text-sm font-medium text-text-primary">Config Editor</h1>
+          <h1 className="text-xl font-semibold text-text-primary">Config Editor</h1>
         </div>
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-center space-y-4 max-w-sm">
+        <div className="map-paper flex items-center justify-center px-4 py-16 min-h-[350px]">
+          <div className="bg-panel border rounded-lg text-center space-y-4 max-w-sm w-full p-6">
             <Terminal className="h-8 w-8 mx-auto text-accent" />
-            <div className="text-sm text-text-secondary">Select a device to open the config editor.</div>
+            <div className="text-sm text-text-secondary">Choose an online device to edit its configuration.</div>
             {devicesLoading ? (
               <div className="flex items-center justify-center gap-2 text-xs text-text-muted">
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -216,11 +216,11 @@ export function ConfigEditorPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full" data-testid="config-editor">
+    <div className="flex flex-col min-h-[520px] h-[calc(100dvh-8rem)] border rounded-lg overflow-hidden bg-panel" data-testid="config-editor">
       {/* Header */}
-      <div className="border-b border-border px-4 py-2 flex items-center gap-3">
+      <div className="border-b border-border px-4 py-3 flex flex-wrap items-center gap-3">
         <Terminal className="h-4 w-4 text-text-muted" />
-        <h1 className="text-sm font-medium text-text-primary">Config Editor</h1>
+        <h1 className="text-xl font-semibold text-text-primary">Config Editor</h1>
         <span className="text-xs text-text-muted">|</span>
         <span className="text-xs text-text-secondary">{selectedDevice?.hostname ?? ''}</span>
         <span className="text-xs text-text-muted">{selectedDevice?.ip_address ?? ''}</span>
@@ -251,7 +251,7 @@ export function ConfigEditorPage() {
       )}
 
       {/* Breadcrumb */}
-      <div className="px-4 py-1.5 border-b border-border/50 flex items-center gap-1 text-xs">
+      <div className="px-4 py-2 overflow-x-auto whitespace-nowrap border-b border-border/50 flex items-center gap-1 text-xs">
         <button
           onClick={() => setCurrentPath('/')}
           className="text-text-muted hover:text-text-secondary transition-colors"
@@ -280,9 +280,9 @@ export function ConfigEditorPage() {
       </div>
 
       {/* Main content area */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
         {/* Left: Menu Tree */}
-        <div className="w-56 border-r border-border overflow-hidden flex-shrink-0">
+        <div className="w-full max-h-44 md:max-h-none md:w-56 bg-sidebar border-r border-border overflow-hidden flex-shrink-0">
           <MenuTree onPathSelect={setCurrentPath} currentPath={currentPath} />
         </div>
 

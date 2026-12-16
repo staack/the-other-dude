@@ -1,3 +1,4 @@
+import { Appearance } from '@/components/layout/Appearance'
 import { createFileRoute, Link } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/terms')({
@@ -6,8 +7,9 @@ export const Route = createFileRoute('/terms')({
 
 function TermsPage() {
   return (
-    <div className="min-h-screen bg-background">
-      <div className="max-w-3xl mx-auto px-6 py-12">
+    <div className="min-h-screen bg-background px-3 py-5">
+      <div className="mx-auto max-w-3xl flex justify-end mb-4"><Appearance /></div>
+      <div className="max-w-3xl mx-auto rounded-lg bg-panel border px-6 py-8 sm:px-10">
         <Link to="/login" className="text-sm text-accent hover:underline mb-8 inline-block">
           &larr; Back
         </Link>
@@ -17,7 +19,7 @@ function TermsPage() {
 
         <div className="prose prose-sm dark:prose-invert max-w-none space-y-6 text-text-secondary">
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">1. Acceptance of Terms</h2>
+            <h2 className="text-xl font-semibold text-text-primary">1. Acceptance of Terms</h2>
             <p>
               By accessing or using The Other Dude ("the Software"), you agree to be bound by
               these Terms of Service. The Other Dude is open-source, self-hosted software
@@ -27,7 +29,7 @@ function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">2. License</h2>
+            <h2 className="text-xl font-semibold text-text-primary">2. License</h2>
             <p>
               The Other Dude is provided under an open-source license. You are free to use,
               modify, and distribute the Software in accordance with the license terms included
@@ -37,7 +39,7 @@ function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">3. Self-Hosted Deployment</h2>
+            <h2 className="text-xl font-semibold text-text-primary">3. Self-Hosted Deployment</h2>
             <p>
               The Other Dude is designed to be self-hosted. You are responsible for your own
               deployment, including server security, database backups, network configuration,
@@ -47,7 +49,7 @@ function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">4. Device Management</h2>
+            <h2 className="text-xl font-semibold text-text-primary">4. Device Management</h2>
             <p>
               The Software connects to MikroTik devices using the RouterOS API. Configuration
               restores and template pushes are applied using RouterOS safe mode, which reverts
@@ -60,7 +62,7 @@ function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">5. Credentials and Security</h2>
+            <h2 className="text-xl font-semibold text-text-primary">5. Credentials and Security</h2>
             <p>
               Device credentials are encrypted at rest using AES-256-GCM. You are responsible
               for securing your encryption keys, database access, and ensuring that only
@@ -70,7 +72,7 @@ function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">6. Disclaimer of Warranties</h2>
+            <h2 className="text-xl font-semibold text-text-primary">6. Disclaimer of Warranties</h2>
             <p>
               THE SOFTWARE IS PROVIDED "AS IS" WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
               INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
@@ -80,7 +82,7 @@ function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">7. Limitation of Liability</h2>
+            <h2 className="text-xl font-semibold text-text-primary">7. Limitation of Liability</h2>
             <p>
               In no event shall the authors be liable for any direct, indirect, incidental,
               special, or consequential damages (including loss of data, revenue, or profit)
@@ -90,7 +92,7 @@ function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-text-primary">8. Changes to Terms</h2>
+            <h2 className="text-xl font-semibold text-text-primary">8. Changes to Terms</h2>
             <p>
               These terms may be updated from time to time. Continued use of the Software after
               changes constitutes acceptance of the revised terms. Material changes will be

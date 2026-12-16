@@ -13,6 +13,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
+from app.config import settings
+
 
 class RequestIDMiddleware(BaseHTTPMiddleware):
     """Middleware that binds request_id and tenant_id to structlog context."""
@@ -48,7 +50,7 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         token = (
             credentials
             if scheme.lower() == "bearer" and credentials
-            else request.cookies.get("access_token")
+            else request.cookies.get(settings.COOKIE_PREFIX + "access_token")
         )
         if not token or token.startswith("mktp_"):
             return None

@@ -15,33 +15,17 @@ export function applyTheme(theme: Theme): void {
   }
 }
 
-/**
- * Determine initial theme:
- * 1. Check localStorage for saved preference
- * 2. Fall back to prefers-color-scheme
- * 3. Default to dark (network operators prefer it)
- *
- * Called BEFORE React renders to prevent flash of wrong theme.
- */
-export function initializeTheme(): void {
-  let theme: Theme = 'dark' // default
-
+// Read the same preference before first paint and when constructing the UI store.
+export function getInitialTheme(): Theme {
   try {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY)
-    if (stored) {
-      const parsed = JSON.parse(stored)
-      if (parsed?.state?.theme === 'light' || parsed?.state?.theme === 'dark') {
-        theme = parsed.state.theme
-      }
-    } else {
-      // No saved preference -- respect OS preference
-      if (window.matchMedia('(prefers-color-scheme: light)').matches) {
-        theme = 'light'
-      }
-    }
+    const saved = JSON.parse(localStorage.getItem(THEME_STORAGE_KEY) ?? 'null')?.state?.theme
+    if (saved === 'light' || saved === 'dark') return saved
   } catch {
-    // localStorage unavailable or corrupt -- use default
+    // A blocked or invalid storage entry should still respect the OS setting.
   }
+  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+}
 
-  applyTheme(theme)
+export function initializeTheme(): void {
+  applyTheme(getInitialTheme())
 }

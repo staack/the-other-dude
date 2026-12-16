@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { applyTheme } from './theme'
+import { applyTheme, getInitialTheme } from './theme'
 
 type UIScale = 100 | 110 | 125
 
@@ -25,7 +25,7 @@ export const useUIStore = create<UIState>()(
       selectedTenantId: null,
       sidebarCollapsed: false,
       mobileSidebarOpen: false,
-      theme: 'dark',
+      theme: getInitialTheme(),
       uiScale: 100,
 
       setSelectedTenantId: (id) => set({ selectedTenantId: id }),

@@ -1,87 +1,29 @@
-/* ================================================================
-       Slate and blue — Docs page overrides
-       Light mode only. Overrides the shared base theme.
-       ================================================================ */
-
-:root {
-  --bg-deep: #edf1f4;
-  --bg-primary: #edf1f4;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f5f7f9;
-  --text-primary: #253444;
-  --text-secondary: #566574;
-  --text-muted: #627180;
-  --accent: #326d9e;
-  --accent-hover: #24547d;
-  --accent-glow: rgba(50, 109, 158, 0.10);
-  --accent-secondary: #326d9e;
-  --border: rgba(37, 52, 68, 0.12);
-  --border-accent: rgba(37, 52, 68, 0.20);
-  /* Docs-specific overrides */
-  --docs-bg: #edf1f4;
-  --docs-surface: #ffffff;
-  --docs-text: #253444;
-  --docs-text-secondary: #566574;
-  --docs-text-muted: #627180;
-  --docs-border: rgba(37, 52, 68, 0.12);
-  --docs-accent: #326d9e;
-  --docs-sidebar-bg: #f5f7f9;
-  --docs-code-bg: #ffffff;
-  --docs-code-border: rgba(37, 52, 68, 0.12);
-}
-/* Force light mode — prevent dark class from applying */
-
-.dark, [data-theme="dark"] {
-  --bg-deep: #edf1f4;
-  --bg-primary: #edf1f4;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f5f7f9;
-  --text-primary: #253444;
-  --text-secondary: #566574;
-  --text-muted: #627180;
-  --accent: #326d9e;
-  --accent-hover: #24547d;
-  --accent-glow: rgba(50, 109, 158, 0.10);
-  --accent-secondary: #326d9e;
-  --border: rgba(37, 52, 68, 0.12);
-  --border-accent: rgba(37, 52, 68, 0.20);
-  --docs-bg: #edf1f4;
-  --docs-surface: #ffffff;
-  --docs-text: #253444;
-  --docs-text-secondary: #566574;
-  --docs-text-muted: #627180;
-  --docs-border: rgba(37, 52, 68, 0.12);
-  --docs-accent: #326d9e;
-  --docs-sidebar-bg: #f5f7f9;
-  --docs-code-bg: #ffffff;
-  --docs-code-border: rgba(37, 52, 68, 0.12);
-}
-
+/* Shared colors and fonts are defined in site-theme.css. */
 body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background: #edf1f4;
-  color: #253444;
+  background: hsl(var(--tod-background));
+  color: hsl(var(--tod-text-primary));
 }
 
 h1, h2, h3, h4, h5, h6 {
   font-family: "IBM Plex Sans", system-ui, sans-serif;
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
 }
 
 ::selection {
-  background: rgba(50, 109, 158, 0.20);
-  color: #253444;
+  background: hsl(var(--tod-accent) / 0.20);
+  color: hsl(var(--tod-text-primary));
 }
 /* ---- Testing banner ---- */
 
 .testing-banner {
-  background: #f5f7f9;
-  border-bottom: 1px solid rgba(37, 52, 68, 0.12);
-  color: #566574;
+  background: hsl(var(--tod-sidebar));
+  border-bottom: 1px solid hsl(var(--tod-text-primary) / 0.12);
+  color: hsl(var(--tod-text-secondary));
 }
 
 .testing-banner strong {
-  color: #9a7a20;
+  color: hsl(var(--tod-warning));
 }
 /* ---- Nav overrides ---- */
 
@@ -90,40 +32,40 @@ h1, h2, h3, h4, h5, h6 {
   background: rgba(234, 231, 222, 0.92);
   backdrop-filter: blur(12px) saturate(180%);
   -webkit-backdrop-filter: blur(12px) saturate(180%);
-  border-bottom: 1px solid rgba(37, 52, 68, 0.12);
+  border-bottom: 1px solid hsl(var(--tod-text-primary) / 0.12);
 }
 
 .nav-logo {
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
 }
 
 .nav-link {
-  color: #566574;
+  color: hsl(var(--tod-text-secondary));
   opacity: 1;
 }
 
 .nav-link:hover {
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
 }
 
 .nav-link--active {
-  color: #326d9e;
+  color: hsl(var(--tod-accent));
 }
 /* ---- Sidebar overrides ---- */
 
 .sidebar-link:hover {
-  background: rgba(50, 109, 158, 0.08);
-  color: #253444;
+  background: hsl(var(--tod-accent) / 0.08);
+  color: hsl(var(--tod-text-primary));
 }
 
 .sidebar-link--active {
-  background: rgba(50, 109, 158, 0.10);
-  color: #326d9e;
+  background: hsl(var(--tod-accent) / 0.10);
+  color: hsl(var(--tod-accent));
 }
 
 .sidebar-link--active:hover {
-  background: rgba(50, 109, 158, 0.14);
-  color: #326d9e;
+  background: hsl(var(--tod-accent) / 0.14);
+  color: hsl(var(--tod-accent));
 }
 
 .docs-search input {
@@ -131,31 +73,31 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .docs-search input:focus {
-  border-color: #326d9e;
-  box-shadow: 0 0 0 3px rgba(50, 109, 158, 0.15);
-  outline: 2px solid #326d9e;
+  border-color: hsl(var(--tod-accent));
+  box-shadow: 0 0 0 3px hsl(var(--tod-accent) / 0.15);
+  outline: 2px solid hsl(var(--tod-accent));
   outline-offset: -2px;
 }
 /* ---- Content overrides ---- */
 
 .docs-content a {
-  color: #326d9e;
-  text-decoration-color: rgba(50, 109, 158, 0.3);
+  color: hsl(var(--tod-accent));
+  text-decoration-color: hsl(var(--tod-accent) / 0.3);
 }
 
 .docs-content a:hover {
-  text-decoration-color: #326d9e;
+  text-decoration-color: hsl(var(--tod-accent));
 }
 /* Code blocks — keep dark for readability */
 
 .docs-content pre {
-  background: #253444;
-  border: 1px solid rgba(37, 52, 68, 0.20);
+  background: hsl(var(--tod-text-primary));
+  border: 1px solid hsl(var(--tod-text-primary) / 0.20);
   border-radius: 2px;
 }
 
 .docs-content pre code {
-  color: #edf1f4;
+  color: hsl(var(--tod-background));
 }
 /* Inline code */
 
@@ -165,17 +107,17 @@ h1, h2, h3, h4, h5, h6 {
 /* Tables */
 
 .docs-content th {
-  background: #f5f7f9;
+  background: hsl(var(--tod-sidebar));
 }
 /* List bullets */
 
 .docs-content ul li::before {
-  background: #326d9e;
+  background: hsl(var(--tod-accent));
 }
 /* Blockquote */
 
 .docs-content blockquote {
-  border-left-color: #326d9e;
+  border-left-color: hsl(var(--tod-accent));
 }
 /* ---- Border radius reductions ---- */
 
@@ -189,18 +131,18 @@ h1, h2, h3, h4, h5, h6 {
 /* ---- Back to top button ---- */
 
 .back-to-top {
-  background: #326d9e;
-  box-shadow: 0 4px 16px rgba(50, 109, 158, 0.3);
+  background: hsl(var(--tod-accent));
+  box-shadow: 0 4px 16px hsl(var(--tod-accent) / 0.3);
   border-radius: 4px;
 }
 
 .back-to-top:hover {
-  box-shadow: 0 6px 24px rgba(50, 109, 158, 0.4);
+  box-shadow: 0 6px 24px hsl(var(--tod-accent) / 0.4);
 }
 /* ---- Focus styles ---- */
 
 .docs-page :focus-visible {
-  outline-color: #326d9e;
+  outline-color: hsl(var(--tod-accent));
 }
 /* ---- Code syntax highlighting — code palette ---- */
 
@@ -213,7 +155,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .docs-content pre .token-comment {
-  color: #627180;
+  color: hsl(var(--tod-text-muted));
   font-style: italic;
 }
 
@@ -222,7 +164,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .docs-content pre .token-number {
-  color: #9a7a20;
+  color: hsl(var(--tod-warning));
 }
 
 .docs-content pre .token-operator {
@@ -230,56 +172,56 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .docs-content pre .token-type {
-  color: #9a7a20;
+  color: hsl(var(--tod-warning));
 }
 
 .docs-content pre .token-variable {
-  color: #edf1f4;
+  color: hsl(var(--tod-background));
 }
 /* ---- Footer overrides ---- */
 
 .site-footer {
-  background: #f5f7f9;
-  border-top: 1px solid rgba(37, 52, 68, 0.12);
+  background: hsl(var(--tod-sidebar));
+  border-top: 1px solid hsl(var(--tod-text-primary) / 0.12);
 }
 
 .footer-brand {
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
 }
 
 .footer-copy {
-  color: #627180;
+  color: hsl(var(--tod-text-muted));
 }
 
 .footer-links a {
-  color: #566574;
+  color: hsl(var(--tod-text-secondary));
 }
 
 .footer-links a:hover {
-  color: #253444;
+  color: hsl(var(--tod-text-primary));
 }
 /* ---- Skip link ---- */
 
 .skip-link {
-  color: #253444;
-  background: #ffffff;
+  color: hsl(var(--tod-text-primary));
+  background: hsl(var(--tod-panel));
 }
 /* ---- Scrollbar ---- */
 
 .docs-page {
-  scrollbar-color: #627180 rgba(37, 52, 68, 0.12);
+  scrollbar-color: hsl(var(--tod-text-muted)) hsl(var(--tod-text-primary) / 0.12);
 }
 
 .docs-page::-webkit-scrollbar-track {
-  background: rgba(37, 52, 68, 0.06);
+  background: hsl(var(--tod-text-primary) / 0.06);
 }
 
 .docs-page::-webkit-scrollbar-thumb {
-  background: #627180;
+  background: hsl(var(--tod-text-muted));
 }
 
 .docs-page::-webkit-scrollbar-thumb:hover {
-  background: #566574;
+  background: hsl(var(--tod-text-secondary));
 }
 /* ---- Mobile sidebar overlay ---- */
 

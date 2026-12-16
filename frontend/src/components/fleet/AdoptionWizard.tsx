@@ -112,8 +112,8 @@ function StepIndicator({ currentStep }: { currentStep: number }) {
               <div
                 className={cn(
                   'flex items-center justify-center w-7 h-7 rounded-full text-xs font-medium',
-                  isActive && 'bg-accent text-white',
-                  isComplete && 'bg-success text-white',
+                  isActive && 'bg-accent text-primary-foreground',
+                  isComplete && 'bg-success text-primary-foreground',
                   !isActive && !isComplete && 'bg-elevated text-text-muted',
                 )}
               >

@@ -2,7 +2,7 @@
  * Topology page route -- /_authenticated/topology
  *
  * Renders a full-height reactflow network topology map for the user's tenant.
- * Uses the global org selector in the header for tenant context.
+ * Uses the organization selector in the sidebar for tenant context.
  */
 
 import { createFileRoute } from '@tanstack/react-router'
@@ -24,7 +24,7 @@ function TopologyPage() {
   const tenantId = isSuper ? (selectedTenantId ?? '') : (user?.tenant_id ?? '')
 
   return (
-    <div className="flex flex-col h-[calc(100vh-3rem)]">
+    <div className="flex flex-col h-[calc(100dvh-10rem)] lg:h-[calc(100dvh-7rem)] min-h-[430px]">
       {/* Header */}
       <div className="flex-shrink-0 px-4 pt-4 pb-3 space-y-3">
         {/* Breadcrumb */}
@@ -49,7 +49,7 @@ function TopologyPage() {
           <div className="flex flex-col items-center justify-center h-full">
             <Building2 className="h-8 w-8 text-text-muted mb-3" />
             <p className="text-sm text-text-muted">
-              Select an organization from the header to view the network topology.
+              Select an organization from the sidebar to view the network topology.
             </p>
           </div>
         )}

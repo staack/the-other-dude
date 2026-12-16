@@ -19,6 +19,10 @@ RUN npm ci --ignore-scripts
 # Note: skip tsc type-check in Docker build (esbuild handles transpilation).
 # Run `npm run build` locally or in CI for full type-checking.
 COPY frontend/ .
+# Optional lab identification. Standard builds use package.json and the regular login.
+ARG VITE_BUILD_VERSION
+ARG VITE_PREVIEW_LABEL
+ARG VITE_PREVIEW_LEGACY_LOGIN
 RUN npx vite build
 
 # Stage 2: runtime — nginx serving static SPA files

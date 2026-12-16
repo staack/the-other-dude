@@ -11,7 +11,7 @@ const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 
 // https://vite.dev/config/
 export default defineConfig({
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version),
+    __APP_VERSION__: JSON.stringify(process.env.VITE_BUILD_VERSION || pkg.version),
   },
   plugins: [
     TanStackRouterVite({ target: 'react', autoCodeSplitting: true }),

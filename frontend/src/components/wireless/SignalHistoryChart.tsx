@@ -61,7 +61,7 @@ export function SignalHistoryChart({ tenantId, deviceId, macAddress }: SignalHis
               className={cn(
                 'px-2 py-0.5 text-[10px] font-medium rounded transition-colors',
                 range === r
-                  ? 'bg-accent text-white'
+                  ? 'bg-accent text-primary-foreground'
                   : 'bg-elevated text-text-muted hover:text-text-secondary',
               )}
             >
@@ -86,9 +86,9 @@ export function SignalHistoryChart({ tenantId, deviceId, macAddress }: SignalHis
             <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
 
             {/* Color band reference areas */}
-            <ReferenceArea y1={-65} y2={0} fill="#22c55e" fillOpacity={0.05} />
-            <ReferenceArea y1={-80} y2={-65} fill="#eab308" fillOpacity={0.05} />
-            <ReferenceArea y1={-100} y2={-80} fill="#ef4444" fillOpacity={0.05} />
+            <ReferenceArea y1={-65} y2={0} fill="hsl(var(--success))" fillOpacity={0.05} />
+            <ReferenceArea y1={-80} y2={-65} fill="hsl(var(--warning))" fillOpacity={0.05} />
+            <ReferenceArea y1={-100} y2={-80} fill="hsl(var(--error))" fillOpacity={0.05} />
 
             <XAxis
               dataKey="label"

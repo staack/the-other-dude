@@ -23,7 +23,7 @@ function triggerBadgeClass(type: ConfigBackupEntry['trigger_type']) {
     case 'checkpoint':
       return 'border-accent/50 bg-accent/10 text-accent'
     case 'config-change':
-      return 'border-orange-500/50 bg-orange-500/10 text-orange-500'
+      return 'border-chart-2/50 bg-chart-2/10 text-chart-2'
     default:
       return 'border-muted bg-muted/10 text-text-muted'
   }

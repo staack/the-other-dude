@@ -10,6 +10,10 @@ the chaos of juggling WinBox sessions and SSH terminals across hundreds of route
 with a single, centralized web interface -- fleet visibility, configuration management,
 real-time monitoring, and zero-knowledge security, all self-hosted on your infrastructure.
 
+## 9.13.0
+
+The [operations workspace](docs/USER-GUIDE.md#operations-workspace) adds Line map, Shift log and Scope. Beacon and Sonar share the same layout in the portal and on the website. See the [design and review notes](docs/DESIGN.md).
+
 ---
 
 ## Key Features
@@ -60,7 +64,7 @@ Web UI
 
 ---
 
-**Upgrading to 9.12.5?** Follow the [upgrade guide](docs/DEPLOYMENT.md#updating). Sites on 9.12.4 can keep their existing storage. Older releases require additional migration steps. Scheduled SSH backups now skip SNMP devices while monitoring continues.
+**Upgrading to 9.13.0?** Follow the [upgrade guide](docs/DEPLOYMENT.md#updating). Sites on 9.12.4 or 9.12.5 can keep their existing storage. Older releases require additional migration steps. Scheduled SSH backups skip SNMP devices while monitoring continues.
 
 ## Quick Start
 
@@ -68,7 +72,7 @@ For a new install, use Git, Python 3.10+ and Docker with BuildKit and Compose v2
 
 ```bash
 # Clone and run the setup wizard
-git clone --branch v9.12.5 --depth 1 https://github.com/staack/the-other-dude.git && cd the-other-dude
+git clone --branch v9.13.0 --depth 1 https://github.com/staack/the-other-dude.git && cd the-other-dude
 python3 setup.py
 ```
 

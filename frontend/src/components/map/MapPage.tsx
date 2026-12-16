@@ -77,7 +77,7 @@ export function MapPage() {
   }
 
   return (
-    <div className="flex flex-col" style={{ height: 'calc(100vh - 6rem)' }}>
+    <div className="flex flex-col" style={{ height: 'max(420px, calc(100dvh - 10rem))' }}>
       {/* Toolbar */}
       <div className="flex items-center justify-between px-4 py-2 border-b border-border bg-sidebar shrink-0">
         <div className="flex items-center gap-3">

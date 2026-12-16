@@ -110,7 +110,7 @@ export function AlertRulesTab({ tenantId, siteId, sectorId }: AlertRulesTabProps
                       aria-label={rule.enabled ? 'Disable rule' : 'Enable rule'}
                     >
                       <span
-                        className={`block w-3 h-3 rounded-full bg-white transition-transform absolute top-0.5 ${
+                        className={`block w-3 h-3 rounded-full bg-primary-foreground transition-transform absolute top-0.5 ${
                           rule.enabled ? 'translate-x-4' : 'translate-x-0.5'
                         }`}
                       />

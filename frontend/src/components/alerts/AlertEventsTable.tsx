@@ -56,7 +56,7 @@ export function AlertEventsTable({ tenantId, siteId }: AlertEventsTableProps) {
               className={cn(
                 'px-2 py-0.5 text-[10px] font-medium rounded transition-colors capitalize',
                 filter === f
-                  ? 'bg-accent text-white'
+                  ? 'bg-accent text-primary-foreground'
                   : 'bg-elevated text-text-muted hover:text-text-secondary',
               )}
             >

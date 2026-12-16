@@ -28,9 +28,17 @@ You can always add more organizations and devices later from the sidebar.
 
 ## Navigation
 
-TOD uses a collapsible sidebar organized into task-based sections. Press `[` to toggle the sidebar between expanded (240px) and collapsed (48px) views. On mobile, the sidebar opens as an overlay.
+TOD uses a collapsible sidebar organized into task-based sections. Press `[` to toggle the sidebar between expanded and collapsed views. On mobile, the sidebar opens as an overlay.
 
-The sidebar footer contains the theme toggle (dark/light), connection status indicator, logout button, and UI scale selector. For super_admin users, the tenant selector is in the sidebar header.
+The sidebar footer contains the connection status indicator, logout button, and UI scale selector. For super_admin users, the tenant selector is in the sidebar header.
+
+### Operations workspace
+
+Use the header to move between three views of a device. Choose an organization in the sidebar first if you administer multiple organizations. Use the device selector to change devices. The logo returns to Overview. On a phone, use the top-left menu button to open the sidebar.
+
+- **Line map** shows discovered links. Select a node or device name to inspect its address, most recent contact and last recorded CPU and memory. Double-click a node to open device details. The subnet control reveals inferred links between devices sharing a subnet. The topology can be cached for five minutes. The fleet list refreshes every 30 seconds. **Needs review** lists devices whose status is anything other than online.
+- **Shift log** shows up to 50 recent alerts for the selected device. Select an alert, edit the draft and choose **Copy handoff**. Editing the draft leaves the alert unchanged. Copy before switching alerts, devices or views. The draft exists only in the current view and is never sent to another operator automatically.
+- **Scope** shows CPU and memory alongside receive and transmit rates for one interface. Choose 1, 6 or 24 hours. Hover over either chart to align readings. Gaps mean no measurement was recorded. Use **Refresh** to advance the end time.
 
 ### Operate
 
@@ -63,7 +71,7 @@ The sidebar footer contains the theme toggle (dark/light), connection status ind
 | **Maintenance** | Schedule maintenance windows to suppress alerts during planned work. |
 | **Settings** | System configuration and profile settings. |
 | **Audit Log** | Immutable, append-only log of all operations -- configuration changes, logins, user management, and admin actions. |
-| **Reports** | Generate and export PDF reports: fleet summary, device health, compliance, and SLA. |
+| **Reports** | Download inventory, metrics, alert history and change logs as PDF or CSV. |
 
 ---
 
@@ -184,16 +192,16 @@ Schedule maintenance periods to suppress alerts during planned work:
 
 ## Reports
 
-Generate PDF reports from the Reports page. Four report types are available:
+Open Reports and select a report for the current organization. Device Inventory always shows the current fleet. For other reports, choose a start and end date.
 
 | Report | Content |
 |--------|---------|
-| **Fleet Summary** | Overall fleet health, device counts by status, top alerts, and aggregate statistics. |
-| **Device Health** | Per-device detailed report with hardware info, resource trends, and recent events. |
-| **Compliance** | Security posture audit -- firmware versions, default credentials, firewall policy checks. |
-| **SLA** | Uptime and availability metrics over a selected period with percentage calculations. |
+| **Device Inventory** | A snapshot of the selected organization’s devices and their current status. |
+| **Metrics Summary** | Resource usage by device over the selected dates. |
+| **Alert History** | Alerts and their severity, start time and resolution. |
+| **Change Log** | Recorded management actions from the organization’s audit log. |
 
-Reports are generated as downloadable PDFs using server-side rendering.
+Select PDF for a printable report or CSV for a spreadsheet, then use the download button. Both dates are inclusive and use UTC. To review one day, use the same date in both fields.
 
 ---
 
@@ -229,12 +237,7 @@ Device credentials (RouterOS username/password) are encrypted at rest and only d
 
 ## Theme & UI Scale
 
-TOD supports dark and light modes:
-
-- **Dark mode** (default) uses the Midnight Slate palette.
-- **Light mode** provides a clean, high-contrast alternative.
-- Toggle using the theme button in the **sidebar footer**, or let the portal follow your system preference.
-- The command palette and all UI components adapt to the active theme.
+Choose **Beacon** (sun) for light mode or **Sonar** (moon) for dark mode on the sign-in page or in the header. The initial mode follows your system preference. Your choice is saved in this browser. The public website and the installed portal remember their settings separately.
 
 A **UI scale selector** is available in the sidebar footer with three options: 100%, 110%, and 125%. This adjusts the base font size and layout density across the entire interface. Your preference is saved per browser.
 

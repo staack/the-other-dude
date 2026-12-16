@@ -135,7 +135,7 @@ export function EntryForm({ open, onClose, mode, entry, columns, onSubmit }: Ent
             isIpLike(originalValue) ? '0.0.0.0/0' : isNumeric(originalValue) ? '0' : ''
           }
           type={isNumeric(originalValue) && !isIpLike(originalValue) ? 'number' : 'text'}
-          className="h-7 text-xs bg-elevated/50 border-border font-mono"
+          className="h-9 text-sm bg-elevated/50 border-border font-mono"
         />
       </div>
     )

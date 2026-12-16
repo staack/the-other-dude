@@ -2,15 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#143cbd">
+  <script src="appearance.js?v=913"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Documentation — The Other Dude | Source-Available MikroTik Fleet Management Setup, API & Architecture Guide</title>
   <meta name="description" content="Complete documentation for The Other Dude, a source-available MikroTik fleet management platform. Installation guide, API reference, architecture overview, security model, and configuration management for MSPs.">
   <meta name="keywords" content="MikroTik documentation, RouterOS fleet management guide, MSP network management setup, MikroTik API, RouterOS configuration management, open source MikroTik management, self-hosted MikroTik">
   <meta name="robots" content="index, follow">
   <meta name="google-site-verification" content="d2QVuWrLJlzOQPnA-SAJuvajEHGYbusvJ4eDdZbWSBU">
-  <meta name="theme-color" content="#edf1f4">
+
   <link rel="canonical" href="https://theotherdude.net/docs.html">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='2' y='2' width='60' height='60' rx='8' fill='none' stroke='%23326d9e' stroke-width='2'/><rect x='6' y='6' width='52' height='52' rx='5' fill='none' stroke='%23edf1f4' stroke-width='1.5'/><rect x='8' y='8' width='48' height='48' rx='4' fill='%23326d9e' opacity='0.15'/><path d='M32 8 L56 32 L32 56 L8 32 Z' fill='none' stroke='%23326d9e' stroke-width='2'/><path d='M32 13 L51 32 L32 51 L13 32 Z' fill='none' stroke='%23edf1f4' stroke-width='1.5'/><path d='M32 18 L46 32 L32 46 L18 32 Z' fill='%23326d9e'/><path d='M32 19 L38 32 L32 45 L26 32 Z' fill='%23627180'/><path d='M19 32 L32 26 L45 32 L32 38 Z' fill='%23edf1f4'/><circle cx='32' cy='32' r='5' fill='%23326d9e'/><circle cx='32' cy='32' r='2.5' fill='%23627180'/><path d='M10 10 L16 10 L10 16 Z' fill='%23627180' opacity='0.7'/><path d='M54 10 L54 16 L48 10 Z' fill='%23627180' opacity='0.7'/><path d='M10 54 L16 54 L10 48 Z' fill='%23627180' opacity='0.7'/><path d='M54 54 L48 54 L54 48 Z' fill='%23627180' opacity='0.7'/></svg>">
+
 
   <!-- Open Graph -->
   <meta property="og:type" content="article">
@@ -27,11 +30,11 @@
   <meta name="twitter:description" content="Complete documentation for The Other Dude MikroTik fleet management platform. Installation, API reference, architecture, and security.">
   <meta name="twitter:image" content="https://theotherdude.net/assets/og-image.png">
 
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=913" />
   <script src="script.js?v=4" defer></script>
 
-  <link rel="stylesheet" href="documentation.css?v=1">
-  <link rel="stylesheet" href="site-theme.css?v=1">
+  <link rel="stylesheet" href="documentation.css?v=913">
+  <link rel="stylesheet" href="site-theme.css?v=913">
 </head>
 <body class="docs-page">
 
@@ -48,21 +51,9 @@
   <nav class="site-nav site-nav--light" aria-label="Main navigation">
     <div class="nav-inner container">
       <a href="index.html" class="nav-logo">
-        <svg class="nav-logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" aria-hidden="true">
-          <rect x="2" y="2" width="60" height="60" rx="8" fill="none" stroke="#326d9e" stroke-width="2"/>
-          <rect x="6" y="6" width="52" height="52" rx="5" fill="none" stroke="#edf1f4" stroke-width="1.5"/>
-          <rect x="8" y="8" width="48" height="48" rx="4" fill="#326d9e" opacity="0.15"/>
-          <path d="M32 8 L56 32 L32 56 L8 32 Z" fill="none" stroke="#326d9e" stroke-width="2"/>
-          <path d="M32 13 L51 32 L32 51 L13 32 Z" fill="none" stroke="#edf1f4" stroke-width="1.5"/>
-          <path d="M32 18 L46 32 L32 46 L18 32 Z" fill="#326d9e"/>
-          <path d="M32 19 L38 32 L32 45 L26 32 Z" fill="#627180"/>
-          <path d="M19 32 L32 26 L45 32 L32 38 Z" fill="#edf1f4"/>
-          <circle cx="32" cy="32" r="5" fill="#326d9e"/>
-          <circle cx="32" cy="32" r="2.5" fill="#627180"/>
-          <path d="M10 10 L16 10 L10 16 Z" fill="#627180" opacity="0.7"/>
-          <path d="M54 10 L54 16 L48 10 Z" fill="#627180" opacity="0.7"/>
-          <path d="M10 54 L16 54 L10 48 Z" fill="#627180" opacity="0.7"/>
-          <path d="M54 54 L48 54 L54 48 Z" fill="#627180" opacity="0.7"/>
+        <svg class="nav-logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="32" height="32" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="2.8" d="M20 2 38 20 20 38 2 20Z M20 9 31 20 20 31 9 20Z"/>
+          <path fill="currentColor" d="m20 13 2.7 4.3L27 20l-4.3 2.7L20 27l-2.7-4.3L13 20l4.3-2.7z"/>
         </svg>
         <span>The Other Dude</span>
       </a>
@@ -99,6 +90,7 @@
         <a href="#multi-tenancy" class="sidebar-link" data-section="multi-tenancy">Multi-Tenancy</a>
 
         <p class="sidebar-section-title">User Guide</p>
+        <a href="#operations-workspace" class="sidebar-link" data-section="operations-workspace">Operations workspace</a>
         <a href="#first-login" class="sidebar-link" data-section="first-login">First Login</a>
         <a href="#navigation" class="sidebar-link" data-section="navigation">Navigation</a>
         <a href="#device-management" class="sidebar-link" data-section="device-management">Device Management</a>
@@ -175,7 +167,7 @@
         <h2>Quick Start</h2>
         <p>For a new installation, use Git, Python 3.10+ and Docker with BuildKit and Compose v2. If you already run TOD, start with the <a href="#updating-tod">upgrade checklist</a>.</p>
         <pre><code># Clone and run the setup wizard
-git clone --branch v9.12.5 --depth 1 https://github.com/staack/the-other-dude.git
+git clone --branch v9.13.0 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py</code></pre>
 
@@ -219,7 +211,7 @@ python3 setup.py</code></pre>
         </ul>
 
         <h3>Production setup and verification</h3>
-        <p>Use the <a href="#quickstart">setup wizard</a> for a fresh install. Run <code>python3 setup.py --help</code> for unattended options. Smaller hosts can <a href="https://github.com/staack/the-other-dude/blob/v9.12.5/docs/DEPLOYMENT.md#dependency-images">preload verified dependency images</a> from a build host of the same architecture.</p>
+        <p>Use the <a href="#quickstart">setup wizard</a> for a fresh install. Run <code>python3 setup.py --help</code> for unattended options. Smaller hosts can <a href="https://github.com/staack/the-other-dude/blob/v9.13.0/docs/DEPLOYMENT.md#dependency-images">preload verified dependency images</a> from a build host of the same architecture.</p>
         <p>Protect <code>.env.prod</code>, the generated database initialization SQL and the OpenBao recovery material. Restrict access to the published frontend and API ports. Use an HTTPS reverse proxy for sign-in.</p>
         <pre><code>docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod ps -a
 curl -fsS http://localhost:8001/health
@@ -277,7 +269,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         <p>To change storage locations, edit the volume mounts in <code>docker-compose.yml</code>.</p>
 
         <h3>Backup and restore</h3>
-        <p>Back up the database, Git store, OpenBao Raft volume and protected environment file together. Never remove volumes when stopping the stack. Run <code>./scripts/backup.sh</code> and store the printed SHA-256 independently. OpenBao stops briefly during backup. Follow the <a href="https://github.com/staack/the-other-dude/blob/v9.12.5/docs/DEPLOYMENT.md#backup-and-restore">restore procedure</a> on isolated storage. Verify a historical credential and an older configuration decrypt.</p>
+        <p>Back up the database, Git store, OpenBao Raft volume and protected environment file together. Never remove volumes when stopping the stack. Run <code>./scripts/backup.sh</code> and store the printed SHA-256 independently. OpenBao stops briefly during backup. Follow the <a href="https://github.com/staack/the-other-dude/blob/v9.13.0/docs/DEPLOYMENT.md#backup-and-restore">restore procedure</a> on isolated storage. Verify a historical credential and an older configuration decrypt.</p>
         <h3>Resource Limits</h3>
         <p>Container memory limits are enforced in <code>docker-compose.prod.yml</code> to prevent OOM crashes:</p>
         <table>
@@ -377,7 +369,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
           <li><strong>Stack:</strong> React 19, TypeScript, TanStack Router (file-based routing), TanStack Query (data fetching), Tailwind CSS 3.4, Vite</li>
           <li><strong>Production:</strong> Static build served by nginx on port 80 (exposed as port 3000)</li>
           <li><strong>Development:</strong> Vite dev server with hot module replacement</li>
-          <li><strong>Design system:</strong> Geist Sans + Geist Mono fonts, HSL color tokens via CSS custom properties, class-based dark/light mode</li>
+          <li><strong>Design system:</strong> Space Grotesk headings, IBM Plex Sans controls, IBM Plex Mono technical values and shared Beacon and Sonar color variables</li>
           <li><strong>Real-time:</strong> Server-Sent Events (SSE) for live device status updates, alerts, and operation progress</li>
           <li><strong>Client-side encryption:</strong> SRP-6a authentication flow with 2SKD key derivation; Emergency Kit PDF generation</li>
           <li><strong>UX features:</strong> Command palette (<kbd>Cmd+K</kbd>), Framer Motion page transitions, collapsible sidebar, skeleton loaders</li>
@@ -426,7 +418,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
             <tr><td><code>topology</code></td><td>Network topology (ReactFlow data)</td></tr>
             <tr><td><code>sse</code></td><td>Server-Sent Events streams</td></tr>
             <tr><td><code>audit_logs</code></td><td>Immutable audit trail</td></tr>
-            <tr><td><code>reports</code></td><td>PDF report generation (Jinja2 + WeasyPrint)</td></tr>
+            <tr><td><code>reports</code></td><td>PDF (Jinja2 + WeasyPrint) and CSV exports</td></tr>
             <tr><td><code>api_keys</code></td><td>API key management (<code>mktp_</code> prefix)</td></tr>
             <tr><td><code>maintenance_windows</code></td><td>Scheduled maintenance with alert suppression</td></tr>
             <tr><td><code>remote_access</code></td><td>WinBox tunnel and SSH terminal session management</td></tr>
@@ -456,7 +448,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
 
         <h3>PostgreSQL 17 + TimescaleDB</h3>
         <ul>
-          <li><strong>Image:</strong> <code>tod-local/postgres:9.12.5</code> (TimescaleDB 2.32.3 on PostgreSQL 17)</li>
+          <li><strong>Image:</strong> <code>tod-local/postgres:9.13.0</code> (TimescaleDB 2.32.3 on PostgreSQL 17)</li>
           <li><strong>Row-Level Security (RLS):</strong> Enforces tenant isolation at the database level. All data tables have a <code>tenant_id</code> column; RLS policies filter by <code>current_setting('app.tenant_id')</code></li>
           <li><strong>Database roles:</strong>
             <ul>
@@ -473,7 +465,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
 
         <h3>Redis</h3>
         <ul>
-          <li><strong>Image:</strong> <code>tod-local/redis:9.12.5</code></li>
+          <li><strong>Image:</strong> <code>tod-local/redis:9.13.0</code></li>
           <li>Distributed locking for the Go poller (prevents concurrent polling of the same device)</li>
           <li>Rate limiting for login and refresh (5 and 10 requests per minute per IP, respectively)</li>
           <li>Credential cache for OpenBao Transit responses</li>
@@ -492,7 +484,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
 
         <h3>OpenBao (HashiCorp Vault fork)</h3>
         <ul>
-          <li><strong>Image:</strong> <code>tod-local/openbao:9.12.5</code> (OpenBao 2.7.3, single-node Raft)</li>
+          <li><strong>Image:</strong> <code>tod-local/openbao:9.13.0</code> (OpenBao 2.7.3, single-node Raft)</li>
           <li><strong>Transit secrets engine:</strong> Provides envelope encryption for device credentials at rest</li>
           <li><strong>Per-tenant keys:</strong> Each tenant gets a dedicated Transit encryption key</li>
           <li><strong>Memory limit:</strong> 256 MB</li>
@@ -673,6 +665,18 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
       <!--  USER GUIDE                                                  -->
       <!-- ============================================================ -->
 
+      <section id="operations-workspace">
+        <h2>Operations workspace</h2>
+        <p>The <a href="index.html#screenshots">three views</a> show the same example network.</p>
+        <p>Choose Beacon for light mode or Sonar for dark mode in the header. The portal and website remember their appearance separately. On a phone, look for the sun and moon icons.</p>
+        <p>In the portal, select an organization first if you manage several. Choose a device and use the header to move between views.</p>
+        <ul>
+          <li><strong>Line map</strong> shows discovered links and the selected device’s most recent readings. Enable Subnet to see inferred connections. Topology can be cached for five minutes.</li>
+          <li><strong>Shift log</strong> shows the latest 50 alerts for the device. Select an alert and copy your handoff before leaving the view. Drafts are temporary.</li>
+          <li><strong>Scope</strong> aligns CPU and memory with interface traffic over 1, 6 or 24 hours. Missing samples leave gaps. Choose Refresh to advance the time range.</li>
+        </ul>
+      </section>
+
       <!-- FIRST LOGIN -->
       <section id="first-login">
         <h2>First Login</h2>
@@ -697,7 +701,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
       <!-- NAVIGATION -->
       <section id="navigation">
         <h2>Navigation</h2>
-        <p>TOD uses a collapsible sidebar with four sections. Press <kbd>[</kbd> to toggle the sidebar between expanded (240px) and collapsed (48px) views. On mobile, the sidebar opens as an overlay.</p>
+        <p>TOD uses a collapsible sidebar with four sections. Press <kbd>[</kbd> to toggle the sidebar between expanded and collapsed views. On mobile, the sidebar opens as an overlay.</p>
 
         <h3>Fleet</h3>
         <table>
@@ -739,7 +743,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
             <tr><td><strong>Alert Rules</strong></td><td>Define threshold-based alert rules on device metrics with configurable severity and notification channels.</td></tr>
             <tr><td><strong>Audit Trail</strong></td><td>Immutable, append-only log of all operations &mdash; configuration changes, logins, user management, and admin actions.</td></tr>
             <tr><td><strong>Transparency</strong></td><td>KMS access event dashboard showing encryption key usage across your organization (admin only).</td></tr>
-            <tr><td><strong>Reports</strong></td><td>Generate and export PDF reports: fleet summary, device health, compliance, and SLA.</td></tr>
+            <tr><td><strong>Reports</strong></td><td>Download inventory, metrics, alert history and change logs as PDF or CSV.</td></tr>
           </tbody>
         </table>
 
@@ -752,7 +756,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
             <tr><td><strong>Users</strong></td><td>User management with role-based access control (RBAC). Assign roles: super_admin, admin, operator, viewer.</td></tr>
             <tr><td><strong>Organizations</strong></td><td>Create and manage tenants for multi-tenant MSP operation. Each tenant has isolated data via PostgreSQL row-level security.</td></tr>
             <tr><td><strong>API Keys</strong></td><td>Generate and manage programmatic access tokens (prefixed <code>mktp_</code>) with operator-level permissions.</td></tr>
-            <tr><td><strong>Settings</strong></td><td>System configuration, theme toggle (dark/light), and profile settings.</td></tr>
+            <tr><td><strong>Settings</strong></td><td>System configuration and profile settings.</td></tr>
             <tr><td><strong>About</strong></td><td>Platform version, feature summary, and project information.</td></tr>
           </tbody>
         </table>
@@ -961,19 +965,19 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
       <!-- REPORTS -->
       <section id="reports">
         <h2>Reports</h2>
-        <p>Generate PDF reports from the Reports page. Four report types are available:</p>
+        <p>Open Reports and select a report for the current organization. Device Inventory always shows the current fleet. For other reports, choose a start and end date.</p>
         <table>
           <thead>
             <tr><th>Report</th><th>Content</th></tr>
           </thead>
           <tbody>
-            <tr><td><strong>Fleet Summary</strong></td><td>Overall fleet health, device counts by status, top alerts, and aggregate statistics.</td></tr>
-            <tr><td><strong>Device Health</strong></td><td>Per-device detailed report with hardware info, resource trends, and recent events.</td></tr>
-            <tr><td><strong>Compliance</strong></td><td>Security posture audit &mdash; firmware versions, default credentials, firewall policy checks.</td></tr>
-            <tr><td><strong>SLA</strong></td><td>Uptime and availability metrics over a selected period with percentage calculations.</td></tr>
+            <tr><td><strong>Device Inventory</strong></td><td>A snapshot of the selected organization’s devices and their current status.</td></tr>
+            <tr><td><strong>Metrics Summary</strong></td><td>Resource usage by device over the selected dates.</td></tr>
+            <tr><td><strong>Alert History</strong></td><td>Alerts and their severity, start time and resolution.</td></tr>
+            <tr><td><strong>Change Log</strong></td><td>Recorded management actions from the organization’s audit log.</td></tr>
           </tbody>
         </table>
-        <p>Reports are generated as downloadable PDFs using server-side rendering (Jinja2 + WeasyPrint).</p>
+        <p>Select PDF for a printable report or CSV for a spreadsheet, then use the download button. Both dates are inclusive and use UTC. To review one day, use the same date in both fields.</p>
       </section>
 
       <!-- ============================================================ -->
@@ -1203,7 +1207,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
             <tr><td>Topology</td><td><code>/api/topology/*</code></td><td>Network topology map data</td></tr>
             <tr><td>SSE</td><td><code>/api/sse/*</code></td><td>Server-Sent Events for real-time updates</td></tr>
             <tr><td>Audit Logs</td><td><code>/api/audit-logs/*</code></td><td>Immutable audit trail</td></tr>
-            <tr><td>Reports</td><td><code>/api/reports/*</code></td><td>PDF report generation (Jinja2 + WeasyPrint)</td></tr>
+            <tr><td>Reports</td><td><code>/api/reports/*</code></td><td>PDF (Jinja2 + WeasyPrint) and CSV exports</td></tr>
             <tr><td>API Keys</td><td><code>/api/api-keys/*</code></td><td>API key CRUD</td></tr>
             <tr><td>Maintenance Windows</td><td><code>/api/maintenance-windows/*</code></td><td>Scheduled maintenance window management</td></tr>
             <tr><td>Remote Access</td><td><code>/api/tenants/{id}/devices/{id}/remote-access/*</code></td><td>WinBox tunnel and SSH terminal session management</td></tr>
@@ -1236,7 +1240,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
           <li>Browser clients use <code>?cookie_only=true</code> at login or verification. Call <code>POST /api/auth/refresh</code> with the HttpOnly refresh cookie and no body.</li>
           <li>Use <code>Authorization: Bearer &lt;access_token&gt;</code> for API requests and <code>POST /api/auth/logout</code> to clear the session cookie.</li>
         </ul>
-        <p>Default lifetimes are 15 minutes for access tokens and 7 days for refresh tokens. See the <a href="https://github.com/staack/the-other-dude/blob/v9.12.5/docs/API.md#authentication">API reference</a> for non-browser clients.</p>
+        <p>Default lifetimes are 15 minutes for access tokens and 7 days for refresh tokens. See the <a href="https://github.com/staack/the-other-dude/blob/v9.13.0/docs/API.md#authentication">API reference</a> for non-browser clients.</p>
 
         <h3>API Key Authentication</h3>
         <ul>
@@ -1312,7 +1316,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
           </thead>
           <tbody>
             <tr><td><code>APP_NAME</code></td><td><code>TOD - The Other Dude</code></td><td>Application display name</td></tr>
-            <tr><td><code>APP_VERSION</code></td><td><code>9.12.5</code></td><td>Semantic version string</td></tr>
+            <tr><td><code>APP_VERSION</code></td><td><code>9.13.0</code></td><td>Semantic version string</td></tr>
             <tr><td><code>ENVIRONMENT</code></td><td><code>dev</code></td><td>Runtime environment: <code>dev</code>, <code>staging</code>, or <code>production</code></td></tr>
             <tr><td><code>DEBUG</code></td><td><code>false</code></td><td>Enable debug mode</td></tr>
             <tr><td><code>CORS_ORIGINS</code></td><td><code>http://localhost:3000,...</code></td><td>Comma-separated list of allowed CORS origins</td></tr>
@@ -1423,17 +1427,17 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         <h3 id="wireless-monitoring-states">Wireless monitoring states</h3>
         <p>Monitor &gt; Wireless retains radio cards and client-count charts for zero-client readings. It says &ldquo;No wireless clients connected&rdquo; only when every latest radio reading reports zero. Empty telemetry says &ldquo;No wireless monitoring data available yet&rdquo;; a failed request shows a loading error. Missing telemetry does not establish that a device has no radios or clients. If no readings arrive, check that the running poller is updated and inspect its wireless collection errors.</p>
 
-        <h3 id="updating-tod">Updating TOD (9.12.5)</h3>
-        <p><strong>Plan a maintenance window.</strong> Read the <a href="https://github.com/staack/the-other-dude/blob/v9.12.5/docs/DEPLOYMENT.md#updating">full upgrade procedure</a> before starting new containers.</p>
-        <p><strong>From 9.12.4</strong>, back up the site, prepare the matching local dependency images and update the application images and Compose files. Keep the existing volumes and credentials. No new database migration is required. The API and poller now skip scheduled SSH backups for SNMP devices. Check that their metrics continue to arrive.</p>
+        <h3 id="updating-tod">Updating TOD (9.13.0)</h3>
+        <p><strong>Plan a maintenance window.</strong> Read the <a href="https://github.com/staack/the-other-dude/blob/v9.13.0/docs/DEPLOYMENT.md#updating">full upgrade procedure</a> before starting new containers.</p>
+        <p><strong>From 9.12.4 or 9.12.5</strong>, back up the site, prepare the matching local dependency images and update the application images and Compose files. Keep the existing volumes and credentials. No new database migration is required. The API and poller skip scheduled SSH backups for SNMP devices. Check that their metrics continue to arrive.</p>
         <p><strong>From earlier versions</strong>, complete these storage and credential changes first.</p>
         <ol>
           <li>Rehearse on copies. Prepare the local dependency images, stop writers and preserve the old images, environment file, Git store, database, OpenBao data and unseal key. Keep the originals for rollback.</li>
-          <li>In the new checkout, run <code>python3 scripts/upgrade_env.py .env.prod</code> on the deployment copy before any Compose command. Set <code>TOD_VERSION=9.12.5</code>. Check the database URLs and separate NATS credentials.</li>
+          <li>In the new checkout, run <code>python3 scripts/upgrade_env.py .env.prod</code> on the deployment copy before any Compose command. Set <code>TOD_VERSION=9.13.0</code>. Check the database URLs and separate NATS credentials.</li>
           <li>For bundled services, migrate a stopped OpenBao file-store copy to a new Raft volume and set <code>TOD_OPENBAO_DATA_VOLUME</code>. Update TimescaleDB on PostgreSQL 17. Check retention schedules before testing historical data.</li>
           <li>Check migrations 043 and 044, restore a fresh backup separately and verify historical decryption. Confirm API readiness and polling before reopening access. Roll back with the original data and matching images if needed.</li>
         </ol>
-        <p>The Go poller pins the device fingerprint on first use and rejects later mismatches. For API-run SSH jobs, verify host keys independently and install them in <code>docker-data/ssh-trust/known_hosts</code>. Approve tenant notification origins in <code>NOTIFICATION_DESTINATIONS</code> and site networks in <code>TOD_VPN_SITE_ROUTES</code>. Test existing channels and routes. See the <a href="https://github.com/staack/the-other-dude/blob/v9.12.5/docs/DEPLOYMENT.md#trust-settings-for-the-9124-security-patch">trust settings</a> and <a href="https://github.com/staack/the-other-dude/blob/v9.12.5/infrastructure/helm/README.md">Helm checklist</a>.</p>
+        <p>The Go poller pins the device fingerprint on first use and rejects later mismatches. For API-run SSH jobs, verify host keys independently and install them in <code>docker-data/ssh-trust/known_hosts</code>. Approve tenant notification origins in <code>NOTIFICATION_DESTINATIONS</code> and site networks in <code>TOD_VPN_SITE_ROUTES</code>. Test existing channels and routes. See the <a href="https://github.com/staack/the-other-dude/blob/v9.13.0/docs/DEPLOYMENT.md#trust-settings-for-the-9124-security-patch">trust settings</a> and <a href="https://github.com/staack/the-other-dude/blob/v9.13.0/infrastructure/helm/README.md">Helm checklist</a>.</p>
 
         <h3 id="firmware-upgrades">Firmware upgrades and extra packages (9.11.0)</h3>
         <p>Start a device upgrade or staged fleet rollout from the Firmware page. TOD inventories installed packages and automatically downloads the target RouterOS NPK and matching extras from MikroTik's official <code>all_packages-{architecture}-{version}.zip</code> archive. No extra-package setting or manual archive extraction is required. Disabled installed packages are included; available but uninstalled packages are excluded.</p>
@@ -1538,18 +1542,10 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
     <div class="footer-inner container">
       <div class="footer-brand">
         <span class="footer-logo">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" aria-hidden="true" style="vertical-align: middle; margin-right: 8px;">
-            <rect x="2" y="2" width="60" height="60" rx="8" fill="none" stroke="#326d9e" stroke-width="2"/>
-            <rect x="6" y="6" width="52" height="52" rx="5" fill="none" stroke="#edf1f4" stroke-width="1.5"/>
-            <rect x="8" y="8" width="48" height="48" rx="4" fill="#326d9e" opacity="0.15"/>
-            <path d="M32 8 L56 32 L32 56 L8 32 Z" fill="none" stroke="#326d9e" stroke-width="2"/>
-            <path d="M32 13 L51 32 L32 51 L13 32 Z" fill="none" stroke="#edf1f4" stroke-width="1.5"/>
-            <path d="M32 18 L46 32 L32 46 L18 32 Z" fill="#326d9e"/>
-            <path d="M32 19 L38 32 L32 45 L26 32 Z" fill="#627180"/>
-            <path d="M19 32 L32 26 L45 32 L32 38 Z" fill="#edf1f4"/>
-            <circle cx="32" cy="32" r="5" fill="#326d9e"/>
-            <circle cx="32" cy="32" r="2.5" fill="#627180"/>
-          </svg>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="24" height="24" aria-hidden="true" style="vertical-align: middle; margin-right: 8px;">
+          <path fill="none" stroke="currentColor" stroke-width="2.8" d="M20 2 38 20 20 38 2 20Z M20 9 31 20 20 31 9 20Z"/>
+          <path fill="currentColor" d="m20 13 2.7 4.3L27 20l-4.3 2.7L20 27l-2.7-4.3L13 20l4.3-2.7z"/>
+        </svg>
           The Other Dude
         </span>
         <span class="footer-copy">&copy; 2026 The Other Dude. All rights reserved.</span>
@@ -1565,7 +1561,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         <a href="mailto:support@theotherdude.net">Support</a>
       </nav>
     </div>
-    <p style="margin-top:12px;font-size:0.75em;color:#627180;text-align:center;">This site uses self-hosted, cookie-free analytics to measure page views and engagement. No personal data is collected or shared with third parties.</p>
+    <p style="margin-top:12px;font-size:0.75em;color:hsl(var(--tod-text-muted));text-align:center;">This site uses self-hosted, cookie-free analytics to measure page views and engagement. No personal data is collected or shared with third parties.</p>
   </footer>
 
 <script>

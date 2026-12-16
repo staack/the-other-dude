@@ -292,7 +292,7 @@ export function CommandPalette() {
                 <Moon className="h-4 w-4 flex-shrink-0" />
               )}
               <span>
-                Toggle {theme === 'dark' ? 'Light' : 'Dark'} Mode
+                Switch to {theme === 'dark' ? 'Beacon · light mode' : 'Sonar · dark mode'}
               </span>
             </Command.Item>
             <Command.Item
