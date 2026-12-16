@@ -69,7 +69,7 @@
       "Zero-knowledge authentication (SRP-6a)"
     ],
     "softwareRequirements": "Git, Python 3.10 or later, Docker with Compose v2 and BuildKit",
-    "softwareVersion": "9.12.5",
+    "softwareVersion": "9.13.0",
     "license": "https://mariadb.com/bsl11/"
   }
   </script>
@@ -136,7 +136,7 @@
         </div>
         <a class="wp-hero-preview" href="#screenshots" aria-label="View product screenshots">
           <img src="assets/913-lines-light.png" data-sonar="assets/913-lines-dark.png" alt="Line map of a fictional network" width="1440" height="900" fetchpriority="high">
-          <span>9.13 development preview · Explore all three views →</span>
+          <span>9.13.0 · Explore all three views →</span>
         </a>
       </header>
 
@@ -186,7 +186,7 @@
     <section class="wp-screenshots" id="screenshots">
       <div class="container">
         <h2>Inside 9.13</h2>
-        <p>Development previews with sample data. Switch between Beacon and Sonar to see the same network in daylight or after hours. <a href="docs.html#operations-preview">Read the preview guide</a>.</p>
+        <p>These examples use a simulated fleet. Switch between Beacon and Sonar to see the same network in daylight or after hours. <a href="docs.html#operations-workspace">Read the operations guide</a>.</p>
         <div class="preview-grid">
           <button type="button" class="preview-shot">
             <img src="assets/913-lines-light.png" data-sonar="assets/913-lines-dark.png" alt="Discovered links and details for the selected access point" width="1440" height="900" loading="lazy">
@@ -232,7 +232,7 @@
       <section class="wp-section">
         <h2>Status</h2>
         <table class="wp-status-table">
-          <tr><td>Version</td><td>9.12.5</td></tr>
+          <tr><td>Version</td><td>9.13.0</td></tr>
           <tr><td>License</td><td>BSL 1.1 (converts to Apache 2.0 in 2030)</td></tr>
           <tr><td>Free tier</td><td>250 devices</td></tr>
           <tr><td>Commercial license</td><td>$499 one time &mdash; unlimited devices, perpetual</td></tr>
@@ -252,10 +252,10 @@
       <!-- 6. Setup -->
       <section class="wp-section">
         <h2>Setup</h2>
-        <p>New installs need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The installer builds missing database, Redis and OpenBao images locally. For an existing installation, follow the <a href="docs.html#updating-tod">9.12.5 upgrade checklist</a> first. See the <a href="docs.html#quickstart" style="color:hsl(var(--tod-accent));text-decoration:underline;text-underline-offset:3px">documentation</a> for full setup instructions.</p>
+        <p>New installs need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The installer builds missing database, Redis and OpenBao images locally. For an existing installation, follow the <a href="docs.html#updating-tod">9.13.0 upgrade checklist</a> first. See the <a href="docs.html#quickstart" style="color:hsl(var(--tod-accent));text-decoration:underline;text-underline-offset:3px">documentation</a> for full setup instructions.</p>
         <div class="wp-quickstart">
           <code><span class="wp-comment"># clone and run the setup wizard</span>
-git clone --branch v9.12.5 --depth 1 https://github.com/staack/the-other-dude.git
+git clone --branch v9.13.0 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py</code>
         </div>

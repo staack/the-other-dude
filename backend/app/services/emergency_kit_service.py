@@ -49,5 +49,7 @@ async def generate_emergency_kit_template(
     # Run weasyprint in thread to avoid blocking the event loop
     from weasyprint import HTML
 
-    pdf_bytes = await asyncio.to_thread(lambda: HTML(string=html_content, base_url=SHARED.as_uri() + "/").write_pdf())
+    pdf_bytes = await asyncio.to_thread(
+        lambda: HTML(string=html_content, base_url=SHARED.as_uri() + "/").write_pdf()
+    )
     return pdf_bytes

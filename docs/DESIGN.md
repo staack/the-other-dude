@@ -1,6 +1,6 @@
-# 9.13 interface development
+# 9.13 interface
 
-The 9.13 branch starts from the 9.12.5 release. Installation instructions and package versions stay at the last release until release preparation. The screenshots in the [website gallery](website/index.html#screenshots) use fictional devices.
+The screenshots in the [website gallery](website/index.html#screenshots) use fictional devices.
 
 ## One interface, two palettes
 
@@ -11,7 +11,7 @@ Beacon is light and Sonar is dark. Use one component tree in both modes. Preserv
 ## Operator workflow
 
 - The authenticated shell keeps Overview, the existing sidebar routes, command search, and account controls. The three header links open `/operations` with a validated view and optional device ID. The current organization comes from the authenticated session or the super administrator's organization picker.
-- Fetch the organization's fleet first. Only IDs matched to that fleet can drive device requests. A different user or organization starts a separate workspace. The map uses the existing cached topology, with inferred subnet edges opt-in. The [operator guide](USER-GUIDE.md#operations-preview) explains refresh intervals and handoff behavior.
+- Fetch the organization's fleet first. Only IDs matched to that fleet can drive device requests. A different user or organization starts a separate workspace. The map uses the existing cached topology, with inferred subnet edges opt-in. The [operator guide](USER-GUIDE.md#operations-workspace) explains refresh intervals and handoff behavior.
 - Scope uses the health and per-interface series for the same time range. Time buckets follow the API, with explicit gaps for missing data. Keep the client bucket tests aligned with changes to the metrics router.
 
 ## Printed reports and email

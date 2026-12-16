@@ -32,9 +32,9 @@ TOD uses a collapsible sidebar organized into task-based sections. Press `[` to 
 
 The sidebar footer contains the connection status indicator, logout button, and UI scale selector. For super_admin users, the tenant selector is in the sidebar header.
 
-### Operations preview
+### Operations workspace
 
-On the 9.13 development branch, use the header to move between three views of a device. Choose an organization in the sidebar first if you administer multiple organizations. Use the device selector to change devices. The logo returns to Overview. On a phone, use the top-left menu button to open the sidebar.
+Use the header to move between three views of a device. Choose an organization in the sidebar first if you administer multiple organizations. Use the device selector to change devices. The logo returns to Overview. On a phone, use the top-left menu button to open the sidebar.
 
 - **Line map** shows discovered links. Select a node or device name to inspect its address, most recent contact and last recorded CPU and memory. Double-click a node to open device details. The subnet control reveals inferred links between devices sharing a subnet. The topology can be cached for five minutes. The fleet list refreshes every 30 seconds. **Needs review** lists devices whose status is anything other than online.
 - **Shift log** shows up to 50 recent alerts for the selected device. Select an alert, edit the draft and choose **Copy handoff**. Editing the draft leaves the alert unchanged. Copy before switching alerts, devices or views. The draft exists only in the current view and is never sent to another operator automatically.
@@ -201,7 +201,7 @@ Open Reports and select a report for the current organization. Device Inventory 
 | **Alert History** | Alerts and their severity, start time and resolution. |
 | **Change Log** | Recorded management actions from the organization’s audit log. |
 
-Select PDF for a printable report or CSV for a spreadsheet, then use the download button. In the 9.13 preview both dates are inclusive and use UTC. To review one day, use the same date in both fields.
+Select PDF for a printable report or CSV for a spreadsheet, then use the download button. Both dates are inclusive and use UTC. To review one day, use the same date in both fields.
 
 ---
 
@@ -237,7 +237,7 @@ Device credentials (RouterOS username/password) are encrypted at rest and only d
 
 ## Theme & UI Scale
 
-In the 9.13 preview, choose **Beacon** (sun) for light mode or **Sonar** (moon) for dark mode on the sign-in page or in the header. The initial mode follows your system preference. Your choice is saved in this browser. The public website and the installed portal remember their settings separately.
+Choose **Beacon** (sun) for light mode or **Sonar** (moon) for dark mode on the sign-in page or in the header. The initial mode follows your system preference. Your choice is saved in this browser. The public website and the installed portal remember their settings separately.
 
 A **UI scale selector** is available in the sidebar footer with three options: 100%, 110%, and 125%. This adjusts the base font size and layout density across the entire interface. Your preference is saved per browser.
 

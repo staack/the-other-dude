@@ -29,6 +29,12 @@ def render_email(
 ) -> str:
     ink, tint = _COLORS.get(tone, _COLORS["info"])
     return _env.get_template("message.html").render(
-        title=title, intro=intro, rows=rows, state=state, ink=ink, tint=tint,
-        reset_url=reset_url, footer=footer,
+        title=title,
+        intro=intro,
+        rows=rows,
+        state=state,
+        ink=ink,
+        tint=tint,
+        reset_url=reset_url,
+        footer=footer,
     )

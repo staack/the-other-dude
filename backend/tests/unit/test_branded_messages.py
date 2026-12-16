@@ -10,7 +10,9 @@ from app.services.email_templates import render_email
 async def test_notification_preserves_zero_and_escapes_device_names(monkeypatch, state):
     send = AsyncMock()
     monkeypatch.setattr(email_service, "send_email", send)
-    monkeypatch.setattr(notification_service, "_delivery_address", AsyncMock(return_value="127.0.0.1"))
+    monkeypatch.setattr(
+        notification_service, "_delivery_address", AsyncMock(return_value="127.0.0.1")
+    )
     await notification_service._send_email(
         {"to_address": "ops@example.com"},
         {"rule_name": "Load < 1", "status": state, "current_value": 0, "value": 88},

@@ -72,7 +72,9 @@ def _extract_token(
 async def get_current_user(
     request: Request,
     credentials: Annotated[Optional[HTTPAuthorizationCredentials], Depends(bearer_scheme)] = None,
-    access_token: Annotated[Optional[str], Cookie(alias=settings.COOKIE_PREFIX + "access_token")] = None,
+    access_token: Annotated[
+        Optional[str], Cookie(alias=settings.COOKIE_PREFIX + "access_token")
+    ] = None,
     db: AsyncSession = Depends(get_db),
 ) -> CurrentUser:
     """

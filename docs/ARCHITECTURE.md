@@ -33,7 +33,7 @@ See the [9.13 interface notes](DESIGN.md) for shared assets, operations data sou
 - **Stack**: React 19, TypeScript, TanStack Router (file-based routing), TanStack Query (data fetching), Tailwind CSS 3.4, Vite
 - **Production**: Static build served by nginx on port 80 (exposed as port 3000)
 - **Development**: Vite dev server with hot module replacement
-- **Design system**: 9.13 preview with Space Grotesk headings, IBM Plex Sans controls, IBM Plex Mono technical values and shared Beacon and Sonar color variables
+- **Design system**: Space Grotesk headings, IBM Plex Sans controls, IBM Plex Mono technical values and shared Beacon and Sonar color variables
 - **Real-time**: Server-Sent Events (SSE) for live device status updates, alerts, and operation progress
 - **Client-side encryption**: SRP-6a authentication flow with 2SKD key derivation; Emergency Kit PDF generation
 - **UX features**: Command palette (Cmd+K), Framer Motion page transitions, collapsible sidebar, skeleton loaders

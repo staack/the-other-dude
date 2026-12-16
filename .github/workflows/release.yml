@@ -60,7 +60,7 @@ jobs:
         run: |
           for service in openbao postgres redis grafana; do
             docker build -f "infrastructure/dependencies/Dockerfile.$service" \
-              -t "tod-local/$service:9.12.5" infrastructure/dependencies
+              -t "tod-local/$service:9.13.0" infrastructure/dependencies
             if [[ "$service" == openbao ]]; then docker builder prune --all --force; fi
           done
           df -h /
@@ -96,7 +96,7 @@ jobs:
           done
           for service in postgres redis openbao grafana; do
             trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
-              --exit-code 1 "tod-local/$service:9.12.5" || failed=1
+              --exit-code 1 "tod-local/$service:9.13.0" || failed=1
           done
           exit "$failed"
 
