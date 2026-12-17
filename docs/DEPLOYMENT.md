@@ -30,7 +30,7 @@ TOD (The Other Dude) is a containerized fleet management platform for RouterOS d
 For a **new installation**, the setup wizard generates credentials, prepares local dependency images and initializes storage. Existing installations must follow [Updating](#updating) first. Budget time for the [local builds](#dependency-images) even with prebuilt application images.
 
 ```bash
-git clone --branch v9.13.0 --depth 1 https://github.com/staack/the-other-dude.git tod
+git clone --branch v9.13.1 --depth 1 https://github.com/staack/the-other-dude.git tod
 cd tod
 python3 setup.py
 ```
@@ -263,18 +263,29 @@ OpenBao must be manually unsealed after every pod restart. Auto-unseal is a plan
 
 ## Monitoring (Optional)
 
-Build the [local Grafana image](#dependency-images) and set `GRAFANA_ADMIN_PASSWORD` in the protected environment file. Both dashboards bind to loopback. Enable the observability overlay with the following command.
+**Why Grafana is temporarily missing in 9.13.1.** The [image scan](https://github.com/staack/the-other-dude/actions/runs/49976360930) found HIGH vulnerabilities in Grafana 13.4.0 and its signed Prometheus data source plugin. We removed the optional Grafana service pending a build that passes the same checks with a signed plugin. Prometheus, the three dashboard files and provisioning examples remain available.
+
+**Before upgrading an existing Grafana deployment**, use the old Compose files and your usual project name and environment to run the following command. Skip this step if you never enabled the service.
 
 ```bash
-docker compose \
-  -f docker-compose.yml \
-  -f docker-compose.prod.yml \
-  -f docker-compose.observability.yml \
-  --env-file .env.prod up -d
+docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  -f docker-compose.observability.yml --env-file .env.prod stop grafana
 ```
 
-- **Prometheus**: `http://localhost:9090`
-- **Grafana** at `http://localhost:3001`. For an existing Grafana database, rotate its stored admin password separately.
+Back up `docker-data/grafana/` after stopping the service. Changing Compose files alone can leave the old container running. If you already upgraded, check for the old `tod_grafana` container and stop it if still running. The new overlay does not use `GRAFANA_ADMIN_PASSWORD` or serve port 3001.
+
+**Start Prometheus** from the 9.13.1 checkout with the production stack configured.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  -f docker-compose.observability.yml --env-file .env.prod build prometheus
+docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  -f docker-compose.observability.yml --env-file .env.prod up -d prometheus
+```
+
+Check the API and poller targets at `http://127.0.0.1:9090/targets`. Prometheus binds to loopback and retains 15 days of metrics.
+
+**Use your own Grafana.** Create a Prometheus data source named `Prometheus`. Use `http://127.0.0.1:9090` if Grafana runs directly on the same host. For a Grafana container on the same Compose network, use `http://prometheus:9090` as in the [provisioning examples](../infrastructure/observability/grafana/provisioning/). Keep metrics access private. Import the three [dashboard JSON files](../infrastructure/observability/grafana/dashboards/) for API Overview, Infrastructure and Poller Status.
 
 ### Exported Metrics
 
@@ -405,14 +416,18 @@ Neither returns a fixed value.
 
 ### Updating
 
-9.13.0 introduces Beacon and Sonar, three operations views and updated reports. Scheduled SSH configuration backups remain limited to RouterOS devices. Keep your environment file and all `docker-data` directories.
+If you enabled the bundled Grafana service, [stop it and back up its data](#monitoring-optional) before replacing the old Compose files.
 
-**From 9.12.4 or 9.12.5 with migrations complete**, back up the running installation and retain the old images and settings. Prepare the [9.13.0 dependency images](#dependency-images), update the source and Compose files, and check any image overrides. Keep the existing data volumes and credentials. Skip the storage migration and go directly to [application rollout](#application-rollout). This release adds no database migrations. After signing in, check Line map, Shift log and Scope for a known device. After rollout, check that the API and poller schedule only RouterOS devices and that SNMP metrics still arrive.
+9.13.1 requires working OpenBao Transit for every new Git-backed backup, including the backup before a restore. Preserve your environment, database, Git history and OpenBao keys. Run a new backup and confirm the export opens and Preview shows the expected changes. Check schedules for failures after rollout.
+
+Older Git history may contain plaintext if encryption previously failed. Upgrading does not rewrite it. Restrict access to the repository and its copies, encrypt their storage and review who had access. Rotate exposed credentials if needed. Rehearse recovery on an isolated router before depending on a backup.
+
+**From 9.12.4, 9.12.5 or 9.13.0 with migrations complete**, back up the running installation and retain the old images and settings. Prepare the [9.13.1 dependency images](#dependency-images), update the source and Compose files, and check any image overrides. Keep the existing data volumes and credentials. Skip the storage migration and go directly to [application rollout](#application-rollout). This release adds no database migrations. After signing in, check Line map, Shift log and Scope for a known device. After rollout, check that the API and poller schedule only RouterOS devices and that SNMP metrics still arrive.
 
 **From versions before 9.12.4**, complete the storage and credential changes before starting the API or poller.
 
 1. Before the outage, read the [storage migration](#existing-timescaledb-and-openbao-installations), [database roles](#database-roles-for-9124-upgrades) and [trust settings](#trust-settings-for-the-9124-security-patch). Prepare the dependency images and rehearse on copies.
-2. Back up using the running version. In the 9.13.0 checkout, protect a copy of the existing installation environment file and run `python3 scripts/upgrade_env.py .env.prod` **before any new Compose command**. Check all four database URLs and the two NATS passwords. Set `TOD_VERSION=9.13.0` in the deployment file. Keep the previous environment file unchanged for rollback.
+2. Back up using the running version. In the 9.13.1 checkout, protect a copy of the existing installation environment file and run `python3 scripts/upgrade_env.py .env.prod` **before any new Compose command**. Check all four database URLs and the two NATS passwords. Set `TOD_VERSION=9.13.1` in the deployment file. Keep the previous environment file unchanged for rollback.
 3. Migrate the storage copies during the outage. Set `TOD_OPENBAO_DATA_VOLUME` to the migrated destination before starting OpenBao. Confirm every data mount and the project name with `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod config --quiet` and a separate review of the resolved mounts in a private terminal.
 4. Check extension versions and run migrations 043 and 044 through the migration service. Verify a fresh restore and historical decryption before reopening access. If verification fails, stop the new stack and restore the old images, configuration and original data together.
 
@@ -420,23 +435,27 @@ Neither returns a fixed value.
 
 #### Dependency images
 
-Use the `v9.13.0` source and matching `9.13.0` application image tags together. The application reports 9.13.0. The tag workflow checks eight locally built images and four upstream images for HIGH and CRITICAL findings, including advisories without a fix. It archives the four application images and only publishes those application images on a matching tag push. A manual release-workflow run performs verification only.
+Use the `v9.13.1` source and matching `9.13.1` application image tags together. The application reports 9.13.1. The tag workflow checks nine locally built images and two upstream images for HIGH and CRITICAL findings, including advisories without a fix. It archives the four application images and only publishes those application images on a matching tag push. A manual release-workflow run performs verification only.
 
 The API uses Python 3.12 on Alpine 3.25 with locked musl wheels. Rebuild site-specific native extensions for that runtime. Newly generated RouterOS peer commands restrict the allowed address to the tenant subnet. Review existing router rules separately because the upgrade does not modify routers.
 
-The installer builds PostgreSQL, Redis and OpenBao locally if absent, including when using prebuilt application images. These images use the `tod-local` namespace with registry pulls disabled. Build them before the outage. The OpenBao compile requires BuildKit, a Go module download and enough disk and memory for the build. Use a separate build host of the same architecture and transfer the verified images with `docker save` and `docker load` on smaller or disconnected systems. Preserve the archive and its trusted digest with the rollback materials.
+The installer builds PostgreSQL, Redis, OpenBao and WireGuard locally if absent, including when using prebuilt application images. These images use the `tod-local` namespace with registry pulls disabled. Build them before the outage. The OpenBao compile requires BuildKit, a Go module download and enough disk and memory for the build. Use a separate build host of the same architecture and transfer the verified images with `docker save` and `docker load` on smaller or disconnected systems. Preserve the archive and its trusted digest with the rollback materials.
 
 ```bash
 set -eu
-for service in postgres redis openbao; do
+for service in postgres redis openbao wireguard; do
   docker build -f "infrastructure/dependencies/Dockerfile.$service" \
-    -t "tod-local/$service:9.13.0" infrastructure/dependencies
+    -t "tod-local/$service:9.13.1" infrastructure/dependencies
   trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
-    --exit-code 1 "tod-local/$service:9.13.0"
+    --exit-code 1 "tod-local/$service:9.13.1"
 done
 ```
 
-The patched server provides the OpenBao CLI and Transit API. The build excludes the optional web UI. The bundled Grafana variant includes the signed Prometheus plugin from the matching upstream image. Installations using other bundled plugins need to check those plugins before changing images. Include `grafana` in the build loop to use the optional observability overlay. Keep the old data volumes and restart against copies during the rehearsal. The Alpine package repositories can change between builds. Scan each build and reuse the verified local image IDs for rollout.
+WireGuard now uses a local build of the pinned LinuxServer image with Alpine security updates for BusyBox. Build or preload `tod-local/wireguard:9.13.1` before upgrading. Keep your existing `docker-data/wireguard/` directory.
+
+The TimescaleDB utilities and Prometheus 3.17.0 binaries use Go 1.27.5. Prometheus keeps its release web interface. The WinBox worker runs as a fixed, unprivileged user. Its runtime omits login and user-management utilities. Rebuild the image for updates.
+
+The patched OpenBao server provides the OpenBao CLI and Transit API. The build excludes the optional web UI. Include `prometheus` in the build loop for [optional monitoring](#monitoring-optional). Keep the old data volumes and restart against copies during the rehearsal. The Alpine package repositories can change between builds. Scan each build and reuse the verified local image IDs for rollout.
 
 #### Existing TimescaleDB and OpenBao installations
 
@@ -455,7 +474,7 @@ Schedule an outage, stop application writers and retain the previous source, ima
   docker run --rm --network none --user 0:0 --entrypoint sh \
     -v "$LEGACY_CLONE:/legacy" -v "$NEW_RAFT_VOLUME:/openbao/data" \
     -v "$PWD/infrastructure/openbao/migrate-file.hcl:/migrate.hcl:ro" \
-    tod-local/openbao:9.13.0 \
+    tod-local/openbao:9.13.1 \
     -ec 'test -d /legacy/core; test -z "$(ls -A /openbao/data)"; bao operator migrate -config=/migrate.hcl; chown -R openbao:openbao /openbao/data'
 )
 ```
@@ -505,20 +524,20 @@ Back up first, then update the source/Compose files from the release. For instal
 For prebuilt production images, use the same Compose and environment options as the installation. For the standard production layout, after the storage upgrades and recovery checks:
 
 ```bash
-TOD_VERSION=9.13.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod pull api frontend poller winbox-worker
-TOD_VERSION=9.13.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
+TOD_VERSION=9.13.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod pull api frontend poller winbox-worker
+TOD_VERSION=9.13.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
 ```
 
-If the environment file pins `TOD_VERSION`, update it to `9.13.0` for future commands. Recreate services with the updated Compose definition so the database limit is applied. Do not remove or reinitialize the database volume.
+If the environment file pins `TOD_VERSION`, update it to `9.13.1` for future commands. Recreate services with the updated Compose definition so the database limit is applied. Do not remove or reinitialize the database volume.
 
 For builds from source, update the release files first, then build the four application images one at a time with the source-build override:
 
 ```bash
-TOD_VERSION=9.13.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build api
-TOD_VERSION=9.13.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build poller
-TOD_VERSION=9.13.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build frontend
-TOD_VERSION=9.13.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build winbox-worker
-TOD_VERSION=9.13.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod up -d
+TOD_VERSION=9.13.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build api
+TOD_VERSION=9.13.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build poller
+TOD_VERSION=9.13.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build frontend
+TOD_VERSION=9.13.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build winbox-worker
+TOD_VERSION=9.13.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod up -d
 ```
 
 When updating from before 9.12.0, `scripts/upgrade_env.py` adds the required `WINBOX_WORKER_TOKEN` to `.env.prod` if missing, backing the file up first. Use the same value in the API and worker. Remote WinBox uses `/api/`; custom reverse proxies must forward WebSocket upgrades there and no longer need a direct `/xpra/` route.
@@ -623,5 +642,5 @@ Revision 043 preserves historical alerts and resolves any duplicate active event
 - The Go poller and browser SSH relay use trust on first use. Confirm the first connection is to the intended router and investigate any later fingerprint mismatch. For SSH backups, restores, upgrades or templates run by the Python API, place verified OpenSSH host public keys in `docker-data/ssh-trust/known_hosts`. Verify fingerprints independently with the device administrator. Use OpenSSH's `[hostname]:port` notation for nonstandard ports. Helm accepts a ConfigMap with the `known_hosts` key through `api.sshKnownHostsConfigMap`. The API rejects unknown and changed keys before sending credentials.
 - For site-to-site WireGuard, configure `TOD_VPN_SITE_ROUTES` on the API as a JSON mapping from tenant UUIDs to arrays of non-overlapping CIDRs. Helm exposes the same mapping at `api.vpnSiteRoutes`. A peer can advertise only prefixes inside its tenant's allocation. Inventory existing site routes before rollout. Unapproved historical routes are omitted on config regeneration. The automatic peer /32s continue to work.
 - Set `NOTIFICATION_DESTINATIONS` on the API to a JSON mapping from each tenant UUID to its approved receiver origins, such as `["https://hooks.slack.com",{"origin":"smtp://mail.example.org:587","addresses":["10.20.0.8"]}]`. Helm accepts this mapping at `api.notificationDestinations`. An approved DNS name uses public unicast addresses by default. Supply the receiver's exact approved addresses for a private host or to restrict a public host. An approved literal IP connects directly. Webhooks and channel SMTP connect to the checked address while retaining the configured name for TLS. Existing channels need approval before test or live delivery.
-- The optional observability overlay requires `GRAFANA_ADMIN_PASSWORD`. Grafana and Prometheus bind to loopback. For an existing Grafana database, rotate its stored administrator password separately. Keep the backup digest independently of the archive.
+- The [optional monitoring overlay](#monitoring-optional) runs Prometheus on loopback. Back up any existing Grafana data separately. Keep the backup digest independently of the archive.
 - The browser uses Secret Key sign-in by default. Choose legacy password-only sign-in for an account awaiting SRP enrollment or after password recovery. Sign in once on each previously enrolled browser to replace its historical raw Secret Key record with password-encrypted storage. Preserve the Emergency Kit when replacing devices or clearing browser data.

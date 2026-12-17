@@ -61,10 +61,10 @@ jobs:
 
       - name: Build local dependency images
         run: |
-          for service in openbao postgres redis grafana; do
+          for service in openbao prometheus postgres redis wireguard; do
             docker build -f "infrastructure/dependencies/Dockerfile.$service" \
-              -t "tod-local/$service:9.13.0" infrastructure/dependencies
-            if [[ "$service" == openbao ]]; then docker builder prune --all --force; fi
+              -t "tod-local/$service:9.13.1" infrastructure/dependencies
+            if [[ "$service" == openbao || "$service" == prometheus ]]; then docker builder prune --all --force; fi
           done
           df -h /
 
@@ -97,9 +97,9 @@ jobs:
             trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
               --exit-code 1 "tod-$service:release" || failed=1
           done
-          for service in postgres redis openbao grafana; do
+          for service in postgres redis openbao prometheus wireguard; do
             trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
-              --exit-code 1 "tod-local/$service:9.13.0" || failed=1
+              --exit-code 1 "tod-local/$service:9.13.1" || failed=1
           done
           exit "$failed"
 

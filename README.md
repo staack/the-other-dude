@@ -8,9 +8,13 @@
 TOD is a multi-tenant platform for managing RouterOS devices at scale. It replaces
 the chaos of juggling WinBox sessions and SSH terminals across hundreds of routers
 with a single, centralized web interface -- fleet visibility, configuration management,
-real-time monitoring, and zero-knowledge security, all self-hosted on your infrastructure.
+real-time monitoring, and role-based access control, all self-hosted on your infrastructure.
 
-## 9.13.0
+## 9.13.1
+
+Preview and Restore now decrypt Git exports before use. If OpenBao cannot encrypt both backup files, the job stops before writing to Git. Check older copies for plaintext. This patch also fixes missing Overview alerts and clipped device names in Safari.
+
+We temporarily removed the optional Grafana container because security scans flagged HIGH vulnerabilities in Grafana and its signed Prometheus plugin. Prometheus and all three dashboards remain available. If you used bundled Grafana, [stop the old container and back up its data before upgrading](docs/DEPLOYMENT.md#monitoring-optional).
 
 The [operations workspace](docs/USER-GUIDE.md#operations-workspace) adds Line map, Shift log and Scope. Beacon and Sonar share the same layout in the portal and on the website. See the [design and review notes](docs/DESIGN.md).
 
@@ -19,11 +23,11 @@ The [operations workspace](docs/USER-GUIDE.md#operations-workspace) adds Line ma
 ## Key Features
 
 - **Fleet Management** -- Dashboard with device health, uptime sparklines, virtual-scrolled fleet table, geographic map, and subnet discovery.
-- **Configuration Push with Safe-Mode Rollback** -- Config restores and template pushes are applied inside a RouterOS safe-mode session: if the device stops answering, the router reverts the change itself, without rebooting. Batch config, templates, and git-backed version history with one-click restore. (Direct edits in the config editor are applied immediately and are not rolled back automatically.)
+- **Configuration pushes** — Restore and template pushes require RouterOS to confirm a successful import and pass a fresh connection check before commit. TOD refuses imports estimated above 100 Safe Mode actions. Direct edits bypass Safe Mode.
 - **Real-Time Monitoring** -- Live CPU, memory, disk, and interface traffic via Server-Sent Events backed by NATS JetStream. Configurable alert rules with email, webhook, and Slack notifications.
-- **Zero-Knowledge Security** -- 1Password-style architecture. SRP-6a authentication (server never sees your password), per-tenant envelope encryption via Transit KMS, Emergency Kit export.
+- **Authentication** — SRP sign-in sends a proof. The legacy sign-in endpoint receives an email and password. Use HTTPS for both.
 - **Multi-Tenant with PostgreSQL RLS** -- Full organization isolation enforced at the database layer. Four roles: super_admin, admin, operator, viewer.
-- **Internal Certificate Authority** -- Issue and deploy TLS certificates to RouterOS devices via SFTP. Three-tier TLS fallback for maximum compatibility.
+- **Internal certificate authority** — Issue and deploy device certificates over SFTP. Select CA Verified to require certificate verification. Plain API requires an explicit choice.
 - **Remote Access** -- WinBox TCP tunnels and browser-based SSH terminal for managing devices behind NAT. One-click connection through the WireGuard VPN overlay.
 - **WireGuard VPN Onboarding** -- Create device + VPN peer in one transaction. Generates ready-to-paste RouterOS commands for devices behind NAT.
 - **PDF Reports** -- Fleet summary, device detail, security audit, and performance reports generated server-side.
@@ -64,15 +68,15 @@ Web UI
 
 ---
 
-**Upgrading to 9.13.0?** Follow the [upgrade guide](docs/DEPLOYMENT.md#updating). Sites on 9.12.4 or 9.12.5 can keep their existing storage. Older releases require additional migration steps. Scheduled SSH backups skip SNMP devices while monitoring continues.
+**Upgrading to 9.13.1?** Follow the [upgrade guide](docs/DEPLOYMENT.md#updating). Sites on 9.12.4, 9.12.5 or 9.13.0 can keep their existing storage. Older releases require additional migration steps. Scheduled SSH backups skip SNMP devices while monitoring continues.
 
 ## Quick Start
 
-For a new install, use Git, Python 3.10+ and Docker with BuildKit and Compose v2. The wizard can pull the four application images. It builds missing PostgreSQL, Redis and OpenBao images locally. See [build requirements and offline installs](docs/DEPLOYMENT.md#dependency-images).
+For a new install, use Git, Python 3.10+ and Docker with BuildKit and Compose v2. The wizard can pull the four application images. It builds missing PostgreSQL, Redis, OpenBao and WireGuard images locally. See [build requirements and offline installs](docs/DEPLOYMENT.md#dependency-images).
 
 ```bash
 # Clone and run the setup wizard
-git clone --branch v9.13.0 --depth 1 https://github.com/staack/the-other-dude.git && cd the-other-dude
+git clone --branch v9.13.1 --depth 1 https://github.com/staack/the-other-dude.git && cd the-other-dude
 python3 setup.py
 ```
 
@@ -118,10 +122,10 @@ See [Firmware upgrades](docs/FIRMWARE.md) for automatic extra-package downloads,
 
 [Business Source License 1.1](LICENSE)
 
-Free for self-hosted production use managing up to 250 devices with no limitations.
+Self-hosted production use is free through 250 managed devices.
 Deployments exceeding 250 managed devices require a commercial license. Offering
 the Licensed Work as a hosted or managed service (SaaS) to third parties requires a
-separate commercial agreement. See the LICENSE file for full terms.
+separate commercial agreement at any device count. See the LICENSE file for full terms.
 
 For commercial licensing inquiries: [license@theotherdude.net](mailto:license@theotherdude.net)
 

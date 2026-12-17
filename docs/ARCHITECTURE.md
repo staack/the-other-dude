@@ -113,8 +113,8 @@ The backend exposes 33 route groups under the `/api` prefix:
 
 - **Stack**: Go 1.25, go-routeros/v3, pgx/v5, nats.go
 - **Polling model**: Synchronous per-device polling on a configurable interval (default 60s)
-- **Device communication**: RouterOS binary API over TLS (port 8729), InsecureSkipVerify for self-signed certs
-- **TLS fallback**: Three-tier strategy -- CA-verified -> InsecureSkipVerify -> plain API
+- **Device communication** uses the configured RouterOS API mode and port (8729 for TLS or 8728 for explicitly selected plain API by default).
+- **TLS modes** range from [CA Verified to unverified TLS](SECURITY.md). Automatic mode never downgrades to plain API.
 - **Distributed locking**: Redis locks prevent concurrent polling of the same device (safe for multi-instance deployment)
 - **Circuit breaker**: Backs off from unreachable devices to avoid wasting poll cycles
 - **Credential decryption**: OpenBao Transit with LRU cache (1024 entries, 5min TTL) to minimize KMS calls
@@ -154,7 +154,7 @@ The backend exposes 33 route groups under the `/api` prefix:
 
 ### NATS JetStream
 
-- **Image**: `nats:2.15.3-scratch`
+- **Image**: `nats:2.15.4-scratch`
 - **Role**: Message bus between the Go poller and the Python API
 - **Streams**: DEVICE_EVENTS (poll results, status changes), ALERT_EVENTS (SSE delivery), OPERATION_EVENTS (SSE delivery)
 - **Durable consumers**: Ensure no message loss during API restarts
@@ -175,7 +175,7 @@ The backend exposes 33 route groups under the `/api` prefix:
 
 ### WireGuard
 
-- **Image**: `lscr.io/linuxserver/wireguard`
+- **Image**: `tod-local/wireguard:9.13.1` (pinned LinuxServer image with Alpine security updates)
 - **Role**: VPN gateway for reaching RouterOS devices on remote networks
 - **Port**: 51820/UDP
 - **Routing**: API and Poller containers add static routes through the WireGuard container to reach device subnets (e.g., `10.10.0.0/16`)
@@ -187,30 +187,25 @@ The backend exposes 33 route groups under the `/api` prefix:
 ### Device Polling Cycle
 
 ```
-Go Poller                   Redis           OpenBao         RouterOS        NATS            API             PostgreSQL
-   │                          │                │               │              │               │                │
-   ├──query device list──────▶│                │               │              │               │                │
-   │◀─────────────────────────┤                │               │              │               │                │
-   ├──acquire lock────────────▶│               │               │              │               │                │
-   │◀──lock granted───────────┤                │               │              │               │                │
-   ├──decrypt credentials (cache miss)────────▶│               │              │               │                │
-   │◀──plaintext credentials──────────────────┤               │              │               │                │
-   ├──binary API (8729 TLS)───────────────────────────────────▶│              │               │                │
-   │◀──system info, interfaces, metrics───────────────────────┤              │               │                │
-   ├──publish poll result──────────────────────────────────────────────────▶│               │                │
-   │                          │                │               │              │  ──subscribe──▶│                │
-   │                          │                │               │              │               ├──upsert data──▶│
-   ├──release lock────────────▶│               │               │              │               │                │
+Go poller  -> PostgreSQL   Read devices with credentials or a profile
+Go poller  -> Redis        Acquire the device lock
+Go poller  -> OpenBao      Decrypt Transit credentials on a cache miss
+Go poller  -> RouterOS     Query the configured API port
+RouterOS   -> Go poller    Return device status and metrics
+Go poller  -> NATS         Publish poll results
+Go poller  -> Redis        Release the device lock
+NATS       -> API          Deliver results to the subscriber
+API        -> PostgreSQL   Store status and metrics
 ```
 
-1. Poller queries PostgreSQL for the list of active devices
+1. Poller reads devices with credentials or a credential profile from PostgreSQL.
 2. Acquires a Redis distributed lock per device (prevents duplicate polling)
 3. Decrypts device credentials via OpenBao Transit (LRU cache avoids repeated KMS calls)
-4. Connects to the RouterOS binary API on port 8729 over TLS
+4. Connects using the configured RouterOS API mode and port (TLS defaults to 8729)
 5. Collects system info, interface stats, routing tables, and metrics
 6. Publishes results to NATS JetStream
-7. API NATS subscriber processes results and upserts into PostgreSQL
-8. Releases Redis lock
+7. The poller releases the Redis lock after the poll.
+8. The API subscriber independently stores results in PostgreSQL.
 
 ### Config Push (Safe Mode)
 
@@ -222,61 +217,49 @@ add/set/remove calls go straight over the binary API with no rollback -- see
 API                                    RouterOS
  │                                        │
  ├──/system backup save──────────────────▶│  pre-push copy on device flash
- ├──ssh: enter safe mode (Ctrl-A)────────▶│  prompt becomes [user@host] <SAFE>
- ├──count actions, refuse if > 100        │
- ├──sftp upload + /import ───────────────▶│  applied inside the session
+ ├──sftp: upload script──────────────────▶│
+ ├──ssh: enter Safe Mode (Ctrl-X)────────▶│  check for <SAFE>
+ ├──estimate actions, refuse if > 100     │
+ ├──/import inside Safe Mode─────────────▶│
  │            (wait 60s to settle)        │
- ├──dial a NEW connection to verify──────▶│
- │                                        │
+ ├──check via a new connection───────────▶│
  ├──reachable:   Ctrl-X, release─────────▶│  changes kept
- └──unreachable: drop the session         │  RouterOS reverts, no reboot
+ └──unreachable: drop the session         │  undo tracked changes
 ```
 
-1. A binary `/system backup` is written to device flash as an independent recovery point
-2. API opens SSH and enters RouterOS safe mode, confirmed by the `<SAFE>` prompt
-3. The change set is counted; the push is refused if it exceeds `SAFE_MODE_MAX_ACTIONS`
-4. Config is uploaded over SFTP and `/import`ed **inside** the safe-mode session
-5. After a 60s settle, a **new, independent** connection is dialled to verify reachability
-   -- reusing the safe-mode connection would prove nothing, as it is already established
-6. Reachable: the session is committed (Ctrl-X) and the changes are kept
-7. Unreachable, or the session is lost for any reason: RouterOS reverts every action taken
-   in the session, on its own, **without rebooting**
+Restore and template push save an unencrypted binary backup on device flash and
+upload the script before entering Safe Mode. Once RouterOS confirms Safe Mode,
+`SafeModeSession.import_rsc` refuses scripts estimated above 100 actions before
+running `/import`. The estimate counts commands, not physical lines. If actual
+changes exceed the undo buffer, rollback protection can be lost.
 
-The revert trigger is loss of the safe-mode session, not a timeout and not a user
-confirmation. An API crash mid-push reverts the device for the same reason a broken
-management path does.
+TOD requires explicit import success from RouterOS, then checks a fresh management connection after 60 seconds before committing.
+Dropping the session lets RouterOS undo tracked changes. Check the resulting
+configuration and services separately.
 
-**Overflow is refused, not risked.** RouterOS's undo buffer holds 100 actions and fails
-open past that -- it silently keeps the changes while still displaying `<SAFE>`, with
-nothing written to the log. Hardware-verified at 128, 140 and 150 actions. The pre-flight
-count in `app/services/safe_mode.py` exists because of this: a push that cannot be
-protected does not run.
-
-This pattern prevents lockouts from misconfigured firewall rules or IP changes, on the
-paths it covers.
+The API encrypts both backup files with the tenant data key before committing
+either to Git. The viewer, change counts, preview and restore share a reader
+that decrypts Transit revisions and accepts older plaintext. Emergency rollback
+uses the same restore service. If the target cannot be opened or the required
+pre-restore backup fails, TOD stops before import. Restore applies `export.rsc`
+to the existing configuration. It cannot reconstruct omitted state.
 
 ### Authentication (SRP-6a Zero-Knowledge Proof)
 
 ```
-Browser                     API                   PostgreSQL
-   │                          │                       │
-   │──register────────────────▶│                      │
-   │  (email, salt, verifier) │──store verifier──────▶│
-   │                          │                       │
-   │──login step 1────────────▶│                      │
-   │  (email, client_public)  │──lookup verifier─────▶│
-   │◀──(salt, server_public)──┤◀─────────────────────┤
-   │                          │                       │
-   │──login step 2────────────▶│                      │
-   │  (client_proof)          │──verify proof────────│
-   │◀──(server_proof, JWT)────┤                      │
+Browser -> API   POST /api/auth/srp/init
+                 email
+API -> Browser   session_id, salt, server_public, pbkdf2_salt, hkdf_salt
+Browser          Derive the proof using the password and Secret Key
+Browser -> API   POST /api/auth/srp/verify?cookie_only=true
+                 email, session_id, client_public, client_proof
+API -> Browser   server_proof, access_token and session cookies
 ```
 
-1. **Registration**: Client derives a verifier from `password + secret_key` using PBKDF2 (650K iterations) + HKDF + XOR (2SKD). Only the salt and verifier are sent to the server -- never the password
-2. **Login step 1**: Client sends email and ephemeral public value; server responds with stored salt and its own ephemeral public value
-3. **Login step 2**: Client computes a proof from the shared session key; server validates the proof without ever seeing the password
-4. **Token issuance**: On successful proof, server issues JWT (15min access + 7d refresh)
-5. **Emergency Kit**: A downloadable PDF containing the user's secret key for account recovery
+The browser sends its public value and proof together in the second request.
+The password and Secret Key remain in the browser during SRP sign-in. Legacy
+sign-in sends an email and password to `POST /api/auth/login` for bcrypt
+verification. Use HTTPS for both flows.
 
 ## Multi-Tenancy Model
 
@@ -333,7 +316,7 @@ Geographic-scoped alerting distinct from per-device alerts.
 
 | Layer | Mechanism | Purpose |
 |-------|-----------|---------|
-| **Authentication** | SRP-6a | Zero-knowledge proof -- password never transmitted or stored |
+| **Authentication** | SRP-6a | SRP sign-in sends a proof. Legacy sign-in sends the password to the API over HTTPS. |
 | **Key Derivation** | 2SKD (PBKDF2 650K + HKDF + XOR) | Two-secret key derivation from password + secret key |
 | **Encryption at Rest** | OpenBao Transit | Envelope encryption for device credentials |
 | **Tenant Isolation** | PostgreSQL RLS | Database-level row filtering by tenant_id |

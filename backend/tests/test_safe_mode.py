@@ -11,6 +11,7 @@ import pytest
 
 from app.services.safe_mode import (
     SAFE_MODE_MAX_ACTIONS,
+    SafeModeImportError,
     SafeModeOverflowRisk,
     SafeModeSession,
     SafeModeUnavailable,
@@ -204,10 +205,31 @@ async def test_guard_allows_change_set_at_the_limit():
     )
     assert count_rsc_actions(rsc) == SAFE_MODE_MAX_ACTIONS
 
-    proc = _fake_process(["[claude@wAP] > ", "[claude@wAP] <SAFE> ", "[claude@wAP] <SAFE> "])
+    proc = _fake_process(
+        [
+            "[claude@wAP] > ",
+            "[claude@wAP] <SAFE> ",
+            "Script file loaded and executed successfully\r\n[claude@wAP] <SAFE> ",
+        ]
+    )
     conn = _fake_conn(proc)
     session = SafeModeSession(conn)
     await session.enter()
 
     await session.import_rsc(rsc, filename="portal-restore.rsc")
     proc.stdin.write.assert_any_call("/import file=portal-restore.rsc\r")
+
+
+@pytest.mark.parametrize(
+    "response", ["Script Error: failure: duplicate entry", "", "failure: invalid argument"]
+)
+async def test_import_requires_positive_acknowledgment(response):
+    proc = _fake_process(
+        ["[test@router] > ", "[test@router] <SAFE> ", response + "\r\n[test@router] <SAFE> "]
+    )
+    conn = _fake_conn(proc)
+    with pytest.raises(SafeModeImportError):
+        async with SafeModeSession(conn) as session:
+            await session.import_rsc("/system identity set name=test", filename="restore.rsc")
+    conn.abort.assert_called_once()
+    assert not session.committed

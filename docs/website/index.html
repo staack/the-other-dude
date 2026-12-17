@@ -7,7 +7,7 @@
   <script src="appearance.js?v=913"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>The Other Dude — Self-Hosted MikroTik Operations for MSPs and WISPs</title>
-  <meta name="description" content="Self-hosted MikroTik fleet operations for MSPs and WISPs. Multi-tenant monitoring, browser-based WinBox, access through NAT, and config pushes that revert themselves if a device stops answering. Free through 250 devices.">
+  <meta name="description" content="Self-hosted MikroTik fleet management with browser-based WinBox, monitoring, and RouterOS Safe Mode for configuration restores and template pushes.">
   <meta name="keywords" content="MikroTik, RouterOS, SNMP monitoring, fleet management, network management, WinBox browser, MikroTik monitoring, MikroTik configuration, SNMP poller, multi-vendor NMS, router management, self-hosted, open source, source-available">
   <meta name="author" content="The Other Dude">
   <meta name="robots" content="index, follow">
@@ -19,7 +19,7 @@
   <!-- Open Graph -->
   <meta property="og:type" content="website">
   <meta property="og:title" content="The Other Dude — Self-Hosted MikroTik Operations for MSPs and WISPs">
-  <meta property="og:description" content="Self-hosted MikroTik fleet operations for MSPs and WISPs. Config pushes that revert themselves if a device stops answering. Free through 250 devices.">
+  <meta property="og:description" content="Self-hosted MikroTik fleet management with browser-based WinBox, monitoring, and RouterOS Safe Mode for configuration restores and template pushes.">
   <meta property="og:url" content="https://theotherdude.net/">
   <meta property="og:image" content="https://theotherdude.net/assets/og-image.png">
   <meta property="og:site_name" content="The Other Dude">
@@ -28,7 +28,7 @@
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="The Other Dude — Self-Hosted MikroTik Operations for MSPs and WISPs">
-  <meta name="twitter:description" content="Self-hosted MikroTik fleet operations for MSPs and WISPs. Config pushes that revert themselves if a device stops answering. Free through 250 devices.">
+  <meta name="twitter:description" content="Self-hosted MikroTik fleet management with browser-based WinBox, monitoring, and RouterOS Safe Mode for configuration restores and template pushes.">
   <meta name="twitter:image" content="https://theotherdude.net/assets/og-image.png">
 
   <!-- Structured Data -->
@@ -47,19 +47,19 @@
         "name": "Free tier (BSL 1.1)",
         "price": "0",
         "priceCurrency": "USD",
-        "description": "Self-hosted production use managing up to 250 devices."
+        "description": "Self-hosted production use for up to and including 250 managed devices. Offering TOD as a hosted or managed service to third parties requires a separate agreement at any size."
       },
       {
         "@type": "Offer",
         "name": "Commercial license",
         "price": "499",
         "priceCurrency": "USD",
-        "description": "One-time perpetual commercial license. Unlimited devices. Required for production use above 250 devices, or to offer the software as a hosted service."
+        "description": "Perpetual license for unlimited devices in self-hosted production. A commercial license is required from 251 devices. Third-party hosted or managed service rights require a separate commercial agreement."
       }
     ],
     "featureList": [
       "Monitor device state across fleet",
-      "Push configuration with automatic rollback (config restore and templates)",
+      "RouterOS Safe Mode for configuration restores and template pushes",
       "Track config changes in git",
       "Manage firmware versions",
       "WinBox in the browser",
@@ -69,8 +69,8 @@
       "Zero-knowledge authentication (SRP-6a)"
     ],
     "softwareRequirements": "Git, Python 3.10 or later, Docker with Compose v2 and BuildKit",
-    "softwareVersion": "9.13.0",
-    "license": "https://mariadb.com/bsl11/"
+    "softwareVersion": "9.13.1",
+    "license": "https://github.com/staack/the-other-dude/blob/main/LICENSE"
   }
   </script>
 
@@ -123,8 +123,8 @@
       <header class="wp-header">
         <div class="wp-hero-copy">
         <h1>Self-hosted MikroTik operations</h1>
-        <p class="wp-hero-problem">Operate your MikroTik fleet without gambling on every configuration change.</p>
-        <p class="wp-tagline">For MSPs and WISPs. Multi-tenant monitoring, browser-based WinBox, secure access through NAT, and config pushes that revert themselves if a device stops answering &mdash; built by a network engineer who has worked at ISPs and MSPs since 1997.</p>
+        <p class="wp-hero-problem">Monitor your fleet, open WinBox in a browser and manage routers behind NAT.</p>
+        <p class="wp-tagline">Configuration restores and template pushes use RouterOS Safe Mode. If the connection check fails, RouterOS can undo tracked changes. Direct config-editor edits take effect immediately without automatic rollback.</p>
         <div class="wp-cta-row">
           <a class="wp-cta wp-cta--primary" href="docs.html#quickstart">Start free in your lab</a>
           <a class="wp-cta wp-cta--secondary" href="docs.html">Browse the documentation</a>
@@ -136,7 +136,7 @@
         </div>
         <a class="wp-hero-preview" href="#screenshots" aria-label="View product screenshots">
           <img src="assets/913-lines-light.png" data-sonar="assets/913-lines-dark.png" alt="Line map of a fictional network" width="1440" height="900" fetchpriority="high">
-          <span>9.13.0 · Explore all three views →</span>
+          <span>9.13.1 · Explore all three views →</span>
         </a>
       </header>
 
@@ -145,9 +145,9 @@
         <h2>What you get out of it</h2>
         <ul class="wp-outcomes">
           <li class="wp-outcome">
-            <h3>Change without lockout</h3>
-            <p>Config restores and template pushes run inside a RouterOS safe-mode session. If a change cuts off your management path, the router reverts itself &mdash; no reboot, no site visit.</p>
-            <p class="wp-outcome-caveat">Direct config-editor edits apply immediately and are not rolled back. A push larger than RouterOS can undo &mdash; 100 actions &mdash; is refused rather than applied without a safety net.</p>
+            <h3>Check connectivity before committing</h3>
+            <p>After a restore or template push, TOD opens a fresh connection to the router. If the check fails, TOD drops the Safe Mode session so RouterOS can undo the uncommitted changes. A successful check confirms reachability only. Verify the services you changed.</p>
+            <p class="wp-outcome-caveat">TOD refuses imports estimated at more than 100 actions. Direct config-editor edits, including batch edits, bypass Safe Mode.</p>
           </li>
           <li class="wp-outcome">
             <h3>Keep clients isolated</h3>
@@ -170,7 +170,7 @@
         <h2>What it does</h2>
         <ul class="wp-list">
           <li>Monitor device state across your fleet</li>
-          <li>Push configuration with automatic rollback (config restore and templates)</li>
+          <li>RouterOS Safe Mode for configuration restores and template pushes</li>
           <li>Track config changes in git</li>
           <li>Manage firmware versions</li>
           <li>WinBox in the browser</li>
@@ -231,11 +231,13 @@
       <!-- 5. Status -->
       <section class="wp-section">
         <h2>Status</h2>
+        <p><a href="blog/v9-13-1.html">What changed in 9.13.1</a></p>
         <table class="wp-status-table">
-          <tr><td>Version</td><td>9.13.0</td></tr>
+          <tr><td>Version</td><td>9.13.1</td></tr>
           <tr><td>License</td><td>BSL 1.1 (converts to Apache 2.0 in 2030)</td></tr>
-          <tr><td>Free tier</td><td>250 devices</td></tr>
-          <tr><td>Commercial license</td><td>$499 one time &mdash; unlimited devices, perpetual</td></tr>
+          <tr><td>Self-hosted production</td><td>Free for 250 managed devices or fewer</td></tr>
+          <tr><td>251 or more managed devices in production</td><td>$499 one time for a perpetual, unlimited-device licence</td></tr>
+          <tr><td>Offering TOD to third parties as a hosted or managed service</td><td>Separate commercial agreement at any device count</td></tr>
           <tr><td>Stability</td><td>Breaking changes expected before v11</td></tr>
         </table>
       </section>
@@ -243,19 +245,20 @@
       <!-- 6b. What the licence covers -->
       <section class="wp-section" id="pricing">
         <h2>What the licence covers</h2>
-        <p><strong>Under 250 devices, you do not need to pay, and nothing is held back if you don't.</strong> The free and commercial builds are the same build. There is no feature gating, no &ldquo;Pro&rdquo; tab, no telemetry requirement, and no license server to call home to. Going over 250 devices does not currently disable anything either &mdash; it turns a number red on the About page. Whether you are over the line is between you and the licence.</p>
-        <p><strong>$499 buys the right, once.</strong> One-time, perpetual, unlimited devices, no subscription and no renewal. It is what the BSL 1.1 requires for production use above 250 devices, and it is also what you need if you want to offer The Other Dude to third parties as a hosted or managed service. Updates are the same public repository everyone else gets &mdash; you are not buying a private build.</p>
-        <p><strong>How to buy, honestly:</strong> email <a href="mailto:license@theotherdude.net">license@theotherdude.net</a> and a signed key comes back. There is no checkout page yet. Keys are offline and cryptographically signed, so activation never contacts a server.</p>
-        <p>On 8 March 2030 the licence converts to Apache 2.0 on its own, and all of this stops mattering.</p>
+        <p><strong>Self-hosted production use is free for up to and including 250 managed devices.</strong> The count covers the whole installation across all organizations. Both tiers use the same build and features.</p>
+        <p><strong>At 251 managed devices, production use requires a commercial licence.</strong> The $499 licence covers unlimited devices with a one-time payment and no renewal. The About page reports when you exceed the limit. The software keeps running, but the licence requirement still applies.</p>
+        <p><strong>Offering The Other Dude to third parties as a hosted or managed service requires a separate commercial agreement at any device count.</strong> The $499 device licence does not include those rights.</p>
+        <p>Read the <a href="https://github.com/staack/the-other-dude/blob/main/LICENSE">Business Source License 1.1 and Additional Use Grant</a>. Email <a href="mailto:license@theotherdude.net">license@theotherdude.net</a> for a signed offline key or to discuss a service agreement.</p>
+        <p>The stated change date for version 9.13.1 is 8 March 2030, when the licence changes to Apache 2.0.</p>
       </section>
 
       <!-- 6. Setup -->
       <section class="wp-section">
         <h2>Setup</h2>
-        <p>New installs need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The installer builds missing database, Redis and OpenBao images locally. For an existing installation, follow the <a href="docs.html#updating-tod">9.13.0 upgrade checklist</a> first. See the <a href="docs.html#quickstart" style="color:hsl(var(--tod-accent));text-decoration:underline;text-underline-offset:3px">documentation</a> for full setup instructions.</p>
+        <p>New installs need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The installer builds missing database, Redis, OpenBao and WireGuard images locally. For an existing installation, follow the <a href="docs.html#updating-tod">9.13.1 upgrade checklist</a> first. See the <a href="docs.html#quickstart" style="color:hsl(var(--tod-accent));text-decoration:underline;text-underline-offset:3px">documentation</a> for full setup instructions.</p>
         <div class="wp-quickstart">
           <code><span class="wp-comment"># clone and run the setup wizard</span>
-git clone --branch v9.13.0 --depth 1 https://github.com/staack/the-other-dude.git
+git clone --branch v9.13.1 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py</code>
         </div>

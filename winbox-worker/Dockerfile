@@ -14,7 +14,7 @@ COPY . .
 RUN CGO_ENABLED=0 go build -o /winbox-worker ./cmd/worker/
 
 # Stage 2: Runtime with Xpra + WinBox
-FROM ubuntu:24.04 AS runtime
+FROM ubuntu:24.04 AS prepared
 
 ARG WINBOX_VERSION=4.5
 ARG WINBOX_SHA256=5192817089eb91ac5d03edc68661b2603ef81f8098627ab4fd9425b6cc7546a2
@@ -79,6 +79,17 @@ RUN mkdir -p /tmp/winbox-sessions && chown worker:worker /tmp/winbox-sessions &&
 # Copy Go binary
 COPY --from=builder /winbox-worker /usr/local/bin/winbox-worker
 
+# The final worker only runs as the pre-created user. Login and account
+# management are install-time dependencies of the full distro, never used
+# by the worker. Remove the shadow utilities (CVE-2026-150246) from the
+# runtime rootfs. Rebuild this image to update it, do not apt-install in it.
+RUN dpkg --force-remove-essential --ignore-depends=passwd,adduser --purge login passwd adduser \
+    && test ! -e /usr/bin/login && test ! -e /usr/bin/passwd \
+    && test ! -e /usr/sbin/useradd && test ! -e /usr/sbin/usermod \
+    && test "$(id -u worker)" = 1001
+
+FROM scratch AS runtime
+COPY --from=prepared / /
 USER worker
 
 EXPOSE 9090

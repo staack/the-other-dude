@@ -2021,7 +2021,7 @@ def main() -> int:
     # Build before bootstrapping either persistent service. Reuse locally
     # preloaded images on hosts without build resources or network access.
     try:
-        for service in ("postgres", "redis", "openbao"):
+        for service in ("postgres", "redis", "openbao", "wireguard"):
             image = f"tod-local/{service}:{_read_version()}"
             if subprocess.run(
                 ["docker", "image", "inspect", image], capture_output=True

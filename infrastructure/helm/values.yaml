@@ -18,7 +18,7 @@ api:
 
   image:
     repository: ghcr.io/staack/the-other-dude/api
-    tag: "9.13.0"
+    tag: "9.13.1"
     pullPolicy: IfNotPresent
 
   service:
@@ -79,7 +79,7 @@ frontend:
 
   image:
     repository: ghcr.io/staack/the-other-dude/frontend
-    tag: "9.13.0"
+    tag: "9.13.1"
     pullPolicy: IfNotPresent
 
   service:
@@ -103,7 +103,7 @@ poller:
 
   image:
     repository: ghcr.io/staack/the-other-dude/poller
-    tag: "9.13.0"
+    tag: "9.13.1"
     pullPolicy: IfNotPresent
 
   resources:
@@ -153,7 +153,7 @@ postgres:
 
   image:
     repository: tod-local/postgres
-    tag: "9.13.0"
+    tag: "9.13.1"
     pullPolicy: IfNotPresent
 
   # PVC size for database files
@@ -194,7 +194,7 @@ redis:
 
   image:
     repository: tod-local/redis
-    tag: "9.13.0"
+    tag: "9.13.1"
     pullPolicy: IfNotPresent
 
   service:
@@ -220,7 +220,7 @@ nats:
 
   image:
     repository: nats
-    tag: "2.15.3-scratch@sha256:cf783105b65fd68ed9c40fdae8f624f97177c1fc1b705b4939eb25f27df22019"
+    tag: "2.15.4-scratch@sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f"
     pullPolicy: IfNotPresent
 
   # PVC size for JetStream storage
@@ -253,7 +253,7 @@ openbao:
 
   image:
     repository: tod-local/openbao
-    tag: "9.13.0"
+    tag: "9.13.1"
     pullPolicy: IfNotPresent
 
   # PVC size for vault storage
@@ -277,8 +277,8 @@ wireguard:
   enabled: true
 
   image:
-    repository: lscr.io/linuxserver/wireguard
-    tag: "latest@sha256:cec2e8d6ea0502079f8f175e5bfe07f4d89511cd036a3536fe2a5e3d117df4cb"
+    repository: tod-local/wireguard
+    tag: "9.13.1"
     pullPolicy: IfNotPresent
 
   # PVC size for WireGuard peer configs (shared with API)

@@ -21,7 +21,6 @@ RLS is enforced via get_db() (app_user engine with tenant context).
 RBAC: viewer = read-only (GET); operator and above = write (POST/PUT).
 """
 
-import asyncio
 import json
 import logging
 import uuid
@@ -40,7 +39,7 @@ from app.middleware.tenant_context import CurrentUser, get_current_user
 from app.models.config_backup import ConfigBackupRun, ConfigBackupSchedule
 from app.config import settings
 from app.models.device import Device
-from app.services import backup_service, git_store
+from app.services import backup_service
 from app.services import restore_service
 from app.services.crypto import decrypt_credentials_hybrid
 from app.services.rsc_parser import parse_rsc, validate_rsc, compute_impact
@@ -239,6 +238,17 @@ async def create_checkpoint(
     return result
 
 
+async def _read_backup(db, tenant_id, device_id, commit_sha, *, binary=False) -> bytes:
+    try:
+        return await backup_service.read_backup_file(
+            db, str(tenant_id), str(device_id), commit_sha, binary=binary
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Backup version not found") from exc
+    except backup_service.BackupProtectionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
 @router.get(
     "/tenants/{tenant_id}/devices/{device_id}/config/backups/{commit_sha}/export",
     summary="Get export.rsc text for a specific backup",
@@ -263,48 +273,7 @@ async def get_export(
     """
     await _check_tenant_access(current_user, tenant_id, db)
 
-    loop = asyncio.get_event_loop()
-    try:
-        content_bytes = await loop.run_in_executor(
-            None,
-            git_store.read_file,
-            str(tenant_id),
-            commit_sha,
-            str(device_id),
-            "export.rsc",
-        )
-    except KeyError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Backup version not found: {exc}",
-        ) from exc
-
-    # Check if this backup is encrypted — decrypt via Transit if so
-    result = await db.execute(
-        select(ConfigBackupRun).where(
-            ConfigBackupRun.commit_sha == commit_sha,
-            ConfigBackupRun.device_id == device_id,
-        )
-    )
-    backup_run = result.scalar_one_or_none()
-    if backup_run and backup_run.encryption_tier:
-        try:
-            from app.services.crypto import decrypt_data_transit
-
-            plaintext = await decrypt_data_transit(content_bytes.decode("utf-8"), str(tenant_id))
-            content_bytes = plaintext.encode("utf-8")
-        except Exception as dec_err:
-            logger.error(
-                "Failed to decrypt export for device %s sha %s: %s",
-                device_id,
-                commit_sha,
-                dec_err,
-            )
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to decrypt backup content",
-            ) from dec_err
-
+    content_bytes = await _read_backup(db, tenant_id, device_id, commit_sha)
     return Response(content=content_bytes, media_type="text/plain")
 
 
@@ -332,53 +301,7 @@ async def get_binary(
     """
     await _check_tenant_access(current_user, tenant_id, db)
 
-    loop = asyncio.get_event_loop()
-    try:
-        content_bytes = await loop.run_in_executor(
-            None,
-            git_store.read_file,
-            str(tenant_id),
-            commit_sha,
-            str(device_id),
-            "backup.bin",
-        )
-    except KeyError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Backup version not found: {exc}",
-        ) from exc
-
-    # Check if this backup is encrypted — decrypt via Transit if so
-    result = await db.execute(
-        select(ConfigBackupRun).where(
-            ConfigBackupRun.commit_sha == commit_sha,
-            ConfigBackupRun.device_id == device_id,
-        )
-    )
-    backup_run = result.scalar_one_or_none()
-    if backup_run and backup_run.encryption_tier:
-        try:
-            import base64 as b64
-
-            from app.services.crypto import decrypt_data_transit
-
-            # Transit ciphertext -> base64-encoded binary -> raw bytes
-            b64_plaintext = await decrypt_data_transit(
-                content_bytes.decode("utf-8"), str(tenant_id)
-            )
-            content_bytes = b64.b64decode(b64_plaintext)
-        except Exception as dec_err:
-            logger.error(
-                "Failed to decrypt binary backup for device %s sha %s: %s",
-                device_id,
-                commit_sha,
-                dec_err,
-            )
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to decrypt backup content",
-            ) from dec_err
-
+    content_bytes = await _read_backup(db, tenant_id, device_id, commit_sha, binary=True)
     return Response(
         content=content_bytes,
         media_type="application/octet-stream",
@@ -409,25 +332,7 @@ async def preview_restore(
     """
     await _check_tenant_access(current_user, tenant_id, db)
 
-    loop = asyncio.get_event_loop()
-
-    # 1. Read target export from git
-    try:
-        target_bytes = await loop.run_in_executor(
-            None,
-            git_store.read_file,
-            str(tenant_id),
-            body.commit_sha,
-            str(device_id),
-            "export.rsc",
-        )
-    except KeyError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Backup export not found: {exc}",
-        ) from exc
-
-    target_text = target_bytes.decode("utf-8", errors="replace")
+    target_text = (await _read_backup(db, tenant_id, device_id, body.commit_sha)).decode()
 
     # 2. Get current export from device (live) or fallback to latest backup
     current_text = ""
@@ -449,6 +354,7 @@ async def preview_restore(
             creds = json.loads(creds_json)
             current_text = await backup_service.capture_export(
                 device.ip_address,
+                port=device.ssh_port or 22,
                 username=creds.get("username", "admin"),
                 password=creds.get("password", ""),
             )
@@ -468,18 +374,9 @@ async def preview_restore(
         )
         latest_run = latest.scalar_one_or_none()
         if latest_run:
-            try:
-                current_bytes = await loop.run_in_executor(
-                    None,
-                    git_store.read_file,
-                    str(tenant_id),
-                    latest_run.commit_sha,
-                    str(device_id),
-                    "export.rsc",
-                )
-                current_text = current_bytes.decode("utf-8", errors="replace")
-            except Exception:
-                current_text = ""
+            current_text = (
+                await _read_backup(db, tenant_id, device_id, latest_run.commit_sha)
+            ).decode()
 
     # 3. Parse and analyze
     current_parsed = parse_rsc(current_text)

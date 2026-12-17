@@ -7,8 +7,7 @@ export interface HealthScoreProps {
     last_cpu_load: number | null
     last_memory_used_pct: number | null
   }>
-  activeAlerts: number
-  criticalAlerts: number
+  criticalAlerts: number | undefined
 }
 
 interface ScoreTier {
@@ -119,8 +118,8 @@ export function HealthScore({
   criticalAlerts,
 }: HealthScoreProps) {
   const totalDevices = devices.length
-  const isEmpty = totalDevices === 0
-  const score = computeHealthScore(devices, criticalAlerts)
+  const isEmpty = totalDevices === 0 || criticalAlerts === undefined
+  const score = isEmpty ? 0 : computeHealthScore(devices, criticalAlerts)
   const animatedScore = useAnimatedCounter(score, 800, 0)
   const tier = isEmpty
     ? { label: 'N/A', colorClass: 'text-text-secondary', strokeColor: 'hsl(var(--border))' }

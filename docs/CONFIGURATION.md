@@ -9,7 +9,7 @@ TOD uses Pydantic Settings for configuration. All values can be set via environm
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `APP_NAME` | `TOD - The Other Dude` | Application display name |
-| `APP_VERSION` | `9.13.0` | Semantic version string (see VERSION file at project root) |
+| `APP_VERSION` | `9.13.1` | Semantic version string (see VERSION file at project root) |
 | `TOD_VERSION` | From `VERSION` | Use the release tag without the leading v for all four application images. |
 | `ENVIRONMENT` | `dev` | Runtime environment: `dev`, `staging`, or `production` |
 | `DEBUG` | `false` | Enable debug mode |
@@ -149,7 +149,7 @@ Protect `.env.prod` and all copies. Replace development secrets before startup. 
 |---------|---------|
 | `TOD_VPN_SITE_ROUTES` | Tenant UUID to approved site CIDRs, encoded as JSON. Review existing routes before regeneration. |
 | `NOTIFICATION_DESTINATIONS` | Tenant UUID to approved webhook or SMTP origins, with explicit address lists for private receivers. Test each channel after configuration. |
-| `GRAFANA_ADMIN_PASSWORD` | Required for the optional observability overlay. Rotate an existing database's stored password separately. |
+| `GRAFANA_ADMIN_PASSWORD` | Legacy setting. The [Prometheus overlay](DEPLOYMENT.md#monitoring-optional) no longer needs it. Manage credentials in your separate Grafana installation. |
 | `TOD_INIT_SQL_PATH` | Read-only PostgreSQL initialization file. New installations use `./docker-data/postgres-init/init.sql`. |
 
 For the exact JSON formats, verified SSH host keys and Helm equivalents, see [trust settings](DEPLOYMENT.md#trust-settings-for-the-9124-security-patch).
@@ -201,10 +201,11 @@ The firmware pre-upgrade backup remains mandatory.
 
 ### Quick Add connection mode
 
-The quick Add Device dialog offers TLS and explicitly selected plain API modes.
-Choosing plain API sends credentials without encryption and uses the API port;
-TLS modes use the TLS API port. Automatic TLS permits unverified certificates and
-does not silently fall back to plain.
+- **TLS (automatic)** tries to verify the certificate when supplied with a usable CA. If that fails or no CA is supplied, it connects over TLS without authenticating the router. Routine polling loads the tenant CA only for CA Verified devices, so automatic mode normally skips verification.
+- **TLS (skip certificate verification)** uses unverified TLS immediately. Both TLS choices encrypt traffic and neither retries credentials over plain API.
+- **Plain API (unencrypted)** sends credentials and commands in cleartext. It requires an explicit choice, such as selecting Plain in the adoption wizard. A failed TLS probe can suggest Plain after a separate check with disposable credentials. It does not switch the device automatically.
+
+Check the saved mode on the device detail page. Choosing Plain-Text there requires confirmation. To stop using plain API, switch to a TLS mode. Use **CA Verified** (`portal_ca`) with a provisioned certificate to require verification. It fails if the CA is missing or verification fails.
 
 ### Native WinBox launch
 

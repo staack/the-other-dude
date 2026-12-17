@@ -97,6 +97,10 @@ class SafeModeUnavailable(SafeModeError):
     """
 
 
+class SafeModeImportError(SafeModeError):
+    """RouterOS did not confirm successful execution of the script."""
+
+
 class SafeModeOverflowRisk(SafeModeError):
     """The change set is larger than safe mode's undo buffer.
 
@@ -277,7 +281,18 @@ class SafeModeSession:
                 "on session loss without warning. Refusing to push unprotected — "
                 "split the change into smaller batches."
             )
-        return await self.run(f"/import file={filename}")
+        output = await self.run(f"/import file={filename}")
+        # RouterOS returns to the SAFE prompt even after a partial script failure.
+        # Never log raw output: a rejected command can include credentials.
+        lines = [line.strip().casefold() for line in output.splitlines()]
+        if "script file loaded and executed successfully" not in lines or any(
+            line.startswith(("script error:", "failure:", "syntax error")) for line in lines
+        ):
+            raise SafeModeImportError(
+                "RouterOS did not confirm import success. Check for conflicting entries "
+                "and RouterOS version differences before retrying."
+            )
+        return output
 
     async def commit(self) -> None:
         """Release safe mode, keeping the changes.

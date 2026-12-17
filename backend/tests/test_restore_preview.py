@@ -45,6 +45,7 @@ class TestPreviewRestoreFunction:
         target_export = "/ip address\nadd address=10.0.0.1/24 interface=ether1\n"
 
         mock_db = AsyncMock()
+        mock_db.scalar.return_value = None
         mock_user = MagicMock()
         mock_request = MagicMock()
         body = RestoreRequest(commit_sha="abc1234")
@@ -70,7 +71,7 @@ class TestPreviewRestoreFunction:
                 False,
             ),
             patch(
-                "app.routers.config_backups.git_store.read_file",
+                "app.services.backup_service.git_store.read_file",
                 return_value=target_export.encode(),
             ),
             patch(
@@ -118,6 +119,7 @@ class TestPreviewRestoreFunction:
         target_export = "/ip address\nadd address=10.0.0.1/24 interface=ether1\n"
 
         mock_db = AsyncMock()
+        mock_db.scalar.return_value = 2
         mock_user = MagicMock()
         mock_request = MagicMock()
         body = RestoreRequest(commit_sha="abc1234")
@@ -142,12 +144,17 @@ class TestPreviewRestoreFunction:
 
         def mock_read_file(tid, sha, did, filename):
             if sha == "abc1234":
-                return target_export.encode()
+                return b"vault:v1:target"
             elif sha == "latest123":
-                return current_export.encode()
+                return b"vault:v1:current"
             return b""
 
         with (
+            patch(
+                "app.services.crypto.decrypt_data_transit",
+                new_callable=AsyncMock,
+                side_effect=[target_export, current_export],
+            ) as decrypt,
             patch(
                 "app.routers.config_backups._check_tenant_access",
                 new_callable=AsyncMock,
@@ -157,7 +164,7 @@ class TestPreviewRestoreFunction:
                 False,
             ),
             patch(
-                "app.routers.config_backups.git_store.read_file",
+                "app.services.backup_service.git_store.read_file",
                 side_effect=mock_read_file,
             ),
             patch(
@@ -187,6 +194,7 @@ class TestPreviewRestoreFunction:
         assert "categories" in result
         assert "warnings" in result
         assert "validation" in result
+        assert decrypt.await_count == 2
 
     @pytest.mark.asyncio
     async def test_preview_404_when_backup_not_found(self):
@@ -198,6 +206,7 @@ class TestPreviewRestoreFunction:
         device_id = uuid.uuid4()
 
         mock_db = AsyncMock()
+        mock_db.scalar.return_value = None
         mock_user = MagicMock()
         mock_request = MagicMock()
         body = RestoreRequest(commit_sha="nonexistent")
@@ -212,7 +221,7 @@ class TestPreviewRestoreFunction:
                 False,
             ),
             patch(
-                "app.routers.config_backups.git_store.read_file",
+                "app.services.backup_service.git_store.read_file",
                 side_effect=KeyError("not found"),
             ),
         ):

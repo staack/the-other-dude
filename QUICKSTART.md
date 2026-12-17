@@ -1,6 +1,6 @@
 # Quick Start
 
-For a new installation, follow the steps below. For an existing installation, [follow the upgrade instructions for your current version](docs/DEPLOYMENT.md#updating) before starting 9.13.0.
+For a new installation, follow the steps below. For an existing installation, [follow the upgrade instructions for your current version](docs/DEPLOYMENT.md#updating) before starting 9.13.1.
 
 ## Prerequisites
 
@@ -11,7 +11,7 @@ For a new installation, follow the steps below. For an existing installation, [f
 ## Install
 
 ```bash
-git clone --branch v9.13.0 --depth 1 https://github.com/staack/the-other-dude.git
+git clone --branch v9.13.1 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py
 ```
@@ -19,7 +19,7 @@ python3 setup.py
 The setup wizard walks you through everything:
 
 1. Generates production credentials and writes `.env.prod`.
-2. Builds missing local PostgreSQL, Redis and OpenBao images. The first build needs network access and can take several minutes. Smaller hosts can [preload verified builds](docs/DEPLOYMENT.md#dependency-images).
+2. Builds missing local PostgreSQL, Redis, OpenBao and WireGuard images. The first build needs network access and can take several minutes. Smaller hosts can [preload verified builds](docs/DEPLOYMENT.md#dependency-images).
 3. Initializes OpenBao, pulls or builds the four application images and runs migrations.
 4. Starts the stack and checks readiness.
 

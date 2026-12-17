@@ -167,7 +167,7 @@
 
       <p><strong>Command palette.</strong> Ctrl+K (or Cmd+K) opens a command palette. Type a device name, jump straight to it. Type a page name, go there. It's fast. You don't have to click through four menus to get where you're going.</p>
 
-      <p><strong>Configuration management.</strong> This is the part that actually matters. You can view a device's running config, edit it, and push changes. Restores and template pushes go on inside a RouterOS safe-mode session, so if the change cuts off the management path the router undoes it by itself — no reboot, no timeout to miss, no confirmation to click. Editing directly in the config editor doesn't get that protection; those changes are applied straight to the device. Every config change is stored in git, so you get full history, diffs, and the ability to restore any previous version.</p>
+      <p><strong>Configuration management.</strong> You can inspect a device’s configuration, compare saved backups and push changes. Restores and template pushes use RouterOS Safe Mode and check a fresh connection before committing. Direct editor changes take effect immediately without automatic rollback. See the <a href="../docs/mikrotik-backup-solution.html#restore">limits on restoring saved exports</a> before planning recovery.</p>
 
       <p><strong>Config templates.</strong> Write a template once with variables, apply it across devices. Not a full-blown scripting language — just variable substitution for common patterns. Good enough for standardizing DNS settings across a fleet or rolling out a firewall rule change.</p>
 

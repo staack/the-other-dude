@@ -1,3 +1,17 @@
+FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local
+# Rebuild the same Timescale tools with the security-patched Go runtime.
+WORKDIR /tune
+RUN curl -fsSL --retry 3 https://codeload.github.com/timescale/timescaledb-tune/tar.gz/8e9c58d5e48458ec459d59051e048b7e6ef4ffdc -o /tmp/tune.tgz \
+    && echo '69cf46761f24eecf0b004a109ba4077b2094ba4b2d8ac5026aaa30a4887cd1cf  /tmp/tune.tgz' | sha256sum -c - \
+    && tar xzf /tmp/tune.tgz --strip-components=1 \
+    && go build -mod=readonly -trimpath -o /out/timescaledb-tune ./cmd/timescaledb-tune
+WORKDIR /copy
+RUN curl -fsSL --retry 3 https://codeload.github.com/timescale/timescaledb-parallel-copy/tar.gz/2ea6d92131f94967df08d5e70c1c766719eb0287 -o /tmp/copy.tgz \
+    && echo '28f783bca71d6e8a1e87f858fdbb97a404cee2b645a9d5dab0f939ae104adcc2  /tmp/copy.tgz' | sha256sum -c - \
+    && tar xzf /tmp/copy.tgz --strip-components=1 \
+    && go build -mod=readonly -trimpath -o /out/timescaledb-parallel-copy ./cmd/timescaledb-parallel-copy
+
 FROM timescale/timescaledb:2.32.3-pg17@sha256:5e9d87b4a007faff6d15c1c9cef8dfecdb7a178a5dcc5cc01aac942504c97764
 # The Alpine entrypoint uses gosu only to drop to postgres before re-exec.
 RUN apk upgrade --no-cache \
@@ -6,3 +20,4 @@ RUN apk upgrade --no-cache \
     && sed -i 's/exec gosu postgres /exec su-exec postgres /' /usr/local/bin/docker-entrypoint.sh \
     && rm /usr/local/bin/gosu \
     && su-exec postgres id -u | grep -qx "$(id -u postgres)"
+COPY --from=build /out/ /usr/local/bin/

@@ -88,9 +88,9 @@
 
       <p>RouterOS has two built-in mechanisms for saving configuration, and both have real tradeoffs.</p>
 
-      <p><strong><code>/system backup save</code></strong> produces a binary <code>.backup</code> file. It captures the full configuration including passwords and certificates. You can restore it with one command and come back to exactly the state the device was in. The catch: it's device-specific and version-dependent. Restoring a backup from RouterOS 6 to a device running RouterOS 7 will fail or produce unexpected results. You can't open the file in a text editor to see what's in it. You can't diff two backups to find what changed.</p>
+      <p><strong><code>/system backup save</code></strong> produces a binary backup for device recovery. Plan to use the original router and matching RouterOS version. The file can include passwords and certificates. TOD requests an unencrypted backup and returns the raw bytes on download. Use HTTPS, restrict access, store the file encrypted and remove temporary copies. Never attach it to a ticket.</p>
 
-      <p><strong><code>/export</code></strong> produces a human-readable text file containing the RouterOS commands needed to recreate the configuration. It's possible to partially import an export on a different device, and you can read it with any text editor. The tradeoffs: it doesn't include passwords or private keys, it omits settings that are at their default values, and the ordering of entries can vary between RouterOS versions. Two exports of the same config taken on different firmware versions may look different even if nothing changed.</p>
+      <p><strong><code>/export</code></strong> produces readable commands. Compact exports omit defaults and normally hide sensitive values. The <code>show-sensitive</code> option can include secrets such as VPN keys. Plan separately for router user accounts and passwords, certificates and private keys. Command syntax, defaults and ordering can vary between RouterOS versions. Check <a href="https://manual.mikrotik.com/docs/getting-started/configuration-management/">MikroTik’s export limitations</a> and protect both formats.</p>
 
       <p>Neither method runs automatically. To get scheduled backups, the traditional approach is a Scheduler + FTP or SFTP script on each device. This works, but it requires per-device configuration, a working FTP server, error handling for failed transfers, and some way to detect when backups stop arriving. In a fleet of hundreds of devices, that's a lot of moving parts.</p>
 
@@ -113,7 +113,7 @@
       <ul>
         <li><strong>Automatic scheduling.</strong> Backups should run without any per-device scripting. The schedule should be configurable centrally, not distributed across hundreds of individual device schedulers.</li>
         <li><strong>Text-based storage.</strong> Configs need to be stored in a format that supports comparison. Binary backups are useful for full restores but useless for understanding what changed.</li>
-        <li><strong>Version history with diffs.</strong> Every backup should be a point in time you can return to, and you should be able to compare any two versions side by side.</li>
+        <li><strong>Version history with diffs.</strong> Compare captured configurations and identify which changes to recover.</li>
         <li><strong>Failure visibility.</strong> If a backup fails, or if a config changes unexpectedly outside of a maintenance window, someone should be alerted. Silent failure is the main problem with DIY backup scripts.</li>
         <li><strong>Restore capability.</strong> Viewing old configs is useful. Pushing a previous config back to a device is the actual recovery action — and that should be automatable too.</li>
         <li><strong>Fleet scale.</strong> The system should work the same way whether you have ten devices or a thousand. No per-device setup required.</li>
@@ -126,11 +126,12 @@
       <p>The backup process works as follows:</p>
 
       <ul>
-        <li><strong>Scheduled collection.</strong> The poller requests a RouterOS <code>/export</code> every six hours by default. Set <code>CONFIG_BACKUP_INTERVAL</code> in seconds to change the schedule.</li>
-        <li><strong>Version-controlled storage.</strong> PostgreSQL holds backup records and the Git store holds encrypted exports. Preserve the OpenBao keys and protected environment file with both stores.</li>
+        <li><strong>Poller snapshots.</strong> The poller runs <code>/export show-sensitive</code> every six hours by default. Set <code>CONFIG_BACKUP_INTERVAL</code> in seconds. These snapshots use Transit encryption and PostgreSQL storage.</li>
+        <li><strong>Git history.</strong> The API collects <code>/export compact</code> and a binary backup. It records metadata in PostgreSQL. Both files must pass Transit encryption before TOD writes to Git. Check failed jobs and retry after restoring Transit. Restrict access to older backups, which may contain plaintext.</li>
         <li><strong>Change detection.</strong> Compare the latest successful snapshot with the previous one. Request a fresh export to confirm a recent change.</li>
         <li><strong>Diff viewer.</strong> The web UI shows a timeline of config changes per device. Select any two versions and get a side-by-side diff — additions in green, removals in red, unchanged lines in grey. This works the same way whether you're comparing yesterday to today or last year to last month.</li>
-        <li><strong>One-click restore.</strong> Select a previous backup from the history and push it back to the device. The restore is applied inside a RouterOS safe-mode session and only committed once the device answers a fresh connection, which means a restore that breaks connectivity is reverted by the router itself — without a reboot.</li>
+        <li><strong>Restore limits.</strong> Restore imports a Git text export over the existing configuration. Duplicate entries can conflict, and settings absent from the export may remain. TOD refuses imports estimated above 100 Safe Mode actions. TOD requires import confirmation and a fresh management connection before commit. Test the actual services separately.</li>
+        <li><strong>Recovery testing.</strong> Preview and Restore decrypt Git revisions before use. Opening a file checks readability only. <a href="mikrotik-backup-solution.html#restore">Rehearse the import and verify the result</a> on an isolated, compatible router with the same RouterOS version.</li>
         <li><strong>Batch operations.</strong> You can pull the current config from multiple devices and compare them to identify inconsistencies — useful when you want to verify that a template change was applied uniformly across a group of devices.</li>
       </ul>
 
@@ -145,7 +146,7 @@
           <li><a href="manage-multiple-mikrotik-routers.html">How to manage multiple MikroTik routers</a> — fleet management strategies for MSPs and network teams</li>
           <li><a href="mikrotik-router-monitoring.html">How to monitor MikroTik routers at scale</a> — metrics collection, alerting, and health dashboards</li>
           <li><a href="mikrotik-centralized-management.html">MikroTik centralized management</a> — multi-site visibility, bulk operations, and unified access</li>
-          <li><a href="mikrotik-backup-solution.html">MikroTik backup solution</a> — overview of the backup system with git-backed history and one-click restore</li>
+          <li><a href="mikrotik-backup-solution.html">MikroTik backup solution</a> — overview of the backup system with Git history and recovery limits</li>
           <li><a href="routeros-configuration-management.html">RouterOS configuration management</a> — safe config pushes with RouterOS safe-mode rollback</li>
           <li><a href="https://github.com/staack/the-other-dude" rel="noopener">The Other Dude on GitHub</a> — source code, issue tracker, and release notes</li>
         </ul>

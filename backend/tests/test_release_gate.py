@@ -62,7 +62,7 @@ def test_ci_exercises_deployment_database_and_openbao_versions():
     services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
     chart = yaml.safe_load((ROOT / "infrastructure/helm/values.yaml").read_text())
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
-    for name in ("postgres", "openbao", "redis"):
+    for name in ("postgres", "openbao", "redis", "wireguard"):
         image = chart[name]["image"]
         assert services[name]["image"] == f"{image['repository']}:{image['tag']}"
         assert services[name]["image"] == f"tod-local/{name}:{VERSION}"
@@ -97,8 +97,22 @@ def test_release_tag_must_match_version(tmp_path):
     assert output.read_text() == f"version={version}\n"
 
 
-DEPENDENCIES = ["postgres", "redis", "openbao", "grafana"]
+DEPENDENCIES = ["postgres", "redis", "openbao", "prometheus", "wireguard"]
 IMAGES = [f"tod-{s}:release" for s in SERVICES] + [f"tod-local/{s}:{VERSION}" for s in DEPENDENCIES]
+
+
+def test_release_scans_all_local_compose_dependencies():
+    dependencies = set()
+    for filename in ("docker-compose.yml", "docker-compose.observability.yml"):
+        services = yaml.safe_load((ROOT / filename).read_text())["services"]
+        for name, service in services.items():
+            if service.get("build", {}).get("context") == "./infrastructure/dependencies":
+                assert service["image"] == f"tod-local/{name}:{VERSION}"
+                assert (
+                    ROOT / service["build"]["context"] / service["build"]["dockerfile"]
+                ).is_file()
+                dependencies.add(name)
+    assert dependencies == set(DEPENDENCIES)
 
 
 @pytest.mark.parametrize("failure", [None, *IMAGES])

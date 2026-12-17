@@ -30,6 +30,28 @@ const REFRESH_OPTIONS: { label: string; value: RefreshInterval }[] = [
   { label: 'Off', value: false },
 ]
 
+async function getFiringCounts(tenantId: string) {
+  const { items, total } = await alertsApi.getAlerts(tenantId, { status: 'firing', per_page: 200 })
+  // A single page normally suffices. For larger fleets ask for the filtered
+  // totals instead of silently dropping everything after the first page.
+  if (total > items.length) {
+    const [critical, warning, info] = await Promise.all(
+      ['critical', 'warning', 'info'].map(async (severity) =>
+        (await alertsApi.getAlerts(tenantId, { status: 'firing', severity, per_page: 1 })).total,
+      ),
+    )
+    return { critical, warning, info }
+  }
+  const counts = { critical: 0, warning: 0, info: 0 }
+  for (const { severity } of items) {
+    if (severity !== 'critical' && severity !== 'warning' && severity !== 'info') {
+      throw new Error('Unrecognized alert severity')
+    }
+    counts[severity]++
+  }
+  return counts
+}
+
 // ─── Dashboard Loading ───────────────────────────────────────────────────────
 
 function DashboardLoading() {
@@ -190,16 +212,11 @@ export function FleetDashboard() {
   })
 
   // ── Alerts query (for counts by severity) ────────────────────────────────
-  const { data: alertsData } = useQuery({
+  const alerts = useQuery({
     queryKey: ['dashboard-alerts', tenantId, 'firing'],
-    queryFn: () =>
-      alertsApi.getAlerts(tenantId, {
-        status: 'firing',
-        per_page: 200,
-      }),
-    // Disable polling when SSE is connected (events invalidate cache)
+    queryFn: () => getFiringCounts(tenantId),
     refetchInterval: isSSEConnected ? false : refreshInterval,
-    enabled: !!user && !isSuperAdmin && !!tenantId,
+    enabled: !!user && !!tenantId,
   })
 
   // ── Derived data ─────────────────────────────────────────────────────────
@@ -217,12 +234,12 @@ export function FleetDashboard() {
     [fleetDevices],
   )
 
-  // Alert counts
-  const alerts = alertsData?.items ?? []
-  const criticalCount = alerts.filter((a) => a.severity === 'critical').length
-  const warningCount = alerts.filter((a) => a.severity === 'warning').length
-  const infoCount = alerts.filter((a) => a.severity === 'info').length
-  const totalAlerts = criticalCount + warningCount + infoCount
+  const alertNotice = !tenantId
+    ? 'Select an organization to see active alerts.'
+    : alerts.isError
+      ? 'Unable to load active alerts.'
+      : !alerts.data ? 'Checking active alerts…' : null
+
 
   // Health score device data
   const healthDevices = useMemo(
@@ -390,10 +407,8 @@ export function FleetDashboard() {
             {/* Right column: Alert Summary + Quick Actions stacked */}
             <div className="space-y-4">
               <AlertSummary
-                criticalCount={criticalCount}
-                warningCount={warningCount}
-                infoCount={infoCount}
-                tenantId={tenantId}
+                counts={alerts.data}
+                notice={alertNotice}
               />
               <QuickActions
                 tenantId={tenantId}
@@ -410,8 +425,7 @@ export function FleetDashboard() {
             <div>
               <HealthScore
                 devices={healthDevices}
-                activeAlerts={totalAlerts}
-                criticalAlerts={criticalCount}
+                criticalAlerts={alertNotice ? undefined : alerts.data?.critical}
               />
             </div>
 

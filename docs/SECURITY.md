@@ -27,21 +27,13 @@ The default access token lifetime is 15 minutes and the default refresh token li
 ### Authentication Flow
 
 ```
-Client                                Server
-  |                                     |
-  |  POST /auth/srp/init {email}        |
-  |------------------------------------>|
-  |  {salt, server_ephemeral_B}         |
-  |<------------------------------------|
-  |                                     |
-  |  [Client derives session key from   |
-  |   password + Secret Key + salt + B] |
-  |                                     |
-  |  POST /auth/srp/verify {A, M1}      |
-  |------------------------------------>|
-  |  [Server verifies M1 proof]         |
-  |  {M2, access_token} + cookies       |
-  |<------------------------------------|
+Browser -> API   POST /api/auth/srp/init
+                 email
+API -> Browser   session_id, salt, server_public, pbkdf2_salt, hkdf_salt
+Browser          Derive the proof using the password and Secret Key
+Browser -> API   POST /api/auth/srp/verify?cookie_only=true
+                 email, session_id, client_public, client_proof
+API -> Browser   server_proof, access_token and session cookies
 ```
 
 ## Credential Encryption
@@ -76,10 +68,12 @@ TOD includes a per-tenant Internal Certificate Authority for managing TLS certif
 - **Per-tenant CA:** Each tenant can generate its own self-signed Certificate Authority.
 - **Device certificate lifecycle:** Certificates follow a state machine: `issued` -> `deploying` -> `deployed` -> `expiring`/`revoked`/`superseded`.
 - **Deployment:** Certificates are deployed to devices via SFTP.
-- **Three-tier TLS fallback:** The Go poller attempts connections in order:
-  1. CA-verified TLS (using the tenant's CA certificate)
-  2. InsecureSkipVerify TLS (for self-signed RouterOS certs)
-  3. Plain API connection (fallback)
+- **TLS (automatic)** tries to verify the certificate when supplied with a usable CA. If that fails or no CA is supplied, it connects over TLS without authenticating the router. Routine polling loads the tenant CA only for CA Verified devices, so automatic mode normally skips verification.
+- **TLS (skip certificate verification)** uses unverified TLS immediately. Both TLS choices encrypt traffic and neither retries credentials over plain API.
+- **Plain API (unencrypted)** sends credentials and commands in cleartext. It requires an explicit choice, such as selecting Plain in the adoption wizard. A failed TLS probe can suggest Plain after a separate check with disposable credentials. It does not switch the device automatically.
+
+Check the saved mode on the device detail page. Choosing Plain-Text there requires confirmation. To stop using plain API, switch to a TLS mode. Use **CA Verified** (`portal_ca`) with a provisioned certificate to require verification. It fails if the CA is missing or verification fails.
+
 - **Key protection:** CA private keys are encrypted with AES-256-GCM before database storage. PEM key material is never logged or exposed via API responses.
 - **Certificate rotation and revocation:** Supported via the certificate lifecycle state machine.
 
@@ -109,7 +103,7 @@ Before upgrading, review [SSH host trust, notification destinations and site rou
 
 ## Data Protection
 
-- **Config backups:** Encrypted at rest via OpenBao Transit envelope encryption before database storage.
+- **Config backups** use OpenBao Transit. Poller snapshots live in PostgreSQL. The API encrypts the text export and binary backup before committing either file to Git. If encryption fails, the backup fails. Older revisions may remain in plaintext. Protect the Git store, copies and decrypted downloads. The upgrade does not rewrite history.
 - **Audit logs** retain searchable metadata such as actions and timestamps. The shared audit writer encrypts non-empty details via Transit. If encryption fails, it records an omission marker instead of the details. Older records may still contain plaintext details. The audit reader redacts configuration command and property values in JSON and CSV exports.
 - **Subresource Integrity (SRI):** SHA-384 hashes on JavaScript bundles prevent tampering with frontend code.
 - Content Security Policy limits which scripts and resources the browser can load.
