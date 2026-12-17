@@ -648,3 +648,13 @@ Revision 043 preserves historical alerts and resolves any duplicate active event
 - Set `NOTIFICATION_DESTINATIONS` on the API to a JSON mapping from each tenant UUID to its approved receiver origins, such as `["https://hooks.slack.com",{"origin":"smtp://mail.example.org:587","addresses":["10.20.0.8"]}]`. Helm accepts this mapping at `api.notificationDestinations`. An approved DNS name uses public unicast addresses by default. Supply the receiver's exact approved addresses for a private host or to restrict a public host. An approved literal IP connects directly. Webhooks and channel SMTP connect to the checked address while retaining the configured name for TLS. Existing channels need approval before test or live delivery.
 - The [optional monitoring overlay](#monitoring-optional) runs Prometheus on loopback. Back up any existing Grafana data separately. Keep the backup digest independently of the archive.
 - The browser uses Secret Key sign-in by default. Choose legacy password-only sign-in for an account awaiting SRP enrollment or after password recovery. Sign in once on each previously enrolled browser to replace its historical raw Secret Key record with password-encrypted storage. Preserve the Emergency Kit when replacing devices or clearing browser data.
+
+## 9.14 branch upgrade rehearsal
+
+Build matching API and frontend images from source. Back up the installation before applying migration 045, which adds upstream relationships, baseline and backup evidence to devices, and read access to the schema revision and poller heartbeat for the service role. Historical backup failures are not reconstructed.
+
+Open **System Health → Checks & diagnostics** as a system administrator. These checks also work without Prometheus. Review PostgreSQL, Redis, NATS, OpenBao health, the latest poller heartbeat (180 seconds), and Prometheus when configured. Database compatibility compares the current installation to the bundled PostgreSQL 17, TimescaleDB 2.32.3 and schema 045. A difference requires review. The check cannot certify an arbitrary future target.
+
+The API measures the Git backup filesystem and flags free space below 2 GiB or 10%. Check container build space, the database volume and other hosts separately. The backup check flags RouterOS devices without a Transit-protected backup within 48 hours or with a more recent failure. Verify the files separately in Fleet Health. These checks never perform an upgrade or take an installation backup.
+
+The diagnostic ZIP contains only aggregate checks, timings, version and timestamp. It excludes configuration, credentials, logs and device identities. Review it before sharing. No upload occurs automatically.

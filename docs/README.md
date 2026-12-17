@@ -224,3 +224,7 @@ docker-compose.observability.yml  Prometheus and native System Health (external 
 ## License
 
 Business Source License 1.1. Self-hosted production use is free through 250 managed devices. Hosted or managed services for third parties require a separate agreement at any device count.
+
+## Development plans
+
+[9.15 roadmap](ROADMAP.md) · The Dude import and capacity forecasting.

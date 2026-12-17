@@ -1,3 +1,4 @@
+import { Readiness } from './Readiness'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Activity, RefreshCw } from 'lucide-react'
@@ -231,9 +232,11 @@ export function SystemHealth() {
 }
 
 function HealthDashboard() {
+  const [checks, setChecks] = useState(false)
   const [view, setView] = useState<View>('services')
   const [window, setWindow] = useState('1h')
   const { data, isFetching, isError, refetch } = useQuery({
+    enabled: !checks,
     queryKey: ['system-health', view, window],
     queryFn: ({ signal }) =>
       api
@@ -252,45 +255,50 @@ function HealthDashboard() {
             System Health
           </h1>
           <p className="mt-1 text-xs text-text-muted">
-            All organizations · Refreshes every 30 seconds
-            {!isError && data?.status === 'ready'
+            All organizations · Refreshes every {checks ? 60 : 30} seconds
+            {!checks && !isError && data?.status === 'ready'
               ? ' · Updated ' + new Date(data.end * 1000).toLocaleTimeString()
               : ''}
           </p>
         </div>
-        <div className="flex items-center gap-2 text-sm">
-          <select
-            aria-label="Time range"
-            value={window}
-            onChange={(e) => setWindow(e.target.value)}
-            className="rounded-sm border border-border-default bg-panel px-3 py-2"
-          >
-            <option value="1h">Last hour</option>
-            <option value="6h">Last 6 hours</option>
-            <option value="24h">Last 24 hours</option>
-            <option value="7d">Last 7 days</option>
-          </select>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            disabled={isFetching}
-            className="flex items-center gap-2 rounded-sm border border-border-default bg-panel px-3 py-2 hover:bg-elevated disabled:opacity-60"
-          >
-            <RefreshCw className={'h-4 w-4 ' + (isFetching ? 'animate-spin' : '')} />
-            Refresh
-          </button>
-        </div>
+        {!checks && (
+          <div className="flex items-center gap-2 text-sm">
+            <select
+              aria-label="Time range"
+              value={window}
+              onChange={(e) => setWindow(e.target.value)}
+              className="rounded-sm border border-border-default bg-panel px-3 py-2"
+            >
+              <option value="1h">Last hour</option>
+              <option value="6h">Last 6 hours</option>
+              <option value="24h">Last 24 hours</option>
+              <option value="7d">Last 7 days</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+              className="flex items-center gap-2 rounded-sm border border-border-default bg-panel px-3 py-2 hover:bg-elevated disabled:opacity-60"
+            >
+              <RefreshCw className={'h-4 w-4 ' + (isFetching ? 'animate-spin' : '')} />
+              Refresh
+            </button>
+          </div>
+        )}
       </header>
       <div className="flex flex-wrap gap-4 border-b border-border-default">
         {(Object.keys(views) as View[]).map((k) => (
           <button
             type="button"
-            aria-pressed={view === k}
+            aria-pressed={!checks && view === k}
             key={k}
-            onClick={() => setView(k)}
+            onClick={() => {
+              setChecks(false)
+              setView(k)
+            }}
             className={
               'border-b-2 pb-2 text-sm font-medium ' +
-              (view === k
+              (!checks && view === k
                 ? 'border-accent text-accent'
                 : 'border-transparent text-text-muted hover:text-text-primary')
             }
@@ -298,8 +306,23 @@ function HealthDashboard() {
             {views[k]}
           </button>
         ))}
+        <button
+          type="button"
+          aria-pressed={checks}
+          onClick={() => setChecks(true)}
+          className={
+            'border-b-2 pb-2 text-sm font-medium ' +
+            (checks
+              ? 'border-accent text-accent'
+              : 'border-transparent text-text-muted hover:text-text-primary')
+          }
+        >
+          Checks &amp; diagnostics
+        </button>
       </div>
-      {isError || data?.status === 'unavailable' ? (
+      {checks ? (
+        <Readiness />
+      ) : isError || data?.status === 'unavailable' ? (
         <Card className="p-5" role="alert">
           Metrics unavailable. Check the API connection to Prometheus and try again.
         </Card>

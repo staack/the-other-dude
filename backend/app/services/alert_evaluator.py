@@ -693,7 +693,12 @@ async def evaluate_offline(device_id: str, tenant_id: str) -> None:
         channels = await _get_channels_for_tenant(tenant_id)
 
     if channels:
-        asyncio.create_task(_dispatch_async(alert_event, channels, hostname))
+        if settings.GROUP_OFFLINE_NOTIFICATIONS:
+            from app.services.outage_notifications import enqueue
+
+            enqueue(alert_event, channels, hostname)
+        else:
+            asyncio.create_task(_dispatch_async(alert_event, channels, hostname))
 
 
 async def evaluate_online(device_id: str, tenant_id: str) -> None:
@@ -717,6 +722,10 @@ async def evaluate_online(device_id: str, tenant_id: str) -> None:
             return
         await _resolve_alert(device_id, None, "offline")
 
+    if settings.GROUP_OFFLINE_NOTIFICATIONS:
+        from app.services.outage_notifications import flush
+
+        await flush(tenant_id)
     hostname = await _get_device_hostname(device_id)
     message = f"Device {hostname} is back online"
 

@@ -293,6 +293,7 @@ async def run_backup(
         session = AdminAsyncSessionLocal()
         should_close = True
 
+    started = False
     try:
         from sqlalchemy import select
 
@@ -319,6 +320,7 @@ async def run_backup(
             return {"skipped": "unsupported device type"}
 
         # Resolve device credentials or the attached profile just as the poller does.
+        started = True
         creds = await _backup_credentials(session, device)
         ssh_username = creds.get("username", "")
         ssh_password = creds.get("password", "")
@@ -471,6 +473,29 @@ async def run_backup(
             "lines_removed": lines_removed,
         }
 
+    except Exception:
+        # The caller rolls back failed backups. Preserve a timestamp independently
+        # without retaining router output, credential material or error text.
+        if started:
+            await _record_failure(device_id, tenant_id)
+        raise
     finally:
         if should_close:
             await session.close()
+
+
+async def _record_failure(device_id: str, tenant_id: str) -> None:
+    from sqlalchemy import text
+
+    try:
+        async with asyncio.timeout(3), AdminAsyncSessionLocal() as session:
+            await session.execute(
+                text("""
+                UPDATE devices SET backup_failed_at=now()
+                WHERE id=:device AND tenant_id=:tenant
+            """),
+                {"device": device_id, "tenant": tenant_id},
+            )
+            await session.commit()
+    except Exception:
+        logger.warning("Could not record backup failure timestamp")

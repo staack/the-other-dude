@@ -29,6 +29,7 @@ import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedOperationsRouteImport } from './routes/_authenticated/operations'
 import { Route as AuthenticatedMapRouteImport } from './routes/_authenticated/map'
 import { Route as AuthenticatedMaintenanceRouteImport } from './routes/_authenticated/maintenance'
+import { Route as AuthenticatedFleetHealthRouteImport } from './routes/_authenticated/fleet-health'
 import { Route as AuthenticatedFirmwareRouteImport } from './routes/_authenticated/firmware'
 import { Route as AuthenticatedConfigEditorRouteImport } from './routes/_authenticated/config-editor'
 import { Route as AuthenticatedCertificatesRouteImport } from './routes/_authenticated/certificates'
@@ -153,6 +154,12 @@ const AuthenticatedMaintenanceRoute =
   AuthenticatedMaintenanceRouteImport.update({
     id: '/maintenance',
     path: '/maintenance',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedFleetHealthRoute =
+  AuthenticatedFleetHealthRouteImport.update({
+    id: '/fleet-health',
+    path: '/fleet-health',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 const AuthenticatedFirmwareRoute = AuthenticatedFirmwareRouteImport.update({
@@ -305,6 +312,7 @@ export interface FileRoutesByFullPath {
   '/certificates': typeof AuthenticatedCertificatesRoute
   '/config-editor': typeof AuthenticatedConfigEditorRoute
   '/firmware': typeof AuthenticatedFirmwareRoute
+  '/fleet-health': typeof AuthenticatedFleetHealthRoute
   '/maintenance': typeof AuthenticatedMaintenanceRoute
   '/map': typeof AuthenticatedMapRoute
   '/operations': typeof AuthenticatedOperationsRoute
@@ -348,6 +356,7 @@ export interface FileRoutesByTo {
   '/certificates': typeof AuthenticatedCertificatesRoute
   '/config-editor': typeof AuthenticatedConfigEditorRoute
   '/firmware': typeof AuthenticatedFirmwareRoute
+  '/fleet-health': typeof AuthenticatedFleetHealthRoute
   '/maintenance': typeof AuthenticatedMaintenanceRoute
   '/map': typeof AuthenticatedMapRoute
   '/operations': typeof AuthenticatedOperationsRoute
@@ -394,6 +403,7 @@ export interface FileRoutesById {
   '/_authenticated/certificates': typeof AuthenticatedCertificatesRoute
   '/_authenticated/config-editor': typeof AuthenticatedConfigEditorRoute
   '/_authenticated/firmware': typeof AuthenticatedFirmwareRoute
+  '/_authenticated/fleet-health': typeof AuthenticatedFleetHealthRoute
   '/_authenticated/maintenance': typeof AuthenticatedMaintenanceRoute
   '/_authenticated/map': typeof AuthenticatedMapRoute
   '/_authenticated/operations': typeof AuthenticatedOperationsRoute
@@ -441,6 +451,7 @@ export interface FileRouteTypes {
     | '/certificates'
     | '/config-editor'
     | '/firmware'
+    | '/fleet-health'
     | '/maintenance'
     | '/map'
     | '/operations'
@@ -484,6 +495,7 @@ export interface FileRouteTypes {
     | '/certificates'
     | '/config-editor'
     | '/firmware'
+    | '/fleet-health'
     | '/maintenance'
     | '/map'
     | '/operations'
@@ -529,6 +541,7 @@ export interface FileRouteTypes {
     | '/_authenticated/certificates'
     | '/_authenticated/config-editor'
     | '/_authenticated/firmware'
+    | '/_authenticated/fleet-health'
     | '/_authenticated/maintenance'
     | '/_authenticated/map'
     | '/_authenticated/operations'
@@ -708,6 +721,13 @@ declare module '@tanstack/react-router' {
       path: '/maintenance'
       fullPath: '/maintenance'
       preLoaderRoute: typeof AuthenticatedMaintenanceRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/fleet-health': {
+      id: '/_authenticated/fleet-health'
+      path: '/fleet-health'
+      fullPath: '/fleet-health'
+      preLoaderRoute: typeof AuthenticatedFleetHealthRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/firmware': {
@@ -902,6 +922,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedCertificatesRoute: typeof AuthenticatedCertificatesRoute
   AuthenticatedConfigEditorRoute: typeof AuthenticatedConfigEditorRoute
   AuthenticatedFirmwareRoute: typeof AuthenticatedFirmwareRoute
+  AuthenticatedFleetHealthRoute: typeof AuthenticatedFleetHealthRoute
   AuthenticatedMaintenanceRoute: typeof AuthenticatedMaintenanceRoute
   AuthenticatedMapRoute: typeof AuthenticatedMapRoute
   AuthenticatedOperationsRoute: typeof AuthenticatedOperationsRoute
@@ -939,6 +960,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedCertificatesRoute: AuthenticatedCertificatesRoute,
   AuthenticatedConfigEditorRoute: AuthenticatedConfigEditorRoute,
   AuthenticatedFirmwareRoute: AuthenticatedFirmwareRoute,
+  AuthenticatedFleetHealthRoute: AuthenticatedFleetHealthRoute,
   AuthenticatedMaintenanceRoute: AuthenticatedMaintenanceRoute,
   AuthenticatedMapRoute: AuthenticatedMapRoute,
   AuthenticatedOperationsRoute: AuthenticatedOperationsRoute,

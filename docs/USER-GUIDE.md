@@ -400,3 +400,25 @@ The fleet map provides a geographic view of all devices that have coordinates as
 ---
 
 *TOD -- The Other Dude is not affiliated with or endorsed by MikroTik (SIA Mikrotikls).*
+
+## Fleet Health (9.14)
+
+Choose an organization, then open **Fleet Health** as an organization or system administrator. The page refreshes every minute.
+
+### Backup health
+
+RouterOS devices use the device schedule, then the organization default, then 02:00 UTC daily. A missing first backup, disabled schedule, failure after the latest success, and a missed due time have separate indicators. Allow 15 minutes after the scheduled time. A successful manual backup counts toward coverage. Failure timestamps begin with 9.14. SNMP-only devices are excluded.
+
+**Verify files** asks OpenBao to decrypt the latest Git export and binary. Both must be nonempty. The browser receives only the result. Verification applies to that revision and does not establish that the files can restore a router. Rehearse restores on isolated hardware.
+
+### Monitoring coverage
+
+Set the age limit above the normal poll interval. Check last contact, the latest health, interface or custom SNMP sample in the last 24 hours and open per-device delivery gaps. A reachable device with stale metrics may need a profile or collection fix. A status-only profile might have no samples by design.
+
+### Configuration drift
+
+Review a device's latest normalized configuration in its history before approving a baseline. Approval records the snapshot hash and time. Later snapshots are compared with that approved hash. A difference warrants review and does not prove unauthorized access. An unchanged configuration may retain an older snapshot timestamp. Approval never writes to a router.
+
+### Incidents and dependencies
+
+Assign an upstream device only when its failure can interrupt the downstream device. Remove an assignment when the path changes. The system rejects loops and cross-organization links. Active offline alerts on confirmed paths within five minutes of each other form a probable incident. Inferred neighbors and shared subnets do not establish dependency. The original alerts remain available. Open the timeline for individual devices or grouped incidents to compare alerts, recoveries, backups, configuration changes, monitoring gaps and firmware activity. It includes the newest 200 records from the past 30 days.

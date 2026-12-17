@@ -26,7 +26,8 @@ def client(monkeypatch):
 @pytest.mark.parametrize("role", ["tenant_admin", "operator", "viewer"])
 def test_system_health_is_global_admin_only(client, role):
     client.app.dependency_overrides[get_current_user] = lambda: CurrentUser(uuid4(), uuid4(), role)
-    assert client.get("/api/system-health").status_code == 403
+    for path in ("", "/checks", "/diagnostics"):
+        assert client.get("/api/system-health" + path).status_code == 403
 
 
 def test_optional_and_fixed_inputs(client):

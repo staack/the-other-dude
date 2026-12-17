@@ -105,3 +105,25 @@ async def system_health(
         "step": WINDOWS[window] // 120,
         "panels": dict(zip(queries, panels, strict=True)),
     }
+
+
+@router.get("/system-health/checks")
+async def checks(response: Response):
+    from app.services.system_checks import report
+
+    response.headers["Cache-Control"] = "no-store"
+    return await report()
+
+
+@router.get("/system-health/diagnostics")
+async def diagnostics():
+    from app.services.system_checks import bundle, report
+
+    return Response(
+        content=bundle(await report()),
+        media_type="application/zip",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": 'attachment; filename="tod-diagnostics.zip"',
+        },
+    )

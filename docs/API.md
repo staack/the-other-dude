@@ -264,3 +264,19 @@ Session creation returns a `websocket_path` for the Xpra WebSocket connection. S
 ## Multi-Tenancy
 
 Tenant isolation is enforced at the database level via PostgreSQL Row-Level Security (RLS). The `app_user` database role automatically filters all queries by the authenticated user's `tenant_id`. Super admins operate outside tenant scope.
+
+## Organization operations (9.14)
+
+Organization and system administrators use `/api/tenants/{tenant_id}/operations`. All device and snapshot references must belong to this organization.
+
+| Request relative to Operations | Purpose |
+|---|---|
+| GET `?minutes=5` | Coverage age threshold of 1–1440 minutes, backup status, baseline state and correlated offline incidents |
+| POST `/timeline` | Supply a JSON array of device UUIDs in the `devices` field, up to 10,000. Returns up to 200 events in descending time order. |
+| PUT `/{device_id}/dependency` | Set `upstream_id` to a device UUID or null. Cycles return 409. |
+| PUT `/{device_id}/baseline/{snapshot_id}` | Approve the latest snapshot. A superseded selection returns 409. |
+| POST `/{device_id}/verify` | Open both files of the latest Transit-protected backup on the server. Returns 409 if verification cannot complete. |
+
+## System inspection (9.14)
+
+System administrators can use `GET /api/system-health/checks` for a point-in-time service, storage and backup readiness report. `GET /api/system-health/diagnostics` generates a ZIP containing the aggregate checks and a README. Both endpoints work without Prometheus and disable browser caching. Read `passed` and each check's `ok` value. HTTP success means the report was generated even if a service is down.

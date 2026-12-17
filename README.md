@@ -14,6 +14,8 @@ real-time monitoring, and role-based access control, all self-hosted on your inf
 
 System administrators can open **System Health** in Beacon or Sonar to monitor the API and poller across organizations. [Enable the Prometheus overlay](docs/DEPLOYMENT.md#monitoring-optional) with the API and frontend built from this branch. TOD has retired bundled Grafana. The three dashboard files remain available for external Grafana installations.
 
+Open **Fleet Health** for organization-level coverage, backup verification, baseline drift and dependency-aware incidents. System administrators can run [upgrade checks and download aggregate diagnostics](docs/DEPLOYMENT.md#914-branch-upgrade-rehearsal) without Prometheus. Apply migration 045 before starting this branch. See [notification settings](docs/CONFIGURATION.md#system-notifications-914) and the [9.15 roadmap](docs/ROADMAP.md).
+
 ## 9.13.1
 
 Preview and Restore now decrypt Git exports before use. If OpenBao cannot encrypt both backup files, the job stops before writing to Git. Check older copies for plaintext. This patch also fixes missing Overview alerts and clipped device names in Safari.

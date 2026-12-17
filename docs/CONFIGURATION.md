@@ -215,3 +215,13 @@ platform. If a browser requires another click, use Open WinBox in the ready tunn
 panel. A local WinBox URI handler must be installed; installing WinBox alone may
 not register one. If the app does not open, use Copy and paste the tunnel address
 into WinBox. Remote opens WinBox in the browser without a local URI handler.
+
+## System notifications (9.14)
+
+Set `SYSTEM_ALERT_EMAIL` on the API to one administrator mailbox and configure the existing transactional SMTP settings. Leave the address empty to disable delivery. The API checks once per minute independently of browser sessions. Two consecutive failures trigger an email. A succeeding check sends a recovery. Reports contain check names only. Delivery uses the instance mail server, never an organization's alert channels.
+
+State is per API process and resets on restart. Enable the recipient on one process if running multiple replicas to avoid duplicate mail. A stopped API or broken mail path cannot report its own outage. Keep an external availability check for those cases.
+
+### Grouping offline notifications
+
+`GROUP_OFFLINE_NOTIFICATIONS=true` on the API groups notifications for confirmed upstream incidents over a 15-second window. The default is false for immediate delivery. The window is per API process and organization. Only devices already destined for a given channel can be grouped on it. Recovery notices stay individual. The original alert records remain visible immediately. A lookup failure sends notifications separately. Abrupt process termination can lose queued messages. Leave grouping off if immediate delivery is essential.

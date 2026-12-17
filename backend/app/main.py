@@ -307,11 +307,17 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception as exc:
         logger.warning("alert evaluation loop could not start (non-fatal)", error=str(exc))
 
+    from app.services.system_checks import monitor
+
+    monitor_task = asyncio.create_task(monitor()) if settings.SYSTEM_ALERT_EMAIL else None
     logger.info("startup complete, ready to serve requests")
     yield
 
     # Shutdown
     logger.info("shutting down TOD API")
+    if monitor_task:
+        monitor_task.cancel()
+        await asyncio.gather(monitor_task, return_exceptions=True)
     if trend_task and not trend_task.done():
         trend_task.cancel()
         try:
@@ -348,6 +354,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     if link_discovery_nc:
         await stop_link_discovery_subscriber(link_discovery_nc)
     await stop_retention_scheduler()
+    if settings.GROUP_OFFLINE_NOTIFICATIONS:
+        from app.services.outage_notifications import drain
+
+        await drain()
 
     # Dispose database engine connections to release all pooled connections cleanly.
     from app.database import app_engine, engine
@@ -408,6 +418,7 @@ def create_app() -> FastAPI:
     from app.routers.vpn import router as vpn_router
     from app.routers.certificates import router as certificates_router
     from app.routers.transparency import router as transparency_router
+    from app.routers.operations import router as operations_router
     from app.routers.system_health import router as system_health_router
     from app.routers.settings import router as settings_router
     from app.routers.remote_access import router as remote_access_router
@@ -451,6 +462,7 @@ def create_app() -> FastAPI:
     app.include_router(vpn_router, prefix="/api")
     app.include_router(certificates_router, prefix="/api/certificates", tags=["certificates"])
     app.include_router(transparency_router, prefix="/api")
+    app.include_router(operations_router, prefix="/api")
     app.include_router(system_health_router, prefix="/api")
     app.include_router(settings_router, prefix="/api")
     app.include_router(remote_access_router, prefix="/api")

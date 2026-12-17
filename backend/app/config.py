@@ -143,6 +143,8 @@ class Settings(BaseSettings):
     FIRMWARE_CHECK_INTERVAL_HOURS: int = 24  # How often to check for new versions
 
     # SMTP settings for transactional email (password reset, etc.)
+    GROUP_OFFLINE_NOTIFICATIONS: bool = False
+    SYSTEM_ALERT_EMAIL: str = ""
     SMTP_HOST: str = "localhost"
     SMTP_PORT: int = 587
     SMTP_USER: Optional[str] = None

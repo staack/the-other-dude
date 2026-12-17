@@ -299,6 +299,18 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
   -f docker-compose.observability.yml --env-file .env.prod up -d prometheus api</code></pre>
         <p>Check the API and poller at <code>http://127.0.0.1:9090/targets</code>. In your own Grafana, name the data source <code>Prometheus</code> and import the <a href="https://github.com/staack/the-other-dude/tree/9.14/infrastructure/observability/grafana/dashboards">three dashboard files</a>. Use <code>http://127.0.0.1:9090</code> for Grafana running directly on this host or <code>http://prometheus:9090</code> for a container on the same Compose network.</p>
 
+        <h3 id="fleet-health">Fleet Health in 9.14</h3>
+        <p>Organization and system administrators can select an organization and open <strong>Fleet Health</strong>. These views use the installation database and work without Prometheus.</p>
+        <ul>
+          <li><strong>Monitoring coverage</strong> flags stale samples, missed contact and open delivery gaps. Choose a threshold longer than your poll interval.</li>
+          <li><strong>Backup health</strong> checks RouterOS schedules, failures and protection. Verify files tests decryption of both files in the latest revision. Rehearse a restore separately.</li>
+          <li><strong>Configuration drift</strong> compares the latest normalized snapshot to a baseline you review and approve. Approval changes no router settings.</li>
+          <li><strong>Dependencies</strong> lets you assign a confirmed upstream device. <strong>Incidents</strong> groups active offline alerts along that path within five minutes. Open Timeline to compare alerts, recoveries, firmware work and configuration changes. All original alerts remain visible.</li>
+        </ul>
+        <p>Set <code>GROUP_OFFLINE_NOTIFICATIONS=true</code> on the API to group related offline notices within a 15-second window per channel. Delivery is immediate by default. See the <a href="https://github.com/staack/the-other-dude/blob/9.14/docs/CONFIGURATION.md#grouping-offline-notifications">delivery limits</a>.</p>
+        <h3 id="upgrade-readiness">Checks and diagnostics in 9.14</h3>
+        <p>System administrators can open <strong>System Health → Checks &amp; diagnostics</strong> without Prometheus. Review service latency, poller heartbeat, backup storage, router backups and compatibility with the bundled database before upgrading. Check the target release requirements, host disk space and installation backup separately. The diagnostic ZIP contains aggregate checks and timings. Review it before sharing.</p>
+        <p>Set <code>SYSTEM_ALERT_EMAIL</code> on one API process and configure transactional SMTP to receive mail after two consecutive failed checks and on recovery. Keep an external monitor for API outages.</p>
         <h3>Exported Metrics</h3>
         <table>
           <thead>
