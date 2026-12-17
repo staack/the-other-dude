@@ -5,10 +5,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAnimatedCounter } from '@/hooks/useAnimatedCounter'
 
 export interface AlertSummaryProps {
-  criticalCount: number
-  warningCount: number
-  infoCount: number
-  tenantId: string
+  counts?: Record<'critical' | 'warning' | 'info', number>
+  notice: string | null
 }
 
 const SEVERITY_CONFIG = [
@@ -47,27 +45,7 @@ function CenterLabel({ total }: { total: number }) {
   )
 }
 
-export function AlertSummary({
-  criticalCount,
-  warningCount,
-  infoCount,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  tenantId: _tenantId,
-}: AlertSummaryProps) {
-  const total = criticalCount + warningCount + infoCount
-  const counts: Record<string, number> = {
-    critical: criticalCount,
-    warning: warningCount,
-    info: infoCount,
-  }
-
-  // Build pie data, filtering out zero-value segments
-  const pieData = SEVERITY_CONFIG.filter((s) => counts[s.key] > 0).map((s) => ({
-    name: s.label,
-    value: counts[s.key],
-    color: s.color,
-  }))
-
+export function AlertSummary({ counts, notice }: AlertSummaryProps) {
   return (
     <Card className="bg-panel border-border">
       <CardHeader className="pb-2">
@@ -76,52 +54,69 @@ export function AlertSummary({
         </CardTitle>
       </CardHeader>
       <CardContent>
-        {total === 0 ? (
-          <div className="flex flex-col items-center justify-center py-6 gap-2">
-            <CheckCircle className="h-10 w-10 text-success" />
-            <span className="text-sm font-medium text-success">All Clear</span>
-            <span className="text-xs text-text-muted">No active alerts</span>
-          </div>
+        {notice || !counts ? (
+          <p role="status" className="py-6 text-center text-sm text-text-muted">{notice}</p>
         ) : (
-          <div className="flex flex-col items-center gap-4">
-            {/* Donut chart with center total */}
-            <div style={{ width: 160, height: 160 }}>
-              <PieChart width={160} height={160}>
-                <Pie
-                  data={pieData}
-                  cx={75}
-                  cy={75}
-                  innerRadius={40}
-                  outerRadius={60}
-                  paddingAngle={2}
-                  dataKey="value"
-                  stroke="none"
-                >
-                  {pieData.map((entry, i) => (
-                    <Cell key={i} fill={entry.color} />
-                  ))}
-                </Pie>
-                <CenterLabel total={total} />
-              </PieChart>
-            </div>
-
-            {/* Severity badges */}
-            <div className="flex items-center gap-2 flex-wrap justify-center">
-              {SEVERITY_CONFIG.map((s) => (
-                <Link
-                  key={s.key}
-                  to="/alerts"
-                  search={{ severity: s.key }}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${s.badgeClass}`}
-                >
-                  <span className="tabular-nums font-mono">{counts[s.key]}</span>
-                  {s.label}
-                </Link>
-              ))}
-            </div>
-          </div>
+          <AlertBreakdown counts={counts} />
         )}
       </CardContent>
     </Card>
+  )
+}
+
+function AlertBreakdown({ counts }: { counts: NonNullable<AlertSummaryProps['counts']> }) {
+  const total = counts.critical + counts.warning + counts.info
+
+  // Build pie data, filtering out zero-value segments
+  const pieData = SEVERITY_CONFIG.filter((s) => counts[s.key] > 0).map((s) => ({
+    name: s.label,
+    value: counts[s.key],
+    color: s.color,
+  }))
+
+  return total === 0 ? (
+    <div className="flex flex-col items-center justify-center py-6 gap-2">
+      <CheckCircle className="h-10 w-10 text-success" />
+      <span className="text-sm font-medium text-success">All Clear</span>
+      <span className="text-xs text-text-muted">No active alerts</span>
+    </div>
+  ) : (
+    <div className="flex flex-col items-center gap-4">
+      {/* Donut chart with center total */}
+      <div style={{ width: 160, height: 160 }}>
+        <PieChart width={160} height={160}>
+          <Pie
+            data={pieData}
+            cx={75}
+            cy={75}
+            innerRadius={40}
+            outerRadius={60}
+            paddingAngle={2}
+            dataKey="value"
+            stroke="none"
+          >
+            {pieData.map((entry, i) => (
+              <Cell key={i} fill={entry.color} />
+            ))}
+          </Pie>
+          <CenterLabel total={total} />
+        </PieChart>
+      </div>
+
+      {/* Severity badges */}
+      <div className="flex items-center gap-2 flex-wrap justify-center">
+        {SEVERITY_CONFIG.map((s) => (
+          <Link
+            key={s.key}
+            to="/alerts"
+            search={{ severity: s.key }}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${s.badgeClass}`}
+          >
+            <span className="tabular-nums font-mono">{counts[s.key]}</span>
+            {s.label}
+          </Link>
+        ))}
+      </div>
+    </div>
   )
 }

@@ -71,17 +71,12 @@ function AuthenticatedLayout() {
         }
 
         // ── Alert fired (RT-03) ───────────────────────────────────────────
-        case 'alert_fired': {
-          // Invalidate alert queries so dashboard/alert pages update in real-time.
-          // No toast — at fleet scale these fire constantly and become noise.
-          void queryClient.invalidateQueries({ queryKey: ['active-alerts'] })
-          void queryClient.invalidateQueries({ queryKey: ['alert-events'] })
-          void queryClient.invalidateQueries({ queryKey: ['dashboard-alerts'] })
-          break
-        }
-
-        // ── Alert resolved ────────────────────────────────────────────────
+        case 'alert_fired':
         case 'alert_resolved': {
+          // The dashboard, Active tab and sidebar use separate caches.
+          void queryClient.invalidateQueries({ queryKey: ['alerts'] })
+          void queryClient.invalidateQueries({ queryKey: ['alert-active-count'] })
+          void queryClient.invalidateQueries({ queryKey: ['dashboard-events'] })
           void queryClient.invalidateQueries({ queryKey: ['active-alerts'] })
           void queryClient.invalidateQueries({ queryKey: ['alert-events'] })
           void queryClient.invalidateQueries({ queryKey: ['dashboard-alerts'] })

@@ -17,6 +17,7 @@ import ReactFlow, {
   type Node,
   type Edge,
   type NodeProps,
+  type NodeChange,
   Handle,
   Position,
   MarkerType,
@@ -32,19 +33,21 @@ import 'reactflow/dist/style.css'
 // ---------------------------------------------------------------------------
 
 const NODE_WIDTH = 200
-const NODE_HEIGHT = 80
+// Icon, gap, one hostname line and the status line. Longer names wrap.
+const NODE_HEIGHT = 48 + 4 + 20 + 16
 
 function getLayoutedElements(
   nodes: Node[],
   edges: Edge[],
   vertical: boolean,
+  heights: ReadonlyMap<string, number>,
 ): { nodes: Node[]; edges: Edge[] } {
   const g = new dagre.graphlib.Graph()
   g.setDefaultEdgeLabel(() => ({}))
   g.setGraph({ rankdir: vertical ? 'TB' : 'LR', nodesep: vertical ? 12 : 48, ranksep: vertical ? 55 : 110, ranker: 'network-simplex' })
 
   nodes.forEach((node) => {
-    g.setNode(node.id, { width: vertical ? 112 : NODE_WIDTH, height: NODE_HEIGHT })
+    g.setNode(node.id, { width: vertical ? 112 : NODE_WIDTH, height: heights.get(node.id) ?? NODE_HEIGHT })
   })
 
   edges.forEach((edge) => {
@@ -59,7 +62,7 @@ function getLayoutedElements(
       ...node,
       position: {
         x: nodeWithPosition.x - (vertical ? 112 : NODE_WIDTH) / 2,
-        y: nodeWithPosition.y - NODE_HEIGHT / 2,
+        y: nodeWithPosition.y - nodeWithPosition.height / 2,
       },
     }
   })
@@ -85,14 +88,14 @@ function DeviceNode({ data }: NodeProps<DeviceNodeData>) {
   const DeviceIcon = data.model?.toLowerCase().includes('switch') ? Server : Router
   const state = data.status === 'online' ? 'text-success' : data.status === 'offline' ? 'text-error' : 'text-unknown'
   return (
-    <div className={cn('flex flex-col items-center h-20', data.vertical ? 'w-28' : 'w-[200px]')}>
+    <div className={cn('flex flex-col items-center', data.vertical ? 'w-[112px]' : 'w-[200px]')}>
       <Handle type="target" position={data.vertical ? Position.Top : Position.Left}
         className={data.vertical ? '!opacity-0' : '!opacity-0 !top-6 !left-[76px]'} />
       <div className={cn('grid place-items-center rounded-xl border-2 bg-panel h-12 w-12', state,
         data.focused && 'ring-2 ring-accent ring-offset-2 ring-offset-panel')}>
         <DeviceIcon size={26} />
       </div>
-      <strong className="max-w-full truncate text-sm mt-1">{data.hostname}</strong>
+      <strong className="w-full text-center text-sm leading-5 mt-1 [overflow-wrap:anywhere]">{data.hostname}</strong>
       <span className={cn('text-xs capitalize', state)}>{data.status}</span>
       <Handle type="source" position={data.vertical ? Position.Bottom : Position.Right}
         className={data.vertical ? '!opacity-0' : '!opacity-0 !top-6 !right-[76px]'} />
@@ -182,6 +185,23 @@ export function TopologyMap({ tenantId, selectedId, onSelect, fleet }: TopologyM
     [topology],
   )
 
+  // React Flow measures wrapped labels after layout, including font and width changes.
+  const [heights, setHeights] = useState(new Map<string, number>())
+  const onNodesChange = useCallback((changes: NodeChange[]) => {
+    const measured = changes.filter((change) => change.type === 'dimensions')
+    if (!measured.length) return
+    setHeights((previous) => {
+      let next = previous
+      for (const { id, dimensions } of measured) {
+        if (!dimensions || dimensions.height === (previous.get(id) ?? NODE_HEIGHT)) continue
+        if (next === previous) next = new Map(previous)
+        if (dimensions.height === NODE_HEIGHT) next.delete(id)
+        else next.set(id, dimensions.height)
+      }
+      return next
+    })
+  }, [])
+
   // Convert backend data to reactflow nodes/edges
   const { nodes, edges } = useMemo(() => {
     if (!topology?.nodes.length) return { nodes: [], edges: [] }
@@ -229,8 +249,8 @@ export function TopologyMap({ tenantId, selectedId, onSelect, fleet }: TopologyM
       }
     })
 
-    return getLayoutedElements(rfNodes, rfEdges, vertical)
-  }, [topology, showSubnetEdges, vertical, fleet])
+    return getLayoutedElements(rfNodes, rfEdges, vertical, heights)
+  }, [topology, showSubnetEdges, vertical, fleet, heights])
 
   // Changing selection must not run Dagre again or reset the viewport.
   const displayedNodes = useMemo(() => nodes.map((node) => node.id === selectedId
@@ -322,6 +342,7 @@ export function TopologyMap({ tenantId, selectedId, onSelect, fleet }: TopologyM
         nodes={displayedNodes}
         edges={displayedEdges}
         nodeTypes={nodeTypes}
+        onNodesChange={onNodesChange}
         onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onPaneClick={onPaneClick}
