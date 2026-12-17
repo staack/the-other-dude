@@ -72,7 +72,7 @@ Web UI
 
 ## Quick Start
 
-For a new install, use Git, Python 3.10+ and Docker with BuildKit and Compose v2. The wizard can pull the four application images. It builds missing PostgreSQL, Redis and OpenBao images locally. See [build requirements and offline installs](docs/DEPLOYMENT.md#dependency-images).
+For a new install, use Git, Python 3.10+ and Docker with BuildKit and Compose v2. The wizard can pull the four application images. It builds missing PostgreSQL, Redis, OpenBao and WireGuard images locally. See [build requirements and offline installs](docs/DEPLOYMENT.md#dependency-images).
 
 ```bash
 # Clone and run the setup wizard

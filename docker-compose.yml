@@ -170,7 +170,11 @@ services:
       - tod
 
   wireguard:
-    image: lscr.io/linuxserver/wireguard:latest@sha256:cec2e8d6ea0502079f8f175e5bfe07f4d89511cd036a3536fe2a5e3d117df4cb
+    image: tod-local/wireguard:9.13.1
+    pull_policy: never
+    build:
+      context: ./infrastructure/dependencies
+      dockerfile: Dockerfile.wireguard
     container_name: tod_wireguard
     environment:
       - PUID=1000

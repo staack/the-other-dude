@@ -180,7 +180,7 @@ python3 setup.py</code></pre>
           <li>SMTP configuration (optional)</li>
           <li>Domain and reverse proxy setup (Caddy, nginx, Apache, HAProxy, Traefik)</li>
           <li>OpenBao (KMS) bootstrap with automatic credential capture</li>
-          <li>Local builds of missing PostgreSQL, Redis and OpenBao images, even when pulling the application images</li>
+          <li>Local builds of missing PostgreSQL, Redis, OpenBao and WireGuard images, even when pulling the application images</li>
           <li>Stack startup and health checks</li>
         </ul>
         <p>No manual <code>.env</code> editing required. The wizard generates <code>.env.prod</code> with production-strength secrets and starts the full stack.</p>
@@ -490,7 +490,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 
         <h3>WireGuard</h3>
         <ul>
-          <li><strong>Image:</strong> <code>lscr.io/linuxserver/wireguard</code></li>
+          <li><strong>Image:</strong> <code>tod-local/wireguard:9.13.1</code> (pinned LinuxServer image with Alpine security updates)</li>
           <li><strong>Role:</strong> VPN gateway for reaching RouterOS devices on remote networks</li>
           <li><strong>Port:</strong> 51820/UDP</li>
           <li><strong>Memory limit:</strong> 128 MB</li>
@@ -1398,7 +1398,7 @@ API -&gt; Browser   server_proof, access_token and session cookies</code></pre>
         <h3 id="updating-tod">Updating TOD (9.13.1)</h3>
         <p>If you use bundled Grafana, <a href="#optional-monitoring">stop it and preserve its data</a> before replacing the Compose files.</p>
         <p><strong>Plan a maintenance window.</strong> Read the <a href="https://github.com/staack/the-other-dude/blob/v9.13.1/docs/DEPLOYMENT.md#updating">full upgrade procedure</a> before starting new containers.</p>
-        <p><strong>From 9.12.4, 9.12.5 or 9.13.0</strong>, back up the site, prepare matching local dependency images and update the application images and Compose files. Preserve existing volumes and credentials. No new database migration is required. Verify a new backup and preview an older revision. Check OpenBao Transit if jobs fail. The upgrade leaves old Git history intact, including any plaintext files.</p>
+        <p><strong>From 9.12.4, 9.12.5 or 9.13.0</strong>, back up the site, prepare matching local dependency images including the new WireGuard build and update the application images and Compose files. Preserve existing volumes and credentials. No new database migration is required. Verify a new backup and preview an older revision. Check OpenBao Transit if jobs fail. The upgrade leaves old Git history intact, including any plaintext files.</p>
         <p><strong>From earlier versions</strong>, complete these storage and credential changes first.</p>
         <ol>
           <li>Rehearse on copies. Prepare the local dependency images, stop writers and preserve the old images, environment file, Git store, database, OpenBao data and unseal key. Keep the originals for rollback.</li>

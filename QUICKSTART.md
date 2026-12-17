@@ -19,7 +19,7 @@ python3 setup.py
 The setup wizard walks you through everything:
 
 1. Generates production credentials and writes `.env.prod`.
-2. Builds missing local PostgreSQL, Redis and OpenBao images. The first build needs network access and can take several minutes. Smaller hosts can [preload verified builds](docs/DEPLOYMENT.md#dependency-images).
+2. Builds missing local PostgreSQL, Redis, OpenBao and WireGuard images. The first build needs network access and can take several minutes. Smaller hosts can [preload verified builds](docs/DEPLOYMENT.md#dependency-images).
 3. Initializes OpenBao, pulls or builds the four application images and runs migrations.
 4. Starts the stack and checks readiness.
 

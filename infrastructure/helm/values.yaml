@@ -277,8 +277,8 @@ wireguard:
   enabled: true
 
   image:
-    repository: lscr.io/linuxserver/wireguard
-    tag: "latest@sha256:cec2e8d6ea0502079f8f175e5bfe07f4d89511cd036a3536fe2a5e3d117df4cb"
+    repository: tod-local/wireguard
+    tag: "9.13.1"
     pullPolicy: IfNotPresent
 
   # PVC size for WireGuard peer configs (shared with API)

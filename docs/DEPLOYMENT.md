@@ -435,21 +435,23 @@ Older Git history may contain plaintext if encryption previously failed. Upgradi
 
 #### Dependency images
 
-Use the `v9.13.1` source and matching `9.13.1` application image tags together. The application reports 9.13.1. The tag workflow checks eight locally built images and three upstream images for HIGH and CRITICAL findings, including advisories without a fix. It archives the four application images and only publishes those application images on a matching tag push. A manual release-workflow run performs verification only.
+Use the `v9.13.1` source and matching `9.13.1` application image tags together. The application reports 9.13.1. The tag workflow checks nine locally built images and two upstream images for HIGH and CRITICAL findings, including advisories without a fix. It archives the four application images and only publishes those application images on a matching tag push. A manual release-workflow run performs verification only.
 
 The API uses Python 3.12 on Alpine 3.25 with locked musl wheels. Rebuild site-specific native extensions for that runtime. Newly generated RouterOS peer commands restrict the allowed address to the tenant subnet. Review existing router rules separately because the upgrade does not modify routers.
 
-The installer builds PostgreSQL, Redis and OpenBao locally if absent, including when using prebuilt application images. These images use the `tod-local` namespace with registry pulls disabled. Build them before the outage. The OpenBao compile requires BuildKit, a Go module download and enough disk and memory for the build. Use a separate build host of the same architecture and transfer the verified images with `docker save` and `docker load` on smaller or disconnected systems. Preserve the archive and its trusted digest with the rollback materials.
+The installer builds PostgreSQL, Redis, OpenBao and WireGuard locally if absent, including when using prebuilt application images. These images use the `tod-local` namespace with registry pulls disabled. Build them before the outage. The OpenBao compile requires BuildKit, a Go module download and enough disk and memory for the build. Use a separate build host of the same architecture and transfer the verified images with `docker save` and `docker load` on smaller or disconnected systems. Preserve the archive and its trusted digest with the rollback materials.
 
 ```bash
 set -eu
-for service in postgres redis openbao; do
+for service in postgres redis openbao wireguard; do
   docker build -f "infrastructure/dependencies/Dockerfile.$service" \
     -t "tod-local/$service:9.13.1" infrastructure/dependencies
   trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
     --exit-code 1 "tod-local/$service:9.13.1"
 done
 ```
+
+WireGuard now uses a local build of the pinned LinuxServer image with Alpine security updates for BusyBox. Build or preload `tod-local/wireguard:9.13.1` before upgrading. Keep your existing `docker-data/wireguard/` directory.
 
 The TimescaleDB utilities and Prometheus 3.17.0 binaries use Go 1.27.5. Prometheus keeps its release web interface. The WinBox worker runs as a fixed, unprivileged user. Its runtime omits login and user-management utilities. Rebuild the image for updates.
 
