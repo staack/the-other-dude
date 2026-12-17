@@ -78,6 +78,7 @@ class Settings(BaseSettings):
     # Environment (dev | staging | production)
     ENVIRONMENT: str = "dev"
 
+    PROMETHEUS_URL: str = ""
     NOTIFICATION_DESTINATIONS: dict[str, list[str | dict[str, str | list[str]]]] = {}
     SSH_KNOWN_HOSTS: str = "/etc/tod/ssh-trust/known_hosts"
     # Database

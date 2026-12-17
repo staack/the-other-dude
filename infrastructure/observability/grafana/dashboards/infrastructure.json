@@ -6,7 +6,7 @@
   "tags": ["mikrotik", "infrastructure"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "30s",
   "editable": true,
   "time": {
@@ -22,7 +22,9 @@
       "datasource": "Prometheus",
       "targets": [
         {
-          "expr": "up{job=\"mikrotik-api\"}",
+          "instant": true,
+          "range": false,
+          "expr": "up{job=\"tod-api\"}",
           "legendFormat": "API",
           "refId": "A"
         }
@@ -57,7 +59,9 @@
       "datasource": "Prometheus",
       "targets": [
         {
-          "expr": "up{job=\"mikrotik-poller\"}",
+          "instant": true,
+          "range": false,
+          "expr": "up{job=\"tod-poller\"}",
           "legendFormat": "Poller",
           "refId": "A"
         }

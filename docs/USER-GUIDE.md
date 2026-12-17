@@ -32,6 +32,16 @@ TOD uses a collapsible sidebar organized into task-based sections. Press `[` to 
 
 The sidebar footer contains the connection status indicator, logout button, and UI scale selector. For super_admin users, the tenant selector is in the sidebar header.
 
+### System Health (9.14)
+
+Sign in as a system administrator and choose **System Health** in the sidebar. Both Beacon and Sonar show the whole installation regardless of the selected organization. If monitoring is off, [enable Prometheus](DEPLOYMENT.md#monitoring-optional).
+
+- **Infrastructure** shows whether Prometheus can scrape the API and poller. A successful scrape alone does not confirm database or router connectivity.
+- **API overview** covers request rates, response times and errors. The status and endpoint tables always show the last hour.
+- **Poller status** covers device count, poll outcomes, duration, connection errors, NATS publications and Redis locks. Success counts successful attempts divided by successes plus errors. Skipped polls are excluded. An idle window has no percentage.
+
+Choose one hour, six hours, one day or seven days. The page refreshes every 30 seconds while visible. Choose **Refresh** to update immediately. A dash means the current sample is missing. A failed query is reported separately from a down target.
+
 ### Operations workspace
 
 Use the header to move between three views of a device. Choose an organization in the sidebar first if you administer multiple organizations. Use the device selector to change devices. The logo returns to Overview. On a phone, use the top-left menu button to open the sidebar.

@@ -75,6 +75,12 @@ All API routes are mounted under the `/api` prefix.
 | `GET /health/ready` | Readiness | Returns 200 only when PostgreSQL, Redis, and NATS are all healthy. Returns 503 otherwise. |
 | `GET /api/health` | Liveness | Backward-compatible alias under `/api` prefix. |
 
+### System Health (9.14)
+
+`GET /api/system-health` requires `super_admin`. Results cover every organization. Select `view=services` (default), `api` or `poller` and `window=1h` (default), `6h`, `24h` or `7d`. The API runs fixed queries. It accepts no custom PromQL or destination.
+
+The response status is `disabled` when monitoring is off, `unavailable` when every query failed, or `ready`. A ready response contains `end` and `step` in seconds and a `panels` object. Each panel holds series with a name and timestamp/value pairs. An empty array indicates no series. A null panel indicates a query failure. Non-finite samples become null. Endpoint and status tables always cover the last hour.
+
 ## Rate Limiting
 
 - Per client IP per minute, 5 login attempts and 10 token refreshes

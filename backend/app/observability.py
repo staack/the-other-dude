@@ -31,6 +31,8 @@ def setup_instrumentator(app: FastAPI) -> Instrumentator:
     """
     instrumentator = Instrumentator(
         should_group_status_codes=False,
+        should_instrument_requests_inprogress=True,
+        inprogress_name="http_requests_in_progress",
         should_ignore_untemplated=True,
         excluded_handlers=["/health", "/health/ready", "/metrics", "/api/health"],
         should_respect_env_var=False,

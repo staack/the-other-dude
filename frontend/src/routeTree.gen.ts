@@ -22,6 +22,7 @@ import { Route as AuthenticatedTransparencyRouteImport } from './routes/_authent
 import { Route as AuthenticatedTrafficRouteImport } from './routes/_authenticated/traffic'
 import { Route as AuthenticatedTopologyRouteImport } from './routes/_authenticated/topology'
 import { Route as AuthenticatedTemplatesRouteImport } from './routes/_authenticated/templates'
+import { Route as AuthenticatedSystemHealthRouteImport } from './routes/_authenticated/system-health'
 import { Route as AuthenticatedSetupRouteImport } from './routes/_authenticated/setup'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
@@ -117,6 +118,12 @@ const AuthenticatedTemplatesRoute = AuthenticatedTemplatesRouteImport.update({
   path: '/templates',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedSystemHealthRoute =
+  AuthenticatedSystemHealthRouteImport.update({
+    id: '/system-health',
+    path: '/system-health',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedSetupRoute = AuthenticatedSetupRouteImport.update({
   id: '/setup',
   path: '/setup',
@@ -304,6 +311,7 @@ export interface FileRoutesByFullPath {
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRouteWithChildren
   '/setup': typeof AuthenticatedSetupRoute
+  '/system-health': typeof AuthenticatedSystemHealthRoute
   '/templates': typeof AuthenticatedTemplatesRoute
   '/topology': typeof AuthenticatedTopologyRoute
   '/traffic': typeof AuthenticatedTrafficRoute
@@ -346,6 +354,7 @@ export interface FileRoutesByTo {
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRouteWithChildren
   '/setup': typeof AuthenticatedSetupRoute
+  '/system-health': typeof AuthenticatedSystemHealthRoute
   '/templates': typeof AuthenticatedTemplatesRoute
   '/topology': typeof AuthenticatedTopologyRoute
   '/traffic': typeof AuthenticatedTrafficRoute
@@ -391,6 +400,7 @@ export interface FileRoutesById {
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRouteWithChildren
   '/_authenticated/setup': typeof AuthenticatedSetupRoute
+  '/_authenticated/system-health': typeof AuthenticatedSystemHealthRoute
   '/_authenticated/templates': typeof AuthenticatedTemplatesRoute
   '/_authenticated/topology': typeof AuthenticatedTopologyRoute
   '/_authenticated/traffic': typeof AuthenticatedTrafficRoute
@@ -437,6 +447,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/settings'
     | '/setup'
+    | '/system-health'
     | '/templates'
     | '/topology'
     | '/traffic'
@@ -479,6 +490,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/settings'
     | '/setup'
+    | '/system-health'
     | '/templates'
     | '/topology'
     | '/traffic'
@@ -523,6 +535,7 @@ export interface FileRouteTypes {
     | '/_authenticated/reports'
     | '/_authenticated/settings'
     | '/_authenticated/setup'
+    | '/_authenticated/system-health'
     | '/_authenticated/templates'
     | '/_authenticated/topology'
     | '/_authenticated/traffic'
@@ -646,6 +659,13 @@ declare module '@tanstack/react-router' {
       path: '/templates'
       fullPath: '/templates'
       preLoaderRoute: typeof AuthenticatedTemplatesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/system-health': {
+      id: '/_authenticated/system-health'
+      path: '/system-health'
+      fullPath: '/system-health'
+      preLoaderRoute: typeof AuthenticatedSystemHealthRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/setup': {
@@ -888,6 +908,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRouteWithChildren
   AuthenticatedSetupRoute: typeof AuthenticatedSetupRoute
+  AuthenticatedSystemHealthRoute: typeof AuthenticatedSystemHealthRoute
   AuthenticatedTemplatesRoute: typeof AuthenticatedTemplatesRoute
   AuthenticatedTopologyRoute: typeof AuthenticatedTopologyRoute
   AuthenticatedTrafficRoute: typeof AuthenticatedTrafficRoute
@@ -924,6 +945,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRouteWithChildren,
   AuthenticatedSetupRoute: AuthenticatedSetupRoute,
+  AuthenticatedSystemHealthRoute: AuthenticatedSystemHealthRoute,
   AuthenticatedTemplatesRoute: AuthenticatedTemplatesRoute,
   AuthenticatedTopologyRoute: AuthenticatedTopologyRoute,
   AuthenticatedTrafficRoute: AuthenticatedTrafficRoute,

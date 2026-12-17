@@ -21,6 +21,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/tenants': 'Organizations',
   '/topology': 'Topology',
   '/transparency': 'Transparency',
+  '/system-health': 'System Health',
   '/vpn': 'VPN',
 
   '/about': 'About',

@@ -6,7 +6,7 @@
   "tags": ["mikrotik", "poller"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "30s",
   "editable": true,
   "time": {
@@ -54,7 +54,9 @@
       "datasource": "Prometheus",
       "targets": [
         {
-          "expr": "rate(mikrotik_poll_total{status=\"success\"}[5m]) / (rate(mikrotik_poll_total[5m]) > 0) * 100",
+          "instant": true,
+          "range": false,
+          "expr": "100 * (sum(rate(mikrotik_poll_total{status=\"success\"}[5m])) or vector(0)) / (sum(rate(mikrotik_poll_total{status=~\"success|error\"}[5m])) > 0)",
           "legendFormat": "Success %",
           "refId": "A"
         }

@@ -263,7 +263,9 @@ OpenBao must be manually unsealed after every pod restart. Auto-unseal is a plan
 
 ## Monitoring (Optional)
 
-**Why Grafana is temporarily missing in 9.13.1.** The [image scan](https://github.com/staack/the-other-dude/actions/runs/49976360930) found HIGH vulnerabilities in Grafana 13.4.0 and its signed Prometheus data source plugin. We removed the optional Grafana service pending a build that passes the same checks with a signed plugin. Prometheus, the three dashboard files and provisioning examples remain available.
+**System Health in 9.14** uses Prometheus directly through the TOD API. Bundled Grafana is permanently retired. Security findings in the server and signed Prometheus plugin prompted its removal in 9.13.1. The native page uses your existing login, and external Grafana dashboards remain available.
+
+The 9.14 development branch requires matching source builds of the API and frontend. The published 9.13.1 images do not contain this page. For a source deployment, include `-f docker-compose.build.yml` before the monitoring overlay and build the application services from this checkout.
 
 **Before upgrading an existing Grafana deployment**, use the old Compose files and your usual project name and environment to run the following command. Skip this step if you never enabled the service.
 
@@ -274,14 +276,16 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 
 Back up `docker-data/grafana/` after stopping the service. Changing Compose files alone can leave the old container running. If you already upgraded, check for the old `tod_grafana` container and stop it if still running. The new overlay does not use `GRAFANA_ADMIN_PASSWORD` or serve port 3001.
 
-**Start Prometheus** from the 9.13.1 checkout with the production stack configured.
+**Enable monitoring** with the production stack configured. Keep the overlay in subsequent Compose commands. Starting Prometheus alone leaves the API without its metrics connection. The second command can recreate the API service, so plan for a brief interruption.
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
   -f docker-compose.observability.yml --env-file .env.prod build prometheus
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-  -f docker-compose.observability.yml --env-file .env.prod up -d prometheus
+  -f docker-compose.observability.yml --env-file .env.prod up -d prometheus api
 ```
+
+Open **System Health** as a system administrator. The overlay sets `PROMETHEUS_URL=http://prometheus:9090` on the API. Without the overlay, you can set this variable on the API to a trusted private Prometheus base URL with the same scrape jobs and metrics. Use a dedicated instance for TOD. The queries aggregate across the installation. Leave the variable unset to disable monitoring.
 
 Check the API and poller targets at `http://127.0.0.1:9090/targets`. Prometheus binds to loopback and retains 15 days of metrics.
 

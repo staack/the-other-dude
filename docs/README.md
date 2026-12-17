@@ -216,7 +216,7 @@ docker-compose.yml  Base compose (infrastructure services)
 docker-compose.override.yml   Dev overrides (hot-reload)
 docker-compose.staging.yml    Staging profile
 docker-compose.prod.yml       Production profile
-docker-compose.observability.yml  Prometheus (dashboard files for external Grafana included)
+docker-compose.observability.yml  Prometheus and native System Health (external Grafana files included)
 ```
 
 ---

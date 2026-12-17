@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { APP_VERSION } from '@/lib/version'
 import { Link, useRouterState, useNavigate } from '@tanstack/react-router'
 import {
+  Activity,
   Monitor,
   Building2,
   Users,
@@ -166,6 +167,7 @@ export function Sidebar() {
   ]
 
   const lowFreqItems: NavItem[] = [
+    ...(superAdmin ? [{ label: 'System Health', href: '/system-health', icon: Activity }] : []),
     ...(superAdmin || tenantAdmin
       ? [{ label: 'Organizations', href: '/tenants', icon: Building2 }]
       : []),

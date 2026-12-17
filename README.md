@@ -10,11 +10,15 @@ the chaos of juggling WinBox sessions and SSH terminals across hundreds of route
 with a single, centralized web interface -- fleet visibility, configuration management,
 real-time monitoring, and role-based access control, all self-hosted on your infrastructure.
 
+## 9.14 development
+
+System administrators can open **System Health** in Beacon or Sonar to monitor the API and poller across organizations. [Enable the Prometheus overlay](docs/DEPLOYMENT.md#monitoring-optional) with the API and frontend built from this branch. TOD has retired bundled Grafana. The three dashboard files remain available for external Grafana installations.
+
 ## 9.13.1
 
 Preview and Restore now decrypt Git exports before use. If OpenBao cannot encrypt both backup files, the job stops before writing to Git. Check older copies for plaintext. This patch also fixes missing Overview alerts and clipped device names in Safari.
 
-We temporarily removed the optional Grafana container because security scans flagged HIGH vulnerabilities in Grafana and its signed Prometheus plugin. Prometheus and all three dashboards remain available. If you used bundled Grafana, [stop the old container and back up its data before upgrading](docs/DEPLOYMENT.md#monitoring-optional).
+If you used bundled Grafana, [stop the old container and back up its data before upgrading](docs/DEPLOYMENT.md#monitoring-optional).
 
 The [operations workspace](docs/USER-GUIDE.md#operations-workspace) adds Line map, Shift log and Scope. Beacon and Sonar share the same layout in the portal and on the website. See the [design and review notes](docs/DESIGN.md).
 

@@ -2,6 +2,10 @@
 # Build prometheus before starting this overlay.
 
 services:
+  api:
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+
   prometheus:
     image: tod-local/prometheus:9.13.1
     pull_policy: never
