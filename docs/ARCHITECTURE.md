@@ -154,7 +154,7 @@ The backend exposes 33 route groups under the `/api` prefix:
 
 ### NATS JetStream
 
-- **Image**: `nats:2.15.3-scratch`
+- **Image**: `nats:2.15.4-scratch`
 - **Role**: Message bus between the Go poller and the Python API
 - **Streams**: DEVICE_EVENTS (poll results, status changes), ALERT_EVENTS (SSE delivery), OPERATION_EVENTS (SSE delivery)
 - **Durable consumers**: Ensure no message loss during API restarts

@@ -289,7 +289,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         <p>Adjust under <code>deploy.resources.limits.memory</code> in <code>docker-compose.prod.yml</code>.</p>
 
         <h3>Monitoring (Optional)</h3>
-        <p>Build the local Grafana image and set <code>GRAFANA_ADMIN_PASSWORD</code> in the protected environment file. Both services bind to loopback.</p>
+        <p>Build both local images with <code>docker compose -f docker-compose.yml -f docker-compose.observability.yml --env-file .env.prod build prometheus grafana</code> after setting <code>GRAFANA_ADMIN_PASSWORD</code> in the protected environment file. Both services bind to loopback.</p>
         <pre><code>docker compose \
   -f docker-compose.yml \
   -f docker-compose.prod.yml \
@@ -474,7 +474,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
 
         <h3>NATS JetStream</h3>
         <ul>
-          <li><strong>Image:</strong> <code>nats:2.15.3-scratch</code></li>
+          <li><strong>Image:</strong> <code>nats:2.15.4-scratch</code></li>
           <li><strong>Role:</strong> Message bus between the Go poller and the Python API</li>
           <li><strong>Streams:</strong> DEVICE_EVENTS (poll results, status changes), ALERT_EVENTS (SSE delivery), OPERATION_EVENTS (SSE delivery), AUDIT_EVENTS (session lifecycle)</li>
           <li><strong>Request-reply:</strong> <code>tunnel.open.*</code> and <code>tunnel.close.*</code> subjects for WinBox tunnel management between API and poller</li>

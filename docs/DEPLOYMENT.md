@@ -422,7 +422,7 @@ Older Git history may contain plaintext if encryption previously failed. Upgradi
 
 #### Dependency images
 
-Use the `v9.13.1` source and matching `9.13.1` application image tags together. The application reports 9.13.1. The tag workflow checks eight locally built images and four upstream images for HIGH and CRITICAL findings, including advisories without a fix. It archives the four application images and only publishes those application images on a matching tag push. A manual release-workflow run performs verification only.
+Use the `v9.13.1` source and matching `9.13.1` application image tags together. The application reports 9.13.1. The tag workflow checks nine locally built images and three upstream images for HIGH and CRITICAL findings, including advisories without a fix. It archives the four application images and only publishes those application images on a matching tag push. A manual release-workflow run performs verification only.
 
 The API uses Python 3.12 on Alpine 3.25 with locked musl wheels. Rebuild site-specific native extensions for that runtime. Newly generated RouterOS peer commands restrict the allowed address to the tenant subnet. Review existing router rules separately because the upgrade does not modify routers.
 
@@ -438,7 +438,9 @@ for service in postgres redis openbao; do
 done
 ```
 
-The patched server provides the OpenBao CLI and Transit API. The build excludes the optional web UI. The bundled Grafana variant includes the signed Prometheus plugin from the matching upstream image. Installations using other bundled plugins need to check those plugins before changing images. Include `grafana` in the build loop to use the optional observability overlay. Keep the old data volumes and restart against copies during the rehearsal. The Alpine package repositories can change between builds. Scan each build and reuse the verified local image IDs for rollout.
+The TimescaleDB utilities and Prometheus 3.17.0 binaries use Go 1.27.5. Prometheus keeps its release web interface. The WinBox worker runs as a fixed, unprivileged user. Its runtime omits login and user-management utilities. Rebuild the image for updates.
+
+The patched OpenBao server provides the OpenBao CLI and Transit API. The build excludes the optional web UI. The bundled Grafana variant includes the signed Prometheus plugin from the matching upstream image. Installations using other bundled plugins need to check those plugins before changing images. Include `prometheus grafana` in the build loop to use the optional observability overlay. Keep the old data volumes and restart against copies during the rehearsal. The Alpine package repositories can change between builds. Scan each build and reuse the verified local image IDs for rollout.
 
 #### Existing TimescaleDB and OpenBao installations
 

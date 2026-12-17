@@ -220,7 +220,7 @@ nats:
 
   image:
     repository: nats
-    tag: "2.15.3-scratch@sha256:cf783105b65fd68ed9c40fdae8f624f97177c1fc1b705b4939eb25f27df22019"
+    tag: "2.15.4-scratch@sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f"
     pullPolicy: IfNotPresent
 
   # PVC size for JetStream storage

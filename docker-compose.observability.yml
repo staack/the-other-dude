@@ -4,7 +4,11 @@
 
 services:
   prometheus:
-    image: prom/prometheus:latest@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    image: tod-local/prometheus:9.13.1
+    pull_policy: never
+    build:
+      context: ./infrastructure/dependencies
+      dockerfile: Dockerfile.prometheus
     container_name: tod_prometheus
     ports:
       - "127.0.0.1:9090:9090"

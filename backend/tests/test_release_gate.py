@@ -97,7 +97,7 @@ def test_release_tag_must_match_version(tmp_path):
     assert output.read_text() == f"version={version}\n"
 
 
-DEPENDENCIES = ["postgres", "redis", "openbao", "grafana"]
+DEPENDENCIES = ["postgres", "redis", "openbao", "prometheus", "grafana"]
 IMAGES = [f"tod-{s}:release" for s in SERVICES] + [f"tod-local/{s}:{VERSION}" for s in DEPENDENCIES]
 
 
