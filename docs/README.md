@@ -227,4 +227,4 @@ Business Source License 1.1. Self-hosted production use is free through 250 mana
 
 ## Development plans
 
-[9.15 roadmap](ROADMAP.md) · The Dude import and capacity forecasting.
+[9.15 roadmap](ROADMAP.md) · The Dude import, RKS integration, a terminal user interface (TUI) and capacity forecasting.
