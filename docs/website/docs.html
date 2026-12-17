@@ -432,8 +432,8 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         <ul>
           <li><strong>Stack:</strong> Go 1.25, go-routeros/v3, pgx/v5, nats.go</li>
           <li><strong>Polling model:</strong> Synchronous per-device polling on a configurable interval (default 60s)</li>
-          <li><strong>Device communication:</strong> RouterOS binary API over TLS (port 8729), InsecureSkipVerify for self-signed certs</li>
-          <li><strong>TLS fallback:</strong> Three-tier strategy &mdash; CA-verified &rarr; InsecureSkipVerify &rarr; plain API</li>
+          <li><strong>Device communication:</strong> The RouterOS API uses the configured connection mode. TLS defaults to port 8729 and plain API to 8728.</li>
+          <li><strong>TLS modes:</strong> Automatic mode permits unverified TLS. Only CA Verified requires a trusted certificate. Plain API requires explicit selection.</li>
           <li><strong>Distributed locking:</strong> Redis locks prevent concurrent polling of the same device (safe for multi-instance deployment)</li>
           <li><strong>Circuit breaker:</strong> Backs off from unreachable devices to avoid wasting poll cycles</li>
           <li><strong>Credential decryption:</strong> OpenBao Transit with LRU cache (1024 entries, 5min TTL) to minimize KMS calls</li>
@@ -542,29 +542,24 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         <h2>Data Flow</h2>
 
         <h3>Device Polling Cycle</h3>
-        <pre><code>Go Poller        Redis      OpenBao    RouterOS     NATS        API        PostgreSQL
-   |               |           |           |           |           |            |
-   +--query list--&gt;|           |           |           |           |            |
-   |&lt;--------------+           |           |           |           |            |
-   +--acquire lock-&gt;|          |           |           |           |            |
-   |&lt;--lock granted-+          |           |           |           |            |
-   +--decrypt creds (miss)----&gt;|           |           |           |            |
-   |&lt;--plaintext creds--------+           |           |           |            |
-   +--binary API (8729 TLS)---------------&gt;|           |           |            |
-   |&lt;--system info, interfaces, metrics---+           |           |            |
-   +--publish poll result---------------------------------&gt;|       |            |
-   |               |           |           |           |  subscribe&gt;|           |
-   |               |           |           |           |           +--upsert---&gt;|
-   +--release lock-&gt;|          |           |           |           |            |</code></pre>
+        <pre><code>Go poller  -&gt; PostgreSQL   Read devices with credentials or a profile
+Go poller  -&gt; Redis        Acquire the device lock
+Go poller  -&gt; OpenBao      Decrypt Transit credentials on a cache miss
+Go poller  -&gt; RouterOS     Query the configured API port
+RouterOS   -&gt; Go poller    Return device status and metrics
+Go poller  -&gt; NATS         Publish poll results
+Go poller  -&gt; Redis        Release the device lock
+NATS       -&gt; API          Deliver results to the subscriber
+API        -&gt; PostgreSQL   Store status and metrics</code></pre>
         <ol>
-          <li>Poller queries PostgreSQL for the list of active devices</li>
+          <li>The poller reads eligible devices from PostgreSQL. A device needs stored credentials or a credential profile.</li>
           <li>Acquires a Redis distributed lock per device (prevents duplicate polling)</li>
           <li>Decrypts device credentials via OpenBao Transit (LRU cache avoids repeated KMS calls)</li>
-          <li>Connects to the RouterOS binary API on port 8729 over TLS</li>
+          <li>Connects using the configured RouterOS API mode and port (TLS defaults to 8729)</li>
           <li>Collects system info, interface stats, routing tables, and metrics</li>
           <li>Publishes results to NATS JetStream</li>
-          <li>API NATS subscriber processes results and upserts into PostgreSQL</li>
-          <li>Releases Redis lock</li>
+          <li>The poller releases the Redis lock after the poll.</li>
+          <li>The API subscriber independently stores results in PostgreSQL.</li>
         </ol>
 
         <h3 id="config-push-safety">Config Push (Safe Mode)</h3>
@@ -572,46 +567,32 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         <pre><code>API                                    RouterOS
  |                                        |
  +--/system backup save------------------&gt;|  pre-push copy on device flash
- +--ssh: open safe-mode session (Ctrl-A)-&gt;|  prompt becomes [user@host] &lt;SAFE&gt;
- +--count actions, refuse if &gt; 100        |
- +--sftp upload + /import ---------------&gt;|  applied inside the session
+ +--sftp: upload script------------------&gt;|
+ +--ssh: enter Safe Mode (Ctrl-X)--------&gt;|  check for &lt;SAFE&gt;
+ +--estimate actions, refuse if &gt; 100    |
+ +--/import inside Safe Mode-------------&gt;|
  |            (wait 60s to settle)        |
- +--dial a NEW connection to verify------&gt;|
- |                                        |
+ +--check via a new connection----------&gt;|
  +--reachable:   Ctrl-X, release---------&gt;|  changes kept
- +--unreachable: drop the session         |  RouterOS reverts, no reboot</code></pre>
+ +--unreachable: drop the session         |  undo tracked changes</code></pre>
         <ol>
-          <li>A full binary <code>/system backup</code> is written to the device's own flash first, as an independent recovery point</li>
-          <li>The API opens an SSH session and enters RouterOS safe mode</li>
-          <li>The change set is counted up front, and the push is refused if it exceeds what safe mode can undo (see below)</li>
-          <li>The config is uploaded over SFTP and applied with <code>/import</code> <em>inside</em> the safe-mode session</li>
-          <li>After a 60-second settle, the platform dials a <strong>new, independent</strong> connection to check the device still answers &mdash; reusing the existing session would prove nothing, since it is already established</li>
-          <li>If the device answers, the session is committed and the changes are kept</li>
-          <li>If it does not answer, the session is simply dropped, and RouterOS reverts every change made in it &mdash; on its own, and <strong>without rebooting</strong></li>
+          <li>TOD saves a binary backup on the device and uploads the script over SFTP. The on-device backup is unencrypted.</li>
+          <li>The API opens a separate SSH session, confirms Safe Mode and estimates the number of actions in the script.</li>
+          <li>Both restore and template push refuse estimates above 100 actions before <code>/import</code>. The limit applies to actions, not file lines. RouterOS can lose rollback protection if actual changes exceed its undo buffer.</li>
+          <li>After import, TOD waits 60 seconds and checks a new management connection. If it succeeds, TOD commits. If it fails, TOD drops the session so RouterOS can undo tracked changes.</li>
         </ol>
-        <p>The revert condition is loss of the safe-mode session, not a timeout and not a user confirmation. There is no confirmation window to miss. If the platform crashes, loses its network, or is killed mid-push, the device reverts by itself for exactly the same reason.</p>
-        <p><strong>Large change sets are refused, not applied unprotected.</strong> RouterOS's safe-mode undo buffer holds 100 actions. Past that it silently keeps the changes instead of reverting &mdash; the prompt still shows <code>&lt;SAFE&gt;</code>, and nothing is written to the log, so there is no way to tell from the device that the safety net has stopped working. The platform counts the change set before it starts and refuses anything over the limit rather than applying it without protection. A push that is too large fails cleanly and changes nothing.</p>
+        <p>Reachability alone cannot verify the intended configuration, routing or services. Test them separately and keep an independent recovery path.</p>
+        <p><strong>Restore in 9.13.0.</strong> Restore uses a Git text export. The viewer decrypts encrypted files, but Preview and Restore read the stored bytes directly. See <a href="docs/mikrotik-backup-solution.html#restore">restore limits and recovery testing</a> before relying on a revision.</p>
 
         <h3>SRP-6a Authentication Flow</h3>
-        <pre><code>Browser                     API                   PostgreSQL
-   |                          |                       |
-   +--register----------------&gt;|                      |
-   |  (email, salt, verifier) +--store verifier------&gt;|
-   |                          |                       |
-   +--login step 1------------&gt;|                      |
-   |  (email, client_public)  +--lookup verifier-----&gt;|
-   |&lt;--(salt, server_public)--+&lt;----------------------+
-   |                          |                       |
-   +--login step 2------------&gt;|                      |
-   |  (client_proof)          +--verify proof---------+
-   |&lt;--(server_proof, JWT)----+                       |</code></pre>
-        <ol>
-          <li><strong>Registration:</strong> Client derives a verifier from <code>password + secret_key</code> using PBKDF2 (650K iterations) + HKDF + XOR (2SKD). Only the salt and verifier are sent to the server &mdash; never the password.</li>
-          <li><strong>Login step 1:</strong> Client sends email and ephemeral public value; server responds with stored salt and its own ephemeral public value.</li>
-          <li><strong>Login step 2:</strong> Client computes a proof from the shared session key; server validates the proof without ever seeing the password.</li>
-          <li><strong>Token issuance:</strong> On successful proof, server issues JWT (15min access + 7d refresh).</li>
-          <li><strong>Emergency Kit:</strong> A downloadable PDF containing the user&rsquo;s secret key for account recovery.</li>
-        </ol>
+        <pre><code>Browser -&gt; API   POST /api/auth/srp/init
+                 email
+API -&gt; Browser   session_id, salt, server_public, pbkdf2_salt, hkdf_salt
+Browser          Derive the proof using the password and Secret Key
+Browser -&gt; API   POST /api/auth/srp/verify?cookie_only=true
+                 email, session_id, client_public, client_proof
+API -&gt; Browser   server_proof, access_token and session cookies</code></pre>
+        <p>SRP sign-in keeps the password and Secret Key in the browser. The client sends its public value with the proof in the second request. Legacy password sign-in uses a separate <code>POST /api/auth/login</code> request containing the email and password. Use HTTPS for both flows.</p>
       </section>
 
       <!-- MULTI-TENANCY -->
@@ -648,7 +629,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
             <tr><th>Layer</th><th>Mechanism</th><th>Purpose</th></tr>
           </thead>
           <tbody>
-            <tr><td>Authentication</td><td>SRP-6a</td><td>Zero-knowledge proof &mdash; password never transmitted or stored</td></tr>
+            <tr><td>Authentication</td><td>SRP-6a</td><td>SRP sign-in sends a proof. Legacy sign-in sends the password to the API over HTTPS.</td></tr>
             <tr><td>Key Derivation</td><td>2SKD (PBKDF2 650K + HKDF + XOR)</td><td>Two-secret key derivation from password + secret key</td></tr>
             <tr><td>Encryption at Rest</td><td>OpenBao Transit</td><td>Envelope encryption for device credentials</td></tr>
             <tr><td>Tenant Isolation</td><td>PostgreSQL RLS</td><td>Database-level row filtering by tenant_id</td></tr>
@@ -799,7 +780,13 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         </ul>
         <p><strong>Display Name</strong> is optional for RouterOS devices. Leave it blank to use the system identity returned by the authenticated adoption probe. If identity is unavailable, TOD uses the IP address. A name you provide takes precedence. This also applies to subnet imports and credential-profile imports; later polls do not replace the chosen name.</p>
 
-        <p>Quick Add Device offers <strong>TLS (automatic)</strong>, <strong>TLS (skip certificate verification)</strong> and <strong>Plain API (unencrypted)</strong>. Automatic TLS allows unverified certificates; plain API sends credentials without encryption and must be selected explicitly. The choice applies to manual and credential-profile submissions.</p>
+        <p>Quick Add Device uses the selected connection mode for both manual credentials and credential profiles.</p>
+        <ul>
+          <li><strong>TLS (automatic)</strong> tries to verify the certificate when supplied with a usable CA. If that fails or no CA is supplied, it connects over TLS without authenticating the router. Routine polling loads the tenant CA only for CA Verified devices, so automatic mode normally skips verification.</li>
+          <li><strong>TLS (skip certificate verification)</strong> uses unverified TLS immediately. Both TLS choices encrypt traffic and neither retries credentials over plain API.</li>
+          <li><strong>Plain API (unencrypted)</strong> sends credentials and commands in cleartext. It requires an explicit choice, such as selecting Plain in the adoption wizard. A failed TLS probe can suggest Plain after a separate check with disposable credentials. It does not switch the device automatically.</li>
+        </ul>
+        <p>Check the saved mode on the device detail page. Choosing Plain-Text there requires confirmation. To stop using plain API, switch to a TLS mode. Use <strong>CA Verified</strong> (<code>portal_ca</code>) with a provisioned certificate to require verification. It fails if the CA is missing or verification fails.</p>
 
         <h3>Device Detail Tabs</h3>
         <table>
@@ -856,7 +843,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
           <li><strong>Review Changes</strong> &mdash; shows the equivalent RSC script so you can inspect it first, then sends the same commands.</li>
         </ul>
         <p><strong>Neither mode rolls anything back.</strong> The config editor applies changes directly over the RouterOS API, and there is no automatic revert on this path. Until August 2026 this control was labelled &ldquo;Safe Apply (with auto-revert)&rdquo; and this page recommended it for firewall and routing changes on remote devices; that was wrong, and both the control and this page have been corrected. Review Changes is a review step, not a safety net.</p>
-        <p>Automatic rollback does exist, but on a different path: <a href="#config-push-safety">config restore and template push</a> apply their changes inside a RouterOS safe-mode session, so the router reverts itself if the change cuts off the management path. If you are making a firewall or routing change on a remote device and you want that protection, make it as a template push rather than an editor edit &mdash; or arrange out-of-band access before you touch the editor. Templates render to RSC, so anything you can express in the editor you can express in a template. One limit: safe mode can only undo 100 actions, and a push larger than that is refused rather than applied unprotected, so a very large change set has to be split into stages. A refusal there is the safety working, not a fault.</p>
+        <p><a href="#config-push-safety">Config restore and template push</a> use RouterOS Safe Mode within its 100-action limit. Keep independent management access for risky changes. Direct and batch config-editor edits apply immediately without automatic rollback.</p>
       </section>
 
       <!-- REMOTE ACCESS -->
@@ -912,7 +899,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
           <tbody>
             <tr><td>Idle timeout</td><td>5 minutes</td><td>15 minutes</td></tr>
             <tr><td>Port range</td><td>49000&ndash;49100</td><td>N/A (WebSocket)</td></tr>
-            <tr><td>Auth method</td><td>NATS request-reply</td><td>Single-use Redis token (60s TTL)</td></tr>
+            <tr><td>Auth method</td><td>NATS request-reply</td><td>Single-use Redis token (120-second TTL)</td></tr>
             <tr><td>Audit logged</td><td>Yes (open/close)</td><td>Yes (open/close with duration)</td></tr>
             <tr><td>RBAC</td><td>Operator+</td><td>Operator+</td></tr>
           </tbody>
@@ -921,7 +908,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         <h3>Security</h3>
         <ul>
           <li>WinBox tunnels are only accessible from the poller&rsquo;s host (bound to <code>0.0.0.0</code> within the container network).</li>
-          <li>SSH session tokens are single-use, expire in 120 seconds, and are validated + deleted atomically in Redis.</li>
+          <li>The SSH token expires after 120 seconds or on first use. Redis consumes it atomically. An established SSH session has a separate idle timeout of 15 minutes by default.</li>
           <li>All session open/close events are written to the immutable audit trail.</li>
           <li>SSH session end events are published to NATS JetStream for durable processing.</li>
           <li>Rate limited: 10 tunnel/session requests per minute per IP.</li>
@@ -987,19 +974,20 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
       <!-- SECURITY MODEL -->
       <section id="security-model">
         <h2>Security Model</h2>
-        <p>TOD implements a 1Password-inspired zero-knowledge security architecture. The server never stores or sees user passwords. All data is stored on infrastructure you own and control &mdash; no external telemetry, analytics, or third-party data transmission.</p>
+        <p>TOD stores its application data on your infrastructure. Some features send requests or data to other services. Review the destinations below before enabling them.</p>
 
         <h3>Data Protection</h3>
         <ul>
-          <li><strong>Config backups:</strong> Encrypted at rest via OpenBao Transit envelope encryption before database storage.</li>
+          <li><strong>Config backups:</strong> Scheduled snapshots use Transit encryption in PostgreSQL. Git-backed backups can fall back to plaintext if Transit encryption fails. Protect the Git store and its backups accordingly.</li>
           <li><strong>Audit logs:</strong> Encrypted at rest via Transit encryption &mdash; audit log content is protected even from database administrators.</li>
           <li><strong>Subresource Integrity (SRI):</strong> SHA-384 hashes on JavaScript bundles prevent tampering with frontend code.</li>
           <li><strong>Content Security Policy (CSP):</strong> Strict CSP headers prevent XSS, code injection, and unauthorized resource loading.</li>
-          <li><strong>No external dependencies:</strong> Fully self-hosted with no external analytics, telemetry, CDNs, or third-party services. The only outbound connections are:
+          <li><strong>Outbound connections</strong>
             <ul>
-              <li>RouterOS firmware update checks (no device data sent)</li>
-              <li>SMTP for email notifications (if configured)</li>
-              <li>Webhooks for alerts (if configured)</li>
+              <li>Configured SMTP servers receive message contents and recipient addresses. Alert webhooks and Slack can receive device names, severity and alert details.</li>
+              <li>Firmware checks and downloads contact MikroTik.</li>
+              <li>Fleet Map requests tiles through the server. OpenStreetMap receives the server IP and tile coordinates, which can reveal the area being viewed. The optional map font proxy requests glyphs from protomaps.github.io.</li>
+              <li>Opt-in diagnostics send operational metadata to the configured collector. Disabling diagnostics does not turn off the other connections.</li>
             </ul>
           </li>
         </ul>
@@ -1061,7 +1049,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         <h2>Authentication</h2>
 
         <h3>SRP-6a Zero-Knowledge Proof</h3>
-        <p>TOD uses the Secure Remote Password (SRP-6a) protocol for authentication, ensuring the server never receives, transmits, or stores user passwords.</p>
+        <p>During SRP-6a sign-in the browser sends a proof. Legacy sign-in at <code>POST /api/auth/login</code> sends an email address and password in JSON. The API checks the password against a bcrypt hash for eligible accounts. Password resets also submit a new password to the API. Use HTTPS to protect these requests.</p>
         <ul>
           <li><strong>SRP-6a protocol:</strong> Password is verified via a zero-knowledge proof &mdash; only a cryptographic verifier derived from the password is stored on the server, never the password itself.</li>
           <li><strong>Session management:</strong> JWT tokens with 15-minute access token lifetime and 7-day refresh token lifetime, delivered via httpOnly cookies.</li>
@@ -1069,21 +1057,13 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         </ul>
 
         <h3>Authentication Flow</h3>
-        <pre><code>Client                                Server
-  |                                     |
-  |  POST /auth/srp/init {email}        |
-  |------------------------------------&gt;|
-  |  {salt, server_ephemeral_B}         |
-  |&lt;------------------------------------|
-  |                                     |
-  |  [Client derives session key from   |
-  |   password + Secret Key + salt + B] |
-  |                                     |
-  |  POST /auth/srp/verify {A, M1}      |
-  |------------------------------------&gt;|
-  |  [Server verifies M1 proof]         |
-  |  {M2, access_token, refresh_token}  |
-  |&lt;------------------------------------|</code></pre>
+        <pre><code>Browser -&gt; API   POST /api/auth/srp/init
+                 email
+API -&gt; Browser   session_id, salt, server_public, pbkdf2_salt, hkdf_salt
+Browser          Derive the proof using the password and Secret Key
+Browser -&gt; API   POST /api/auth/srp/verify?cookie_only=true
+                 email, session_id, client_public, client_proof
+API -&gt; Browser   server_proof, access_token and session cookies</code></pre>
 
         <h3>Two-Secret Key Derivation (2SKD)</h3>
         <p>Combines the user password with a 128-bit Secret Key using a multi-step derivation process, ensuring that compromise of either factor alone is insufficient:</p>
@@ -1105,13 +1085,8 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         <h2>Encryption</h2>
 
         <h3>Credential Encryption</h3>
-        <p>Device credentials (RouterOS usernames and passwords) are encrypted at rest using envelope encryption:</p>
-        <ul>
-          <li><strong>Encryption algorithm:</strong> AES-256-GCM (via Fernet symmetric encryption).</li>
-          <li><strong>Key management:</strong> OpenBao Transit secrets engine provides the master encryption keys.</li>
-          <li><strong>Per-tenant isolation:</strong> Each tenant has its own encryption key in OpenBao Transit.</li>
-          <li><strong>Envelope encryption:</strong> Data is encrypted with a data encryption key (DEK), which is itself encrypted by the tenant&rsquo;s Transit key.</li>
-        </ul>
+        <p>The API sends new RouterOS credentials to OpenBao Transit for encryption under a per-organization credential key. It requests <code>aes256-gcm96</code> for new keys and stores the ciphertext returned by Transit. Backups use a separate data key.</p>
+        <p>Older device records may use AES-256-GCM directly with the application key. Fernet is not part of the device credential path.</p>
 
         <h3>Go Poller LRU Cache</h3>
         <p>The Go poller decrypts credentials at runtime via the Transit API, with an LRU cache (1,024 entries, 5-minute TTL) to reduce KMS round-trips. Cache hits avoid OpenBao API calls entirely.</p>
@@ -1149,18 +1124,13 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         <h3>Tenant Isolation via RLS</h3>
         <p>Multi-tenancy is enforced at the database level via PostgreSQL Row-Level Security (RLS). The <code>app_user</code> database role automatically filters all queries by the authenticated user&rsquo;s <code>tenant_id</code>. Super admins operate outside tenant scope.</p>
 
-        <h3>Internal CA &amp; TLS Fallback</h3>
+        <h3>Internal CA &amp; TLS Modes</h3>
         <p>TOD includes a per-tenant Internal Certificate Authority for managing TLS certificates on RouterOS devices:</p>
         <ul>
           <li><strong>Per-tenant CA:</strong> Each tenant can generate its own self-signed Certificate Authority.</li>
           <li><strong>Deployment:</strong> Certificates are deployed to devices via SFTP.</li>
-          <li><strong>Three-tier TLS fallback:</strong> The Go poller attempts connections in order:
-            <ol>
-              <li>CA-verified TLS (using the tenant&rsquo;s CA certificate)</li>
-              <li>InsecureSkipVerify TLS (for self-signed RouterOS certs)</li>
-              <li>Plain API connection (fallback)</li>
-            </ol>
-          </li>
+          <li><strong>CA Verified</strong> requires a valid tenant CA and a successful certificate check. Automatic mode can use unverified TLS. Insecure TLS skips verification from the start.</li>
+          <li><strong>Plain API is a separate setting.</strong> TLS failure never triggers a retry with your credentials over plaintext. A probe may suggest Plain. The saved mode is visible on the device detail page, where you can switch back to TLS. Selecting Plain-Text there requires confirmation.</li>
           <li><strong>Key protection:</strong> CA private keys are encrypted with AES-256-GCM before database storage.</li>
         </ul>
       </section>

@@ -7,7 +7,7 @@
   <script src="../appearance.js?v=913"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MikroTik Backup Solution — Automated RouterOS Config Backups</title>
-  <meta name="description" content="Automated MikroTik backup solution with git-backed version history, side-by-side diffs, one-click restore, and scheduled config snapshots for your entire RouterOS fleet.">
+  <meta name="description" content="Automated MikroTik backup solution with git-backed version history, side-by-side diffs, text import limits, and scheduled config snapshots for your entire RouterOS fleet.">
   <meta name="keywords" content="mikrotik backup solution, routeros backup automation, mikrotik config backup, mikrotik backup restore, automated router backup">
   <meta name="robots" content="index, follow">
 
@@ -17,7 +17,7 @@
   <!-- Open Graph -->
   <meta property="og:type" content="article">
   <meta property="og:title" content="MikroTik Backup Solution — Automated RouterOS Config Backups">
-  <meta property="og:description" content="Automated MikroTik backup solution with git-backed version history, side-by-side diffs, one-click restore, and scheduled config snapshots.">
+  <meta property="og:description" content="Automated MikroTik backup solution with git-backed version history, side-by-side diffs, text import limits, and scheduled config snapshots.">
   <meta property="og:url" content="https://theotherdude.net/docs/mikrotik-backup-solution.html">
   <meta property="og:site_name" content="The Other Dude">
   <meta property="og:image" content="https://theotherdude.net/assets/og-image.png">
@@ -26,7 +26,7 @@
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="MikroTik Backup Solution — Automated RouterOS Config Backups">
-  <meta name="twitter:description" content="Automated MikroTik backup solution with git-backed version history, side-by-side diffs, one-click restore, and scheduled config snapshots.">
+  <meta name="twitter:description" content="Automated MikroTik backup solution with git-backed version history, side-by-side diffs, text import limits, and scheduled config snapshots.">
   <meta name="twitter:image" content="https://theotherdude.net/assets/og-image.png">
 
   <!-- Structured Data -->
@@ -35,7 +35,7 @@
     "@context": "https://schema.org",
     "@type": "TechArticle",
     "headline": "MikroTik Backup Solution — Automated RouterOS Config Backups",
-    "description": "Automated MikroTik backup solution with git-backed version history, side-by-side diffs, one-click restore, and scheduled config snapshots for your entire RouterOS fleet.",
+    "description": "Automated MikroTik backup solution with git-backed version history, side-by-side diffs, text import limits, and scheduled config snapshots for your entire RouterOS fleet.",
     "datePublished": "2026-03-18",
     "author": {
       "@type": "Organization",
@@ -100,22 +100,22 @@
         <li><strong>Centralized scheduling.</strong> Backups should be triggered from the management platform, not from per-device Scheduler scripts. One schedule, applied fleet-wide. No per-device configuration to maintain or break.</li>
         <li><strong>Version history, not just snapshots.</strong> Every backup should be a point in the device's config timeline. You should be able to navigate that timeline, see exactly what changed at each point, and compare any two versions.</li>
         <li><strong>Diff capability.</strong> Side-by-side comparison showing added, removed, and modified lines between any two config versions. This is the difference between "something changed" and "this specific firewall rule was modified."</li>
-        <li><strong>Tested restore path.</strong> A backup you can't restore isn't a backup. The restore mechanism should be built into the platform, not a manual copy-paste-SSH workflow.</li>
+        <li><strong>Tested recovery.</strong> Rehearse the recovery procedure on an isolated router and record which services you verified.</li>
         <li><strong>Failure alerting.</strong> If a backup fails — device unreachable, API timeout, storage error — someone needs to know immediately, not six months later when they need the backup.</li>
         <li><strong>Fleet-wide coverage.</strong> The system should work identically for ten devices or a thousand. Adding a new device to the fleet should automatically include it in the backup schedule.</li>
       </ul>
 
       <h2>How The Other Dude Handles Backups</h2>
 
-      <p>The Go poller schedules RouterOS exports every six hours by default. Configure the interval with <code>CONFIG_BACKUP_INTERVAL</code> in seconds. Monitoring uses the RouterOS API. Exports need working SSH access.</p>
+      <p>The Go poller collects <code>/export show-sensitive</code> over SSH every six hours by default. Set <code>CONFIG_BACKUP_INTERVAL</code> in seconds to change this interval. These snapshots can contain secrets. They are encrypted with OpenBao Transit and stored in PostgreSQL, separately from Git history.</p>
 
       <p>Check the SSH port and credentials for each router. The poller remembers the host fingerprint on first use. API-run SSH jobs require independently verified keys in <code>docker-data/ssh-trust/known_hosts</code>. Investigate a changed fingerprint before replacing it.</p>
 
       <h3>Git-Backed Version History</h3>
 
-      <p>PostgreSQL stores the backup records. The encrypted configuration bodies live in a separate Git store, and OpenBao holds the keys needed to read them.</p>
+      <p>The API backup service collects a text export (<code>/export compact</code>) and a binary backup. PostgreSQL holds the records and Git holds the files. If OpenBao Transit encryption fails, the service logs a warning and can write both files to Git in plaintext. Restrict access and encrypt the storage and its copies.</p>
 
-      <p>Keep all three stores and the protected deployment environment together in your <a href="../docs.html#deployment">recovery plan</a>. Test a restore by opening an older export.</p>
+      <p>Include PostgreSQL, Git, OpenBao and the protected environment file in your <a href="../docs.html#deployment">recovery plan</a>. Opening an older export checks retrieval and, for encrypted files, decryption. It leaves the router untouched.</p>
 
       <h3>Side-by-Side Diffs</h3>
 
@@ -123,15 +123,23 @@
 
       <p>This is particularly useful for <a href="mikrotik-configuration-drift.html">configuration drift detection</a>. When a device's config changes between backup cycles due to an out-of-band WinBox or SSH change, the diff shows exactly what was modified. Combined with the platform's audit trail, you can distinguish between authorized changes pushed through the platform and unauthorized changes made directly on the device.</p>
 
-      <h3>One-Click Restore</h3>
+      <h3 id="restore">What Restore applies</h3>
 
-      <p>Select any previous backup from the timeline and push it back to the device. The restore is applied inside a <a href="routeros-configuration-management.html">RouterOS safe-mode session</a>: a fresh binary backup is written to the device's flash first, the config is applied, and the platform then dials a new connection to check the device still answers. If it does, the session is released and the restore stands. If it doesn't, the session is dropped and RouterOS reverts the restore by itself, without rebooting.</p>
+      <p>Restore uses the selected Git revision’s <code>export.rsc</code>. RouterOS runs its commands against the current configuration. Existing entries may conflict or remain in place. Compact exports omit defaults and can omit secrets. Allow for differences between RouterOS versions and plan separately for users, passwords, certificates and private keys. Check <a href="https://manual.mikrotik.com/docs/getting-started/configuration-management/">MikroTik’s export and import limitations</a> before recovery.</p>
 
-      <p>This means you can restore a previous config to a remote device without betting the management path on it. If the restored config breaks connectivity, the device returns to its pre-restore state on its own, and stays up while it does.</p>
+      <p><strong>9.13.0 limitation.</strong> The viewer decrypts protected exports. Preview and Restore read the Git file directly and can treat encrypted data as router commands. Do not rely on these actions for encrypted revisions.</p>
 
-      <h3>Binary Export Download</h3>
+      <p>TOD first backs up the current configuration, then uploads the file. Before import, it refuses scripts estimated at more than 100 actions, the <a href="../docs.html#config-push-safety">RouterOS Safe Mode</a> limit. Within that limit, TOD checks a fresh management connection before committing. If the check fails, TOD drops the session so RouterOS can undo tracked changes. A successful check establishes reachability only.</p>
 
-      <p>In addition to text-based config exports, the platform supports downloading binary <code>.backup</code> files for full device restore scenarios. Binary backups capture passwords, certificates, and other data that text exports omit. These are useful as a disaster recovery artifact when you need to rebuild a device from scratch on identical hardware.</p>
+      <h3>Rehearse recovery</h3>
+
+      <p>Use an isolated, compatible router running the same RouterOS version. Keep independent management access and a current backup. Review the readable export, apply it in the lab using your planned recovery method and account for any omitted items. Compare the resulting configuration with your target and test logins, routing and critical services. Record which backup and procedure worked.</p>
+
+      <h3>Protect binary downloads</h3>
+
+      <p>Binary recovery is separate from timeline Restore. TOD requests a RouterOS <code>.backup</code> with <code>dont-encrypt=yes</code>. The download API removes any Transit encryption and returns the raw file as <code>backup-&lt;revision&gt;.bin</code>. Plan binary recovery for the original device and matching RouterOS version.</p>
+
+      <p><strong>Treat the download as an unencrypted secret.</strong> It can contain passwords, certificates and other credentials. Download over HTTPS to encrypted storage accessible only to authorized operators. Keep it out of email, tickets and shared folders. Remove temporary copies after use.</p>
 
       <h3>Checking a change between scheduled runs</h3>
 
@@ -139,13 +147,13 @@
 
       <h2>Config Push Rollback as a Safety Net</h2>
 
-      <p>Backups and <a href="routeros-configuration-management.html">config management</a> work together as complementary safety mechanisms. The backup system gives you a timeline of every previous state. Safe mode gives you an automatic undo on a restore or template push that breaks the management path. Together, they mean you have both a change that undoes itself when it goes wrong and a full history to restore from when you decide it went wrong later.</p>
+      <p>Use backup history to review captured configurations and <a href="routeros-configuration-management.html">Safe Mode</a> to protect supported imports during a change. Direct config-editor edits bypass Safe Mode. Keep an independent recovery path for changes that can interrupt management access.</p>
 
       <p>For MSPs managing multiple clients, the backup system is <a href="msp-mikrotik-management.html">tenant-scoped</a>. Each client's backup history is isolated. Backup schedules, retention policies, and restore operations all operate within tenant boundaries.</p>
 
       <h2>Getting Started</h2>
 
-      <p>Follow the <a href="../docs.html#quickstart">Quick Start guide</a>, add a device and check that a scheduled export completes. Confirm that you can open the configuration from the timeline.</p>
+      <p>Follow the <a href="../docs.html#quickstart">Quick Start guide</a>, add a device and verify a scheduled snapshot. Run a Git-backed backup separately, check that you can read it and <a href="#restore">rehearse recovery</a> in the lab.</p>
 
       <p>For a deeper look at the backup automation architecture and how it handles edge cases like unreachable devices and firmware version differences, see the <a href="mikrotik-router-backup-automation.html">detailed backup automation guide</a>.</p>
 

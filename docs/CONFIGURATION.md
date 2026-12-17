@@ -201,10 +201,11 @@ The firmware pre-upgrade backup remains mandatory.
 
 ### Quick Add connection mode
 
-The quick Add Device dialog offers TLS and explicitly selected plain API modes.
-Choosing plain API sends credentials without encryption and uses the API port;
-TLS modes use the TLS API port. Automatic TLS permits unverified certificates and
-does not silently fall back to plain.
+- **TLS (automatic)** tries to verify the certificate when supplied with a usable CA. If that fails or no CA is supplied, it connects over TLS without authenticating the router. Routine polling loads the tenant CA only for CA Verified devices, so automatic mode normally skips verification.
+- **TLS (skip certificate verification)** uses unverified TLS immediately. Both TLS choices encrypt traffic and neither retries credentials over plain API.
+- **Plain API (unencrypted)** sends credentials and commands in cleartext. It requires an explicit choice, such as selecting Plain in the adoption wizard. A failed TLS probe can suggest Plain after a separate check with disposable credentials. It does not switch the device automatically.
+
+Check the saved mode on the device detail page. Choosing Plain-Text there requires confirmation. To stop using plain API, switch to a TLS mode. Use **CA Verified** (`portal_ca`) with a provisioned certificate to require verification. It fails if the CA is missing or verification fails.
 
 ### Native WinBox launch
 

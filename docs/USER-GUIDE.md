@@ -107,6 +107,8 @@ When adding a device, provide:
 - **API Port** -- default is 8729 (TLS). Ensure the API-SSL service is enabled on your router (RouterOS: IP > Services > api-ssl).
 - **Credentials** -- username and password for the device. Credentials are encrypted at rest with AES-256-GCM.
 
+Quick Add defaults to automatic TLS. It can accept an unverified certificate. Plain API sends credentials without encryption and requires explicit selection. See [connection modes and CA verification](CONFIGURATION.md#quick-add-connection-mode).
+
 ### Device Detail Page
 
 Click any device in the fleet table to open its detail page. Tabs include:
@@ -134,7 +136,9 @@ The Config Editor provides direct access to RouterOS configuration paths (e.g., 
 
 **Neither mode rolls anything back.** The config editor applies changes directly over the RouterOS API. Until August 2026 this control was labelled "Safe Apply (with auto-revert)" and this guide recommended it for firewall and routing changes on remote devices; that was wrong, and both have been corrected. Review Changes is a review step, not a safety net.
 
-Automatic rollback does exist, on a different path. Config restore and template push apply their changes inside a RouterOS safe-mode session, so the router reverts itself if the change cuts off the management path, without rebooting. For a firewall or routing change on a remote device, prefer a template push over an editor edit, or arrange out-of-band access first. Templates render to RSC, so anything the editor can express a template can too. One limit: safe mode can only undo 100 actions, and a larger push is refused rather than applied unprotected -- split a big change set into stages. That refusal is the safety working.
+Config restore and template push use RouterOS Safe Mode. TOD refuses imports estimated above 100 actions. It checks a new management connection before committing. A failed check drops the session so RouterOS can undo tracked changes. Check routing and other services separately.
+
+**Restore in 9.13.0** applies commands from a Git text export to the existing configuration. The viewer decrypts encrypted exports, but Preview and Restore read the stored bytes directly. Do not rely on those actions for encrypted revisions. [Rehearse recovery](website/docs/mikrotik-backup-solution.html#restore) on an isolated router first.
 
 ### Simple Config
 
@@ -379,7 +383,7 @@ The fleet map provides a geographic view of all devices that have coordinates as
 
 - Use the **command palette** (`Cmd+K`) for the fastest way to navigate. It searches pages, devices, and actions.
 - The **Audit Trail** is immutable -- every configuration change, login, and admin action is recorded and cannot be deleted.
-- **Safe-mode rollback** is your safety net for remote devices, and it covers config restore and template push -- not direct config editor edits. If a change made that way locks you out, the router reverts it on its own. For a risky change on a remote device, push it as a template.
+- **Safe Mode** covers supported restores and template pushes. Direct config-editor changes bypass it. Arrange independent management access before making a risky change.
 - **API Keys** (prefixed `mktp_`) provide programmatic access at operator-level permissions for automation and scripting.
 - The **Topology** view automatically arranges devices for readability. Toggle shared subnet edges to reduce visual clutter on complex networks.
 

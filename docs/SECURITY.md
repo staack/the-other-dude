@@ -27,21 +27,13 @@ The default access token lifetime is 15 minutes and the default refresh token li
 ### Authentication Flow
 
 ```
-Client                                Server
-  |                                     |
-  |  POST /auth/srp/init {email}        |
-  |------------------------------------>|
-  |  {salt, server_ephemeral_B}         |
-  |<------------------------------------|
-  |                                     |
-  |  [Client derives session key from   |
-  |   password + Secret Key + salt + B] |
-  |                                     |
-  |  POST /auth/srp/verify {A, M1}      |
-  |------------------------------------>|
-  |  [Server verifies M1 proof]         |
-  |  {M2, access_token} + cookies       |
-  |<------------------------------------|
+Browser -> API   POST /api/auth/srp/init
+                 email
+API -> Browser   session_id, salt, server_public, pbkdf2_salt, hkdf_salt
+Browser          Derive the proof using the password and Secret Key
+Browser -> API   POST /api/auth/srp/verify?cookie_only=true
+                 email, session_id, client_public, client_proof
+API -> Browser   server_proof, access_token and session cookies
 ```
 
 ## Credential Encryption
@@ -76,10 +68,12 @@ TOD includes a per-tenant Internal Certificate Authority for managing TLS certif
 - **Per-tenant CA:** Each tenant can generate its own self-signed Certificate Authority.
 - **Device certificate lifecycle:** Certificates follow a state machine: `issued` -> `deploying` -> `deployed` -> `expiring`/`revoked`/`superseded`.
 - **Deployment:** Certificates are deployed to devices via SFTP.
-- **Three-tier TLS fallback:** The Go poller attempts connections in order:
-  1. CA-verified TLS (using the tenant's CA certificate)
-  2. InsecureSkipVerify TLS (for self-signed RouterOS certs)
-  3. Plain API connection (fallback)
+- **TLS (automatic)** tries to verify the certificate when supplied with a usable CA. If that fails or no CA is supplied, it connects over TLS without authenticating the router. Routine polling loads the tenant CA only for CA Verified devices, so automatic mode normally skips verification.
+- **TLS (skip certificate verification)** uses unverified TLS immediately. Both TLS choices encrypt traffic and neither retries credentials over plain API.
+- **Plain API (unencrypted)** sends credentials and commands in cleartext. It requires an explicit choice, such as selecting Plain in the adoption wizard. A failed TLS probe can suggest Plain after a separate check with disposable credentials. It does not switch the device automatically.
+
+Check the saved mode on the device detail page. Choosing Plain-Text there requires confirmation. To stop using plain API, switch to a TLS mode. Use **CA Verified** (`portal_ca`) with a provisioned certificate to require verification. It fails if the CA is missing or verification fails.
+
 - **Key protection:** CA private keys are encrypted with AES-256-GCM before database storage. PEM key material is never logged or exposed via API responses.
 - **Certificate rotation and revocation:** Supported via the certificate lifecycle state machine.
 

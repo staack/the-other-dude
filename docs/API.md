@@ -238,7 +238,7 @@ SSH terminal and WinBox tunnel sessions. All routes are scoped under `/api/tenan
 | `POST` | `.../ssh-session` | operator | Create a single-use SSH WebSocket session token (120s TTL) |
 | `GET` | `.../sessions` | operator | List active WinBox tunnels and remote sessions for a device |
 
-The SSH session token authorises a subsequent WebSocket connection at `/ws/ssh?token=<token>`.
+The single-use SSH token expires after 120 seconds. It authorises a subsequent WebSocket connection at `/ws/ssh?token=<token>`.
 
 ## WinBox Remote (Browser)
 

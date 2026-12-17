@@ -100,44 +100,44 @@
 
       <h2>Safe Mode: The Safety Net</h2>
 
-      <p><strong>Which paths this covers.</strong> Config restore and template pushes are applied inside a RouterOS safe-mode session. If the device stops responding — for example because the change cut off the management path — the router reverts to its previous configuration on its own, without rebooting. Changes made in the config editor are applied directly and are <em>not</em> rolled back automatically. That distinction matters, so it is repeated wherever it is relevant on this page.</p>
+      <p><strong>Which paths this covers.</strong> Restore and template pushes use RouterOS Safe Mode. Direct and batch config-editor edits take effect immediately without automatic rollback.</p>
 
-      <p>Safe mode is a RouterOS feature, not something layered on top of it. Entering it changes the device's own prompt to <code>&lt;SAFE&gt;</code> and makes the router track every configuration action taken in that session. Release the session cleanly and the changes stand. Lose it — for any reason — and the router undoes all of them itself.</p>
+      <p>RouterOS tracks changes while Safe Mode is active. Releasing the session commits them. Losing the session before commit lets the router undo changes within its history limit.</p>
 
       <p>A protected push runs like this:</p>
 
       <ol>
-        <li><strong>Take an independent copy.</strong> A full binary <code>/system backup</code> is written to the device's own flash before anything changes, and the pre-push <code>/export</code> is already committed to git on the server.</li>
+        <li><strong>Prepare the import.</strong> TOD saves an unencrypted binary backup on device flash and uploads the script over SFTP.</li>
         <li><strong>Enter safe mode.</strong> The platform opens an SSH session to the device and enters safe mode, confirming it by the <code>&lt;SAFE&gt;</code> prompt rather than assuming it worked.</li>
-        <li><strong>Apply inside the session.</strong> The config is uploaded over SFTP and applied with <code>/import</code> from within the safe-mode session, so every action it performs is in the undo buffer.</li>
+        <li><strong>Check the script.</strong> TOD estimates the action count and refuses scripts above 100 actions before running <code>/import</code> in Safe Mode.</li>
         <li><strong>Verify on a new connection.</strong> After a 60-second settle, the platform dials a fresh, independent connection to the device. This is the part that actually proves anything: the existing session would keep answering even if the device had become unreachable to everything else.</li>
-        <li><strong>Commit or let go.</strong> If the new connection succeeds, the session is released and the changes are kept. If it fails, the session is simply dropped and RouterOS reverts every change made in it.</li>
+        <li><strong>Commit or disconnect.</strong> A successful check commits the changes. Otherwise TOD drops the session so RouterOS can undo tracked changes.</li>
       </ol>
 
-      <p>The trigger for a revert is loss of the safe-mode session, not a timeout and not a confirmation you have to click in time. There is no confirmation window to miss. If the platform itself crashes, loses its network, or is killed halfway through a push, the device reverts for exactly the same reason it would if the change had broken connectivity.</p>
+      <p>The check establishes management reachability only. Verify routing, access rules and other affected services independently.</p>
 
-      <p>And no reboot is involved. Safe mode unwinds the configuration in place. The device that reverts is the same device, still up, with the same uptime.</p>
+      <p>Keep an independent way to reach the device in case recovery is needed.</p>
 
       <h3>Pushes too large to protect are refused</h3>
 
       <p>RouterOS's safe-mode undo buffer holds 100 actions. Past that it does not warn, error, or log anything — it silently keeps the changes and carries on displaying the <code>&lt;SAFE&gt;</code> prompt, so there is no signal from the device that the safety net has stopped working. This was confirmed on hardware at 128, 140 and 150 actions.</p>
 
-      <p>The platform counts the change set before it opens the session and refuses any push that would exceed the limit. A too-large push fails cleanly and changes nothing on the device. That is the deliberate trade: a config push either has a working safety net or it does not happen.</p>
+      <p>The estimate counts commands, not physical lines. Test large changes in smaller stages with a recovery plan.</p>
 
       <h2>Git-Backed Version History</h2>
 
-      <p>PostgreSQL records backup metadata. Encrypted configuration bodies live in a Git store. Include both stores, the protected environment file and the OpenBao key store in recovery tests.</p>
+      <p>PostgreSQL records backup metadata. The API stores the files in Git and can write plaintext if Transit encryption fails. Protect both stores, OpenBao and the deployment environment.</p>
 
       <p>The version history gives you:</p>
 
       <ul>
-        <li><strong>A complete timeline.</strong> Navigate through every configuration state the device has been in since it was added to the platform.</li>
+        <li><strong>Backup history.</strong> Review the configuration captured at each successful backup.</li>
         <li><strong>Side-by-side diffs.</strong> Compare any two versions and see exactly what changed — additions, removals, and modifications highlighted line by line.</li>
         <li><strong>Cross-device comparison.</strong> Compare the config of two different devices to identify <a href="mikrotik-configuration-drift.html">configuration drift</a> or verify consistency across a group.</li>
-        <li><strong>One-click restore.</strong> Select any previous version and push it back to the device, inside a safe-mode session so the router reverts itself if the restore breaks the management path.</li>
+        <li><strong>Text restore.</strong> Restore applies Git export commands to the current configuration. In 9.13.0, Preview and Restore lack the viewer’s decryption step. Review <a href="mikrotik-backup-solution.html#restore">recovery limits</a> before choosing a revision.</li>
       </ul>
 
-      <p>This is functionally equivalent to having every config change committed to a git repository. You get the audit trail, the diff capability, and the ability to roll back — without requiring engineers to use git directly.</p>
+      <p>Changes between captures may be missing from history. Request a fresh backup before comparing versions.</p>
 
       <h2>Simple Mode for Common Tasks</h2>
 
