@@ -71,7 +71,11 @@ def _device_cap_sources() -> list[tuple[str, str]]:
         ),
         (
             "README.md (free-use sentence)",
-            _search("README.md", r"managing up to ([\d,]+) devices", "the free-use cap"),
+            _search(
+                "README.md",
+                r"production use is free through ([\d,]+) managed devices",
+                "the free-use cap",
+            ),
         ),
         (
             "README.md (commercial-license sentence)",
@@ -81,11 +85,29 @@ def _device_cap_sources() -> list[tuple[str, str]]:
             "docs/website/index.html (published status table)",
             _search(
                 "docs/website/index.html",
-                r"Free tier</td><td>([\d,]+) devices",
+                r"Self-hosted production</td><td>Free for ([\d,]+) managed devices or fewer",
                 "the published free-tier row",
             ),
         ),
+        (
+            "docs/website/index.html (licence section and structured offer)",
+            _search(
+                "docs/website/index.html",
+                r"up to and including ([\d,]+) managed devices",
+                "the inclusive device limit",
+            ),
+        ),
     ]
+
+
+def test_paid_production_starts_one_device_after_the_free_limit():
+    for pattern in (
+        r"([\d,]+) or more managed devices in production",
+        r"At ([\d,]+) managed devices, production use requires",
+        r"A commercial license is required from ([\d,]+) devices",
+    ):
+        value = _search("docs/website/index.html", pattern, "the first paid device count")
+        assert int(value.replace(",", "")) == settings.LICENSE_DEVICES + 1
 
 
 def test_the_free_tier_device_cap_is_the_same_number_everywhere():
