@@ -376,12 +376,8 @@ async def _run_single_push(job_id: str) -> None:
                 connect_timeout=30,
             )
             async with SafeModeSession(safe_conn) as session:
-                import_output = await session.import_rsc(rendered_content, filename=_TEMPLATE_RSC)
-                logger.info(
-                    "Template import result for device %s: %r",
-                    hostname,
-                    import_output[-200:],
-                )
+                await session.import_rsc(rendered_content, filename=_TEMPLATE_RSC)
+                logger.info("Template import completed for device %s", hostname)
 
                 # 5d: Let the config settle, then verify on a NEW connection.
                 #     It has to be a new connection: the safe-mode one is

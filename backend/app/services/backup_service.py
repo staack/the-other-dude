@@ -205,6 +205,49 @@ async def capture_binary_backup(
         return buf.getvalue()
 
 
+class BackupProtectionError(RuntimeError):
+    """Backup data could not be safely encrypted or opened."""
+
+
+async def read_backup_file(
+    session: AsyncSession, tenant_id: str, device_id: str, commit_sha: str, *, binary: bool = False
+) -> bytes:
+    """Read a backup for an authorized device. Never return ciphertext to a consumer."""
+    from app.services.crypto import decrypt_data_transit
+
+    raw = await asyncio.to_thread(
+        git_store.read_file,
+        tenant_id,
+        commit_sha,
+        device_id,
+        "backup.bin" if binary else "export.rsc",
+    )
+    tier = await session.scalar(
+        select(ConfigBackupRun.encryption_tier).where(
+            ConfigBackupRun.tenant_id == tenant_id,
+            ConfigBackupRun.device_id == device_id,
+            ConfigBackupRun.commit_sha == commit_sha,
+        )
+    )
+    # A Git tree also contains earlier revisions of other devices. A missing
+    # run row for this SHA must never turn a Transit envelope into a script.
+    try:
+        if tier not in (None, 2):
+            raise ValueError("Unsupported backup encryption tier")
+        if tier == 2 or raw.startswith(b"vault:"):
+            plaintext = await decrypt_data_transit(raw.decode("ascii"), tenant_id)
+            raw = base64.b64decode(plaintext, validate=True) if binary else plaintext.encode()
+        if not binary:
+            raw.decode("utf-8")
+            if not raw.strip() or raw.lstrip().startswith(b"vault:") or b"\x00" in raw:
+                raise ValueError("Invalid RouterOS export")
+        return raw
+    except Exception:
+        raise BackupProtectionError(
+            "Cannot open this backup. Check OpenBao and the backup integrity."
+        ) from None
+
+
 async def run_backup(
     device_id: str,
     tenant_id: str,
@@ -325,15 +368,10 @@ async def run_backup(
 
         if prior_commits:
             try:
-                prior_export_bytes = await loop.run_in_executor(
-                    None,
-                    git_store.read_file,
-                    tenant_id,
-                    prior_commits[0]["sha"],
-                    device_id,
-                    "export.rsc",
+                prior_export_bytes = await read_backup_file(
+                    session, tenant_id, device_id, prior_commits[0]["sha"]
                 )
-                prior_text = prior_export_bytes.decode("utf-8", errors="replace")
+                prior_text = prior_export_bytes.decode()
                 lines_added, lines_removed = await loop.run_in_executor(
                     None, git_store.compute_line_delta, prior_text, export_text
                 )
@@ -353,35 +391,24 @@ async def run_backup(
         # -----------------------------------------------------------------------
         # Step 5: Encrypt ALL backups via Transit (Tier 2: OpenBao Transit)
         # -----------------------------------------------------------------------
-        encryption_tier: int | None = None
-        git_export_content = export_text
-        git_binary_content = binary_backup
+        from app.services.crypto import encrypt_data_transit
 
         try:
-            from app.services.crypto import encrypt_data_transit
-
-            encrypted_export = await encrypt_data_transit(export_text, tenant_id)
+            git_export_content = await encrypt_data_transit(export_text, tenant_id)
             encrypted_binary = await encrypt_data_transit(
-                base64.b64encode(binary_backup).decode(), tenant_id
+                base64.b64encode(binary_backup).decode("ascii"), tenant_id
             )
-            # Transit ciphertext is text — store directly in git
-            git_export_content = encrypted_export
-            git_binary_content = encrypted_binary.encode("utf-8")
+            if not all(
+                value.startswith("vault:v") for value in (git_export_content, encrypted_binary)
+            ):
+                raise ValueError("Missing Transit envelope")
+            git_binary_content = encrypted_binary.encode("ascii")
             encryption_tier = 2
-            logger.info(
-                "Tier 2 Transit encryption applied for %s backup of device %s",
-                trigger_type,
-                device_id,
-            )
-        except Exception as enc_err:
-            # Transit unavailable — fall back to plaintext (non-fatal)
-            logger.warning(
-                "Transit encryption failed for %s backup of device %s, storing plaintext: %s",
-                trigger_type,
-                device_id,
-                enc_err,
-            )
-            # Keep encryption_tier = None (plaintext fallback)
+        except Exception:
+            # Neither artifact may reach Git if either encryption fails.
+            raise BackupProtectionError(
+                "Backup encryption failed. Check OpenBao Transit and retry. No backup was saved."
+            ) from None
 
         # -----------------------------------------------------------------------
         # Step 6: Commit to git (wrapped in run_in_executor — pygit2 is sync C bindings)

@@ -48,11 +48,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.models.config_backup import ConfigPushOperation
 from app.models.device import Device
-from app.services import backup_service, git_store
+from app.services import backup_service
 from app.services.event_publisher import publish_event
 from app.services.push_tracker import record_push, clear_push
 from app.services.safe_mode import (
     SAFE_MODE_USERNAME_SUFFIX,
+    SafeModeImportError,
     SafeModeOverflowRisk,
     SafeModeSession,
 )
@@ -116,8 +117,6 @@ async def restore_config(
         ValueError: If device not found or missing credentials.
         Exception:  On SSH failure during push phase (reverted status logged).
     """
-    loop = asyncio.get_event_loop()
-
     # ------------------------------------------------------------------
     # Step 1: Load device from DB and decrypt credentials
     # ------------------------------------------------------------------
@@ -146,6 +145,7 @@ async def restore_config(
     ssh_username = creds.get("username", "")
     ssh_password = creds.get("password", "")
     ip = device.ip_address
+    ssh_port = device.ssh_port or 22
 
     hostname = device.hostname or ip
 
@@ -158,20 +158,15 @@ async def restore_config(
     # Step 2: Read the target export.rsc from the backup commit
     # ------------------------------------------------------------------
     try:
-        export_bytes = await loop.run_in_executor(
-            None,
-            git_store.read_file,
-            tenant_id,
-            commit_sha,
-            device_id,
-            "export.rsc",
+        export_bytes = await backup_service.read_backup_file(
+            db_session, tenant_id, device_id, commit_sha
         )
-    except (KeyError, Exception) as exc:
+    except KeyError as exc:
         raise ValueError(
-            f"Backup version {commit_sha!r} not found for device {device_id!r}: {exc}"
+            f"Backup version {commit_sha!r} not found for device {device_id!r}"
         ) from exc
 
-    export_text = export_bytes.decode("utf-8", errors="replace")
+    export_text = export_bytes.decode()
 
     # ------------------------------------------------------------------
     # Step 3: Mandatory pre-backup before push
@@ -240,7 +235,7 @@ async def restore_config(
         #     hardware measurements that condemned it.
         async with asyncssh.connect(
             ip,
-            port=22,
+            port=ssh_port,
             username=ssh_username,
             password=ssh_password,
             known_hosts=settings.SSH_KNOWN_HOSTS,
@@ -271,7 +266,7 @@ async def restore_config(
         #     reboot the device.
         safe_conn = await asyncssh.connect(
             ip,
-            port=22,
+            port=ssh_port,
             username=ssh_username + SAFE_MODE_USERNAME_SUFFIX,
             password=ssh_password,
             known_hosts=settings.SSH_KNOWN_HOSTS,
@@ -304,37 +299,31 @@ async def restore_config(
     try:
         async with SafeModeSession(safe_conn) as session:
             try:
-                import_output = await session.import_rsc(export_text, filename=_RESTORE_RSC)
-            except SafeModeOverflowRisk as overflow_err:
-                # Too many actions for safe mode to undo. Leaving the block
-                # without committing drops the session, so nothing that was
-                # applied survives.
+                await session.import_rsc(export_text, filename=_RESTORE_RSC)
+            except (SafeModeOverflowRisk, SafeModeImportError) as import_err:
+                # Abort on overflow or an unconfirmed import, even if SSH still works.
                 logger.error(
-                    "Refusing unprotected push to device %s (%s): %s",
+                    "Import stopped for device %s (%s): %s",
                     hostname,
                     ip,
-                    overflow_err,
+                    import_err,
                 )
                 await _update_push_op_status(push_op_id, "failed", db_session)
                 await _publish_push_progress(
                     tenant_id,
                     device_id,
                     "failed",
-                    f"Config push refused for {hostname}: {overflow_err}",
+                    f"Config push refused for {hostname}: {import_err}",
                     push_op_id=push_op_id_str,
-                    error=str(overflow_err),
+                    error=str(import_err),
                 )
                 return {
                     "status": "failed",
-                    "message": str(overflow_err),
+                    "message": str(import_err),
                     "pre_backup_sha": pre_backup_sha,
                 }
 
-            logger.info(
-                "Config import result for device %s: %r",
-                hostname,
-                import_output[-200:],
-            )
+            logger.info("Config import completed for device %s", hostname)
 
             # Record push in Redis so the poller can detect post-push offline events
             await record_push(
@@ -369,7 +358,7 @@ async def restore_config(
                 f"Verifying device {hostname} reachability",
                 push_op_id=push_op_id_str,
             )
-            reachable = await _check_reachability(ip, ssh_username, ssh_password)
+            reachable = await _check_reachability(ip, ssh_username, ssh_password, ssh_port)
 
             if reachable:
                 try:
@@ -422,7 +411,7 @@ async def restore_config(
     try:
         async with asyncssh.connect(
             ip,
-            port=22,
+            port=ssh_port,
             username=ssh_username,
             password=ssh_password,
             known_hosts=settings.SSH_KNOWN_HOSTS,
@@ -454,7 +443,7 @@ async def restore_config(
     }
 
 
-async def _check_reachability(ip: str, username: str, password: str) -> bool:
+async def _check_reachability(ip: str, username: str, password: str, ssh_port: int = 22) -> bool:
     """Check if a RouterOS device is reachable via SSH.
 
     Attempts to connect and run a simple command (/system identity print).
@@ -476,7 +465,7 @@ async def _check_reachability(ip: str, username: str, password: str) -> bool:
     try:
         async with asyncssh.connect(
             ip,
-            port=22,
+            port=ssh_port,
             username=username,
             password=password,
             known_hosts=settings.SSH_KNOWN_HOSTS,
@@ -610,7 +599,9 @@ async def recover_stale_push_operations(db_session: AsyncSession) -> None:
             ssh_password = creds.get("password", "")
 
             # Check reachability
-            reachable = await _check_reachability(device.ip_address, ssh_username, ssh_password)
+            reachable = await _check_reachability(
+                device.ip_address, ssh_username, ssh_password, device.ssh_port or 22
+            )
 
             if reachable:
                 if op.scheduler_name:
