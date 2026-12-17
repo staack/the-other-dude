@@ -1,3 +1,4 @@
+import { Capacity } from './Capacity'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -206,6 +207,7 @@ function Workspace({ tenant }: { tenant: string }) {
               </button>
             ))}
           </div>
+          <Capacity asOf={fleet.as_of} tenant={tenant} devices={devices} />
           <nav
             aria-label="Fleet Health views"
             className="flex flex-wrap gap-4 border-b border-border-default"

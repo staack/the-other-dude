@@ -1,3 +1,5 @@
+import { DudeReview } from './DudeReview'
+import type { Candidate } from './dude'
 import { useState, useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, XCircle, ArrowLeft } from 'lucide-react'
@@ -67,6 +69,7 @@ export function BulkAddForm({
 
   const [profileId, setProfileId] = useState('')
   const [snmpProfileId, setSnmpProfileId] = useState('')
+  const [preview, setPreview] = useState<Candidate[] | null>(null)
   const [ipText, setIpText] = useState('')
   const [hostnamePrefix, setHostnamePrefix] = useState('')
   const [snmpPort, setSnmpPort] = useState('161')
@@ -77,7 +80,8 @@ export function BulkAddForm({
   // Credential profiles filtered by device type
   const { data: profiles } = useQuery({
     queryKey: ['credential-profiles', tenantId, deviceType],
-    queryFn: () => credentialProfilesApi.list(tenantId, deviceType === 'snmp' ? undefined : 'routeros'),
+    queryFn: () =>
+      credentialProfilesApi.list(tenantId, deviceType === 'snmp' ? undefined : 'routeros'),
   })
 
   // SNMP device profiles (only when deviceType is snmp)
@@ -88,16 +92,20 @@ export function BulkAddForm({
   })
 
   const allProfiles: CredentialProfileResponse[] = profiles ?? []
-  const profileList = deviceType === 'snmp'
-    ? allProfiles.filter((p) => p.credential_type === 'snmp_v2c' || p.credential_type === 'snmp_v3')
-    : allProfiles
+  const profileList =
+    deviceType === 'snmp'
+      ? allProfiles.filter(
+          (p) => p.credential_type === 'snmp_v2c' || p.credential_type === 'snmp_v3',
+        )
+      : allProfiles
   const snmpProfileList: SNMPProfileResponse[] = snmpProfiles ?? []
 
   const parsedIPs = useMemo(() => parseIPList(ipText), [ipText])
 
+  const count = preview?.length ?? parsedIPs.length
+
   const bulkMutation = useMutation({
-    mutationFn: (data: BulkAddWithProfileRequest) =>
-      devicesApi.bulkAddWithProfile(tenantId, data),
+    mutationFn: (data: BulkAddWithProfileRequest) => devicesApi.bulkAddWithProfile(tenantId, data),
     onSuccess: (result: BulkAddWithProfileResult) => {
       void queryClient.invalidateQueries({ queryKey: ['devices'] })
       void queryClient.invalidateQueries({ queryKey: ['tenants'] })
@@ -111,7 +119,7 @@ export function BulkAddForm({
   })
 
   const handleSubmit = () => {
-    if (parsedIPs.length === 0) {
+    if (count === 0) {
       setError('Enter at least one valid IP address')
       return
     }
@@ -121,12 +129,12 @@ export function BulkAddForm({
     }
     setError(null)
 
-    const devices = parsedIPs.map((ip, i) => ({
-      ip_address: ip,
-      hostname: hostnamePrefix
-        ? `${hostnamePrefix}${String(i + 1).padStart(2, '0')}`
-        : undefined,
-    }))
+    const devices =
+      preview ??
+      parsedIPs.map((ip, i) => ({
+        ip_address: ip,
+        hostname: hostnamePrefix ? `${hostnamePrefix}${String(i + 1).padStart(2, '0')}` : undefined,
+      }))
 
     const request: BulkAddWithProfileRequest = {
       credential_profile_id: profileId,
@@ -152,15 +160,9 @@ export function BulkAddForm({
     return (
       <div className="space-y-3">
         <div className="flex items-center gap-3 text-sm">
-          <span className="text-text-secondary">
-            {result.succeeded} succeeded
-          </span>
-          {result.failed > 0 && (
-            <span className="text-error">{result.failed} failed</span>
-          )}
-          <span className="text-text-muted text-xs">
-            of {result.total} total
-          </span>
+          <span className="text-text-secondary">{result.succeeded} succeeded</span>
+          {result.failed > 0 && <span className="text-error">{result.failed} failed</span>}
+          <span className="text-text-muted text-xs">of {result.total} total</span>
         </div>
 
         <div className="max-h-48 overflow-y-auto space-y-1">
@@ -175,9 +177,7 @@ export function BulkAddForm({
                 <XCircle className="h-3.5 w-3.5 text-error flex-shrink-0" />
               )}
               <span className="font-mono">{r.ip_address}</span>
-              {r.hostname && (
-                <span className="text-text-muted">{r.hostname}</span>
-              )}
+              {r.hostname && <span className="text-text-muted">{r.hostname}</span>}
               {r.error && <span className="text-error ml-auto">{r.error}</span>}
             </div>
           ))}
@@ -279,37 +279,40 @@ export function BulkAddForm({
           </>
         )}
 
-        <div className="col-span-2 space-y-1.5">
-          <Label htmlFor="bulk-ips">
-            IP Addresses *{' '}
-            {parsedIPs.length > 0 && (
-              <span className="text-text-muted font-normal">
-                ({parsedIPs.length} detected)
-              </span>
-            )}
-          </Label>
-          <textarea
-            id="bulk-ips"
-            value={ipText}
-            onChange={(e) => {
-              setIpText(e.target.value)
-              if (error) setError(null)
-            }}
-            placeholder={'Enter IPs, one per line\n10.0.1.1\n10.0.1.2\n10.0.1.3'}
-            rows={6}
-            className="flex w-full rounded-md border border-border bg-surface-primary px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent font-mono resize-y"
-          />
-        </div>
+        <DudeReview tenant={tenantId} onSelect={setPreview} disabled={bulkMutation.isPending} />
+        {preview === null && (
+          <>
+            <div className="col-span-2 space-y-1.5">
+              <Label htmlFor="bulk-ips">
+                IP Addresses *{' '}
+                {parsedIPs.length > 0 && (
+                  <span className="text-text-muted font-normal">({parsedIPs.length} detected)</span>
+                )}
+              </Label>
+              <textarea
+                id="bulk-ips"
+                value={ipText}
+                onChange={(e) => {
+                  setIpText(e.target.value)
+                  if (error) setError(null)
+                }}
+                placeholder={'Enter IPs, one per line\n10.0.1.1\n10.0.1.2\n10.0.1.3'}
+                rows={6}
+                className="flex w-full rounded-md border border-border bg-surface-primary px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent font-mono resize-y"
+              />
+            </div>
 
-        <div className="col-span-2 space-y-1.5">
-          <Label htmlFor="bulk-prefix">Hostname Prefix</Label>
-          <Input
-            id="bulk-prefix"
-            value={hostnamePrefix}
-            onChange={(e) => setHostnamePrefix(e.target.value)}
-            placeholder="tower-ap- (generates tower-ap-01, tower-ap-02, ...)"
-          />
-        </div>
+            <div className="col-span-2 space-y-1.5">
+              <Label htmlFor="bulk-prefix">Hostname Prefix</Label>
+              <Input
+                id="bulk-prefix"
+                value={hostnamePrefix}
+                onChange={(e) => setHostnamePrefix(e.target.value)}
+                placeholder="tower-ap- (generates tower-ap-01, tower-ap-02, ...)"
+              />
+            </div>
+          </>
+        )}
       </div>
 
       {error && (
@@ -340,11 +343,9 @@ export function BulkAddForm({
           type="button"
           size="sm"
           onClick={handleSubmit}
-          disabled={bulkMutation.isPending || parsedIPs.length === 0}
+          disabled={bulkMutation.isPending || count === 0}
         >
-          {bulkMutation.isPending
-            ? 'Adding...'
-            : `Add ${parsedIPs.length} Device${parsedIPs.length !== 1 ? 's' : ''}`}
+          {bulkMutation.isPending ? 'Adding...' : `Add ${count} Device${count !== 1 ? 's' : ''}`}
         </Button>
       </div>
     </div>

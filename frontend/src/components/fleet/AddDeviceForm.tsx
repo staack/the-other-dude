@@ -260,7 +260,7 @@ export function AddDeviceForm({ tenantId, open, onClose }: Props) {
   // ─── RouterOS Tab ───────────────────────────────────────────────────────────
 
   const routerosTab = showBulk ? (
-    <BulkAddForm
+    <BulkAddForm key={tenantId}
       tenantId={tenantId}
       deviceType="routeros"
       onClose={handleClose}
@@ -414,7 +414,7 @@ export function AddDeviceForm({ tenantId, open, onClose }: Props) {
   // ─── SNMP Tab ─────────────────────────────────────────────────────────────
 
   const snmpTab = showSnmpBulk ? (
-    <BulkAddForm
+    <BulkAddForm key={tenantId}
       tenantId={tenantId}
       deviceType="snmp"
       onClose={handleClose}
