@@ -103,7 +103,7 @@ Before upgrading, review [SSH host trust, notification destinations and site rou
 
 ## Data Protection
 
-- **Config backups:** Encrypted at rest via OpenBao Transit envelope encryption before database storage.
+- **Config backups** use OpenBao Transit. Poller snapshots live in PostgreSQL. The API encrypts the text export and binary backup before committing either file to Git. If encryption fails, the backup fails. Older revisions may remain in plaintext. Protect the Git store, copies and decrypted downloads. The upgrade does not rewrite history.
 - **Audit logs** retain searchable metadata such as actions and timestamps. The shared audit writer encrypts non-empty details via Transit. If encryption fails, it records an omission marker instead of the details. Older records may still contain plaintext details. The audit reader redacts configuration command and property values in JSON and CSV exports.
 - **Subresource Integrity (SRI):** SHA-384 hashes on JavaScript bundles prevent tampering with frontend code.
 - Content Security Policy limits which scripts and resources the browser can load.

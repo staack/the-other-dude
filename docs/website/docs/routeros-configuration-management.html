@@ -110,7 +110,7 @@
         <li><strong>Prepare the import.</strong> TOD saves an unencrypted binary backup on device flash and uploads the script over SFTP.</li>
         <li><strong>Enter safe mode.</strong> The platform opens an SSH session to the device and enters safe mode, confirming it by the <code>&lt;SAFE&gt;</code> prompt rather than assuming it worked.</li>
         <li><strong>Check the script.</strong> TOD estimates the action count and refuses scripts above 100 actions before running <code>/import</code> in Safe Mode.</li>
-        <li><strong>Verify on a new connection.</strong> After a 60-second settle, the platform dials a fresh, independent connection to the device. This is the part that actually proves anything: the existing session would keep answering even if the device had become unreachable to everything else.</li>
+        <li><strong>Verify on a new connection.</strong> Once RouterOS confirms the import and 60 seconds have passed, the platform dials a fresh, independent connection to the device. This is the part that actually proves anything: the existing session would keep answering even if the device had become unreachable to everything else.</li>
         <li><strong>Commit or disconnect.</strong> A successful check commits the changes. Otherwise TOD drops the session so RouterOS can undo tracked changes.</li>
       </ol>
 
@@ -126,7 +126,7 @@
 
       <h2>Git-Backed Version History</h2>
 
-      <p>PostgreSQL records backup metadata. The API stores the files in Git and can write plaintext if Transit encryption fails. Protect both stores, OpenBao and the deployment environment.</p>
+      <p>PostgreSQL records backup metadata. TOD encrypts both files with OpenBao Transit before saving them in Git. If encryption fails, the backup stops. Protect older revisions that may still contain plaintext.</p>
 
       <p>The version history gives you:</p>
 
@@ -134,7 +134,7 @@
         <li><strong>Backup history.</strong> Review the configuration captured at each successful backup.</li>
         <li><strong>Side-by-side diffs.</strong> Compare any two versions and see exactly what changed — additions, removals, and modifications highlighted line by line.</li>
         <li><strong>Cross-device comparison.</strong> Compare the config of two different devices to identify <a href="mikrotik-configuration-drift.html">configuration drift</a> or verify consistency across a group.</li>
-        <li><strong>Text restore.</strong> Restore applies Git export commands to the current configuration. In 9.13.0, Preview and Restore lack the viewer’s decryption step. Review <a href="mikrotik-backup-solution.html#restore">recovery limits</a> before choosing a revision.</li>
+        <li><strong>Text restore.</strong> TOD opens the selected Git export, decrypting it when required. Restore applies commands to the existing configuration. Review <a href="mikrotik-backup-solution.html#restore">recovery limits</a> before choosing a revision.</li>
       </ul>
 
       <p>Changes between captures may be missing from history. Request a fresh backup before comparing versions.</p>

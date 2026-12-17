@@ -25,7 +25,7 @@ services:
       - tod
 
   grafana:
-    image: tod-local/grafana:9.13.0
+    image: tod-local/grafana:9.13.1
     pull_policy: never
     build:
       context: ./infrastructure/dependencies

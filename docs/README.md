@@ -4,9 +4,11 @@
 
 Monitor routers, detect configuration drift, manage backups, and safely push configuration changes across hundreds of devices. Built for network engineers and service providers managing MikroTik fleets.
 
-The Other Dude is a self-hosted, multi-tenant platform (one installation serves multiple organizations, each with fully isolated data) that gives you centralized visibility, configuration management, real-time monitoring, and zero-knowledge security across your entire MikroTik fleet -- from a single pane of glass.
+The Other Dude is a self-hosted, multi-tenant platform (one installation serves multiple organizations, each with fully isolated data) that gives you centralized visibility, configuration management, real-time monitoring, and role-based access control across your entire MikroTik fleet -- from a single pane of glass.
 
-## 9.13.0
+## 9.13.1
+
+Preview and Restore now decrypt Git exports before use. If OpenBao cannot encrypt both backup files, the job stops before writing to Git. Check older copies for plaintext. This patch also fixes missing Overview alerts and clipped device names in Safari.
 
 The [operations workspace](USER-GUIDE.md#operations-workspace) adds Line map, Shift log and Scope. Beacon and Sonar share the same layout in the portal and on the website. See the [design and review notes](DESIGN.md).
 
@@ -18,8 +20,8 @@ The [operations workspace](USER-GUIDE.md#operations-workspace) adds Line map, Sh
 
 - **Router Fleet Monitoring** -- Real-time CPU, memory, disk, traffic, and wireless metrics across every device. Configurable alerts with email, Slack, and webhook notifications.
 - **Configuration Drift Detection** -- Automated config snapshots with full version history and side-by-side diffs. Know when configs change and what changed.
-- **Safe Configuration Pushes** -- Config restores and template pushes run inside a RouterOS safe-mode session, so a change that cuts off the management path is reverted by the router itself, without a reboot.
-- **Backup Management** -- Automated configuration backups on a schedule. One-click restore to any previous version.
+- **Configuration pushes** — Restore and template pushes require RouterOS to confirm a successful import and pass a fresh connection check before commit. TOD refuses imports estimated above 100 Safe Mode actions. Direct edits bypass Safe Mode.
+- **Backup management** — Compare revisions and import a compatible text export. [Check restore limits](website/docs/mikrotik-backup-solution.html#restore) before recovery.
 - **Network Topology Visibility** -- Interactive topology map showing device interconnections and shared subnets.
 
 ---
@@ -149,11 +151,11 @@ The [operations workspace](USER-GUIDE.md#operations-workspace) adds Line map, Sh
 
 ## Quick Start
 
-New installations need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The [Quick Start Guide](../QUICKSTART.md) covers local dependency builds. For existing installations, follow the [9.13.0 upgrade guide](DEPLOYMENT.md#updating) before starting new services.
+New installations need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The [Quick Start Guide](../QUICKSTART.md) covers local dependency builds. For existing installations, follow the [9.13.1 upgrade guide](DEPLOYMENT.md#updating) before starting new services.
 
 ```bash
 # Clone and run the setup wizard
-git clone --branch v9.13.0 --depth 1 https://github.com/staack/the-other-dude.git
+git clone --branch v9.13.1 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py
 ```
@@ -221,4 +223,4 @@ docker-compose.observability.yml  Prometheus + Grafana
 
 ## License
 
-Business Source License 1.1. Self-hosted. Your data stays on your infrastructure. SaaS use requires a commercial agreement.
+Business Source License 1.1. Self-hosted production use is free through 250 managed devices. Hosted or managed services for third parties require a separate agreement at any device count.

@@ -136,9 +136,9 @@ The Config Editor provides direct access to RouterOS configuration paths (e.g., 
 
 **Neither mode rolls anything back.** The config editor applies changes directly over the RouterOS API. Until August 2026 this control was labelled "Safe Apply (with auto-revert)" and this guide recommended it for firewall and routing changes on remote devices; that was wrong, and both have been corrected. Review Changes is a review step, not a safety net.
 
-Config restore and template push use RouterOS Safe Mode. TOD refuses imports estimated above 100 actions. It checks a new management connection before committing. A failed check drops the session so RouterOS can undo tracked changes. Check routing and other services separately.
+Config restore and template push use RouterOS Safe Mode. TOD refuses imports estimated above 100 actions. It requires RouterOS to confirm the import and checks a new management connection before committing. A failed check drops the session so RouterOS can undo tracked changes. Check routing and other services separately.
 
-**Restore in 9.13.0** applies commands from a Git text export to the existing configuration. The viewer decrypts encrypted exports, but Preview and Restore read the stored bytes directly. Do not rely on those actions for encrypted revisions. [Rehearse recovery](website/docs/mikrotik-backup-solution.html#restore) on an isolated router first.
+**Restore in 9.13.1** decrypts the selected Git export before uploading commands. Preview, Restore and emergency rollback support older plaintext revisions too. If decryption or the mandatory new backup fails, the restore stops before import. Commands apply to the existing configuration and cannot reconstruct omitted settings. [Rehearse recovery](website/docs/mikrotik-backup-solution.html#restore) on an isolated router first.
 
 ### Simple Config
 

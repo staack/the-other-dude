@@ -30,7 +30,7 @@ TOD (The Other Dude) is a containerized fleet management platform for RouterOS d
 For a **new installation**, the setup wizard generates credentials, prepares local dependency images and initializes storage. Existing installations must follow [Updating](#updating) first. Budget time for the [local builds](#dependency-images) even with prebuilt application images.
 
 ```bash
-git clone --branch v9.13.0 --depth 1 https://github.com/staack/the-other-dude.git tod
+git clone --branch v9.13.1 --depth 1 https://github.com/staack/the-other-dude.git tod
 cd tod
 python3 setup.py
 ```
@@ -405,14 +405,16 @@ Neither returns a fixed value.
 
 ### Updating
 
-9.13.0 introduces Beacon and Sonar, three operations views and updated reports. Scheduled SSH configuration backups remain limited to RouterOS devices. Keep your environment file and all `docker-data` directories.
+9.13.1 requires working OpenBao Transit for every new Git-backed backup, including the backup before a restore. Preserve your environment, database, Git history and OpenBao keys. Run a new backup and confirm the export opens and Preview shows the expected changes. Check schedules for failures after rollout.
 
-**From 9.12.4 or 9.12.5 with migrations complete**, back up the running installation and retain the old images and settings. Prepare the [9.13.0 dependency images](#dependency-images), update the source and Compose files, and check any image overrides. Keep the existing data volumes and credentials. Skip the storage migration and go directly to [application rollout](#application-rollout). This release adds no database migrations. After signing in, check Line map, Shift log and Scope for a known device. After rollout, check that the API and poller schedule only RouterOS devices and that SNMP metrics still arrive.
+Older Git history may contain plaintext if encryption previously failed. Upgrading does not rewrite it. Restrict access to the repository and its copies, encrypt their storage and review who had access. Rotate exposed credentials if needed. Rehearse recovery on an isolated router before depending on a backup.
+
+**From 9.12.4, 9.12.5 or 9.13.0 with migrations complete**, back up the running installation and retain the old images and settings. Prepare the [9.13.1 dependency images](#dependency-images), update the source and Compose files, and check any image overrides. Keep the existing data volumes and credentials. Skip the storage migration and go directly to [application rollout](#application-rollout). This release adds no database migrations. After signing in, check Line map, Shift log and Scope for a known device. After rollout, check that the API and poller schedule only RouterOS devices and that SNMP metrics still arrive.
 
 **From versions before 9.12.4**, complete the storage and credential changes before starting the API or poller.
 
 1. Before the outage, read the [storage migration](#existing-timescaledb-and-openbao-installations), [database roles](#database-roles-for-9124-upgrades) and [trust settings](#trust-settings-for-the-9124-security-patch). Prepare the dependency images and rehearse on copies.
-2. Back up using the running version. In the 9.13.0 checkout, protect a copy of the existing installation environment file and run `python3 scripts/upgrade_env.py .env.prod` **before any new Compose command**. Check all four database URLs and the two NATS passwords. Set `TOD_VERSION=9.13.0` in the deployment file. Keep the previous environment file unchanged for rollback.
+2. Back up using the running version. In the 9.13.1 checkout, protect a copy of the existing installation environment file and run `python3 scripts/upgrade_env.py .env.prod` **before any new Compose command**. Check all four database URLs and the two NATS passwords. Set `TOD_VERSION=9.13.1` in the deployment file. Keep the previous environment file unchanged for rollback.
 3. Migrate the storage copies during the outage. Set `TOD_OPENBAO_DATA_VOLUME` to the migrated destination before starting OpenBao. Confirm every data mount and the project name with `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod config --quiet` and a separate review of the resolved mounts in a private terminal.
 4. Check extension versions and run migrations 043 and 044 through the migration service. Verify a fresh restore and historical decryption before reopening access. If verification fails, stop the new stack and restore the old images, configuration and original data together.
 
@@ -420,7 +422,7 @@ Neither returns a fixed value.
 
 #### Dependency images
 
-Use the `v9.13.0` source and matching `9.13.0` application image tags together. The application reports 9.13.0. The tag workflow checks eight locally built images and four upstream images for HIGH and CRITICAL findings, including advisories without a fix. It archives the four application images and only publishes those application images on a matching tag push. A manual release-workflow run performs verification only.
+Use the `v9.13.1` source and matching `9.13.1` application image tags together. The application reports 9.13.1. The tag workflow checks eight locally built images and four upstream images for HIGH and CRITICAL findings, including advisories without a fix. It archives the four application images and only publishes those application images on a matching tag push. A manual release-workflow run performs verification only.
 
 The API uses Python 3.12 on Alpine 3.25 with locked musl wheels. Rebuild site-specific native extensions for that runtime. Newly generated RouterOS peer commands restrict the allowed address to the tenant subnet. Review existing router rules separately because the upgrade does not modify routers.
 
@@ -430,9 +432,9 @@ The installer builds PostgreSQL, Redis and OpenBao locally if absent, including 
 set -eu
 for service in postgres redis openbao; do
   docker build -f "infrastructure/dependencies/Dockerfile.$service" \
-    -t "tod-local/$service:9.13.0" infrastructure/dependencies
+    -t "tod-local/$service:9.13.1" infrastructure/dependencies
   trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
-    --exit-code 1 "tod-local/$service:9.13.0"
+    --exit-code 1 "tod-local/$service:9.13.1"
 done
 ```
 
@@ -455,7 +457,7 @@ Schedule an outage, stop application writers and retain the previous source, ima
   docker run --rm --network none --user 0:0 --entrypoint sh \
     -v "$LEGACY_CLONE:/legacy" -v "$NEW_RAFT_VOLUME:/openbao/data" \
     -v "$PWD/infrastructure/openbao/migrate-file.hcl:/migrate.hcl:ro" \
-    tod-local/openbao:9.13.0 \
+    tod-local/openbao:9.13.1 \
     -ec 'test -d /legacy/core; test -z "$(ls -A /openbao/data)"; bao operator migrate -config=/migrate.hcl; chown -R openbao:openbao /openbao/data'
 )
 ```
@@ -505,20 +507,20 @@ Back up first, then update the source/Compose files from the release. For instal
 For prebuilt production images, use the same Compose and environment options as the installation. For the standard production layout, after the storage upgrades and recovery checks:
 
 ```bash
-TOD_VERSION=9.13.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod pull api frontend poller winbox-worker
-TOD_VERSION=9.13.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
+TOD_VERSION=9.13.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod pull api frontend poller winbox-worker
+TOD_VERSION=9.13.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
 ```
 
-If the environment file pins `TOD_VERSION`, update it to `9.13.0` for future commands. Recreate services with the updated Compose definition so the database limit is applied. Do not remove or reinitialize the database volume.
+If the environment file pins `TOD_VERSION`, update it to `9.13.1` for future commands. Recreate services with the updated Compose definition so the database limit is applied. Do not remove or reinitialize the database volume.
 
 For builds from source, update the release files first, then build the four application images one at a time with the source-build override:
 
 ```bash
-TOD_VERSION=9.13.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build api
-TOD_VERSION=9.13.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build poller
-TOD_VERSION=9.13.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build frontend
-TOD_VERSION=9.13.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build winbox-worker
-TOD_VERSION=9.13.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod up -d
+TOD_VERSION=9.13.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build api
+TOD_VERSION=9.13.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build poller
+TOD_VERSION=9.13.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build frontend
+TOD_VERSION=9.13.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build winbox-worker
+TOD_VERSION=9.13.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod up -d
 ```
 
 When updating from before 9.12.0, `scripts/upgrade_env.py` adds the required `WINBOX_WORKER_TOKEN` to `.env.prod` if missing, backing the file up first. Use the same value in the API and worker. Remote WinBox uses `/api/`; custom reverse proxies must forward WebSocket upgrades there and no longer need a direct `/xpra/` route.

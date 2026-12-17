@@ -233,14 +233,16 @@ upload the script before entering Safe Mode. Once RouterOS confirms Safe Mode,
 running `/import`. The estimate counts commands, not physical lines. If actual
 changes exceed the undo buffer, rollback protection can be lost.
 
-A fresh management connection after 60 seconds determines whether to commit.
+TOD requires explicit import success from RouterOS, then checks a fresh management connection after 60 seconds before committing.
 Dropping the session lets RouterOS undo tracked changes. Check the resulting
 configuration and services separately.
 
-**Restore in 9.13.0** reads `export.rsc` from the selected Git revision. Preview
-and restore decode the raw bytes as text without the viewer's Transit decryption
-step. Do not rely on either operation for encrypted revisions. A text import runs
-against the existing configuration and cannot reconstruct omitted state.
+The API encrypts both backup files with the tenant data key before committing
+either to Git. The viewer, change counts, preview and restore share a reader
+that decrypts Transit revisions and accepts older plaintext. Emergency rollback
+uses the same restore service. If the target cannot be opened or the required
+pre-restore backup fails, TOD stops before import. Restore applies `export.rsc`
+to the existing configuration. It cannot reconstruct omitted state.
 
 ### Authentication (SRP-6a Zero-Knowledge Proof)
 
