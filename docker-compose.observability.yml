@@ -1,6 +1,5 @@
-# docker-compose.observability.yml -- Observability stack (Prometheus + Grafana)
-# Usage: docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d
-# Or with dev services: docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.observability.yml up -d
+# Optional Prometheus monitoring. For external Grafana, see docs/DEPLOYMENT.md.
+# Build prometheus before starting this overlay.
 
 services:
   prometheus:
@@ -25,33 +24,5 @@ services:
       resources:
         limits:
           memory: 256M
-    networks:
-      - tod
-
-  grafana:
-    image: tod-local/grafana:9.13.1
-    pull_policy: never
-    build:
-      context: ./infrastructure/dependencies
-      dockerfile: Dockerfile.grafana
-    container_name: tod_grafana
-    ports:
-      - "127.0.0.1:3001:3000"
-    volumes:
-      - ./infrastructure/observability/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./infrastructure/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
-      - ./docker-data/grafana:/var/lib/grafana
-    environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set a unique Grafana administrator password}
-      GF_AUTH_ANONYMOUS_ENABLED: "false"
-      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/api-overview.json
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    depends_on:
-      - prometheus
     networks:
       - tod

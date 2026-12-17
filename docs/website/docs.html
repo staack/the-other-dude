@@ -288,17 +288,15 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         </table>
         <p>Adjust under <code>deploy.resources.limits.memory</code> in <code>docker-compose.prod.yml</code>.</p>
 
-        <h3>Monitoring (Optional)</h3>
-        <p>Build both local images with <code>docker compose -f docker-compose.yml -f docker-compose.observability.yml --env-file .env.prod build prometheus grafana</code> after setting <code>GRAFANA_ADMIN_PASSWORD</code> in the protected environment file. Both services bind to loopback.</p>
-        <pre><code>docker compose \
-  -f docker-compose.yml \
-  -f docker-compose.prod.yml \
-  -f docker-compose.observability.yml \
-  --env-file .env.prod up -d</code></pre>
-        <ul>
-          <li><strong>Prometheus:</strong> <code>http://localhost:9090</code></li>
-          <li><strong>Grafana:</strong> <code>http://localhost:3001</code> (rotate the stored administrator password separately for an existing database)</li>
-        </ul>
+        <h3 id="optional-monitoring">Monitoring (Optional)</h3>
+        <p><strong>Why Grafana is temporarily absent in 9.13.1.</strong> Security scans found HIGH vulnerabilities in Grafana 13.4.0 and its signed Prometheus plugin. We removed the optional container until both pass our checks. Prometheus and all three dashboards remain available.</p>
+        <p>If you used bundled Grafana, <a href="https://github.com/staack/the-other-dude/blob/v9.13.1/docs/DEPLOYMENT.md#monitoring-optional">stop it with the old Compose files</a> and back up <code>docker-data/grafana/</code> before upgrading. The old container can keep running after an upgrade. The new overlay requires no Grafana password.</p>
+        <p>Build and start Prometheus with the production stack configured.</p>
+        <pre><code>docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  -f docker-compose.observability.yml --env-file .env.prod build prometheus
+docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  -f docker-compose.observability.yml --env-file .env.prod up -d prometheus</code></pre>
+        <p>Check the API and poller at <code>http://127.0.0.1:9090/targets</code>. In your own Grafana, name the data source <code>Prometheus</code> and import the <a href="https://github.com/staack/the-other-dude/tree/v9.13.1/infrastructure/observability/grafana/dashboards">three dashboard files</a>. Use <code>http://127.0.0.1:9090</code> for Grafana running directly on this host or <code>http://prometheus:9090</code> for a container on the same Compose network.</p>
 
         <h3>Exported Metrics</h3>
         <table>
@@ -1398,6 +1396,7 @@ API -&gt; Browser   server_proof, access_token and session cookies</code></pre>
         <p>Monitor &gt; Wireless retains radio cards and client-count charts for zero-client readings. It says &ldquo;No wireless clients connected&rdquo; only when every latest radio reading reports zero. Empty telemetry says &ldquo;No wireless monitoring data available yet&rdquo;; a failed request shows a loading error. Missing telemetry does not establish that a device has no radios or clients. If no readings arrive, check that the running poller is updated and inspect its wireless collection errors.</p>
 
         <h3 id="updating-tod">Updating TOD (9.13.1)</h3>
+        <p>If you use bundled Grafana, <a href="#optional-monitoring">stop it and preserve its data</a> before replacing the Compose files.</p>
         <p><strong>Plan a maintenance window.</strong> Read the <a href="https://github.com/staack/the-other-dude/blob/v9.13.1/docs/DEPLOYMENT.md#updating">full upgrade procedure</a> before starting new containers.</p>
         <p><strong>From 9.12.4, 9.12.5 or 9.13.0</strong>, back up the site, prepare matching local dependency images and update the application images and Compose files. Preserve existing volumes and credentials. No new database migration is required. Verify a new backup and preview an older revision. Check OpenBao Transit if jobs fail. The upgrade leaves old Git history intact, including any plaintext files.</p>
         <p><strong>From earlier versions</strong>, complete these storage and credential changes first.</p>

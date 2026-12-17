@@ -149,7 +149,7 @@ Protect `.env.prod` and all copies. Replace development secrets before startup. 
 |---------|---------|
 | `TOD_VPN_SITE_ROUTES` | Tenant UUID to approved site CIDRs, encoded as JSON. Review existing routes before regeneration. |
 | `NOTIFICATION_DESTINATIONS` | Tenant UUID to approved webhook or SMTP origins, with explicit address lists for private receivers. Test each channel after configuration. |
-| `GRAFANA_ADMIN_PASSWORD` | Required for the optional observability overlay. Rotate an existing database's stored password separately. |
+| `GRAFANA_ADMIN_PASSWORD` | Legacy setting. The [Prometheus overlay](DEPLOYMENT.md#monitoring-optional) no longer needs it. Manage credentials in your separate Grafana installation. |
 | `TOD_INIT_SQL_PATH` | Read-only PostgreSQL initialization file. New installations use `./docker-data/postgres-init/init.sql`. |
 
 For the exact JSON formats, verified SSH host keys and Helm equivalents, see [trust settings](DEPLOYMENT.md#trust-settings-for-the-9124-security-patch).

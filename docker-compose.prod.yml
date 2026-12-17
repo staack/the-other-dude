@@ -45,6 +45,7 @@ services:
       NATS_URL: "nats://api:${NATS_API_PASSWORD:?Missing NATS API password}@nats:4222"
       NATS_API_PASSWORD: ""
       NATS_POLLER_PASSWORD: ""
+      # Keep legacy Grafana credentials out of the API environment.
       GRAFANA_ADMIN_PASSWORD: ""
       OPENBAO_TOKEN_FILE: /run/tod-transit/token
       OPENBAO_ADDR: http://openbao:8200

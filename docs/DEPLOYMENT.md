@@ -263,18 +263,29 @@ OpenBao must be manually unsealed after every pod restart. Auto-unseal is a plan
 
 ## Monitoring (Optional)
 
-Build the [local Grafana image](#dependency-images) and set `GRAFANA_ADMIN_PASSWORD` in the protected environment file. Both dashboards bind to loopback. Enable the observability overlay with the following command.
+**Why Grafana is temporarily missing in 9.13.1.** The [image scan](https://github.com/staack/the-other-dude/actions/runs/49976360930) found HIGH vulnerabilities in Grafana 13.4.0 and its signed Prometheus data source plugin. We removed the optional Grafana service pending a build that passes the same checks with a signed plugin. Prometheus, the three dashboard files and provisioning examples remain available.
+
+**Before upgrading an existing Grafana deployment**, use the old Compose files and your usual project name and environment to run the following command. Skip this step if you never enabled the service.
 
 ```bash
-docker compose \
-  -f docker-compose.yml \
-  -f docker-compose.prod.yml \
-  -f docker-compose.observability.yml \
-  --env-file .env.prod up -d
+docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  -f docker-compose.observability.yml --env-file .env.prod stop grafana
 ```
 
-- **Prometheus**: `http://localhost:9090`
-- **Grafana** at `http://localhost:3001`. For an existing Grafana database, rotate its stored admin password separately.
+Back up `docker-data/grafana/` after stopping the service. Changing Compose files alone can leave the old container running. If you already upgraded, check for the old `tod_grafana` container and stop it if still running. The new overlay does not use `GRAFANA_ADMIN_PASSWORD` or serve port 3001.
+
+**Start Prometheus** from the 9.13.1 checkout with the production stack configured.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  -f docker-compose.observability.yml --env-file .env.prod build prometheus
+docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  -f docker-compose.observability.yml --env-file .env.prod up -d prometheus
+```
+
+Check the API and poller targets at `http://127.0.0.1:9090/targets`. Prometheus binds to loopback and retains 15 days of metrics.
+
+**Use your own Grafana.** Create a Prometheus data source named `Prometheus`. Use `http://127.0.0.1:9090` if Grafana runs directly on the same host. For a Grafana container on the same Compose network, use `http://prometheus:9090` as in the [provisioning examples](../infrastructure/observability/grafana/provisioning/). Keep metrics access private. Import the three [dashboard JSON files](../infrastructure/observability/grafana/dashboards/) for API Overview, Infrastructure and Poller Status.
 
 ### Exported Metrics
 
@@ -405,6 +416,8 @@ Neither returns a fixed value.
 
 ### Updating
 
+If you enabled the bundled Grafana service, [stop it and back up its data](#monitoring-optional) before replacing the old Compose files.
+
 9.13.1 requires working OpenBao Transit for every new Git-backed backup, including the backup before a restore. Preserve your environment, database, Git history and OpenBao keys. Run a new backup and confirm the export opens and Preview shows the expected changes. Check schedules for failures after rollout.
 
 Older Git history may contain plaintext if encryption previously failed. Upgrading does not rewrite it. Restrict access to the repository and its copies, encrypt their storage and review who had access. Rotate exposed credentials if needed. Rehearse recovery on an isolated router before depending on a backup.
@@ -422,7 +435,7 @@ Older Git history may contain plaintext if encryption previously failed. Upgradi
 
 #### Dependency images
 
-Use the `v9.13.1` source and matching `9.13.1` application image tags together. The application reports 9.13.1. The tag workflow checks nine locally built images and three upstream images for HIGH and CRITICAL findings, including advisories without a fix. It archives the four application images and only publishes those application images on a matching tag push. A manual release-workflow run performs verification only.
+Use the `v9.13.1` source and matching `9.13.1` application image tags together. The application reports 9.13.1. The tag workflow checks eight locally built images and three upstream images for HIGH and CRITICAL findings, including advisories without a fix. It archives the four application images and only publishes those application images on a matching tag push. A manual release-workflow run performs verification only.
 
 The API uses Python 3.12 on Alpine 3.25 with locked musl wheels. Rebuild site-specific native extensions for that runtime. Newly generated RouterOS peer commands restrict the allowed address to the tenant subnet. Review existing router rules separately because the upgrade does not modify routers.
 
@@ -440,7 +453,7 @@ done
 
 The TimescaleDB utilities and Prometheus 3.17.0 binaries use Go 1.27.5. Prometheus keeps its release web interface. The WinBox worker runs as a fixed, unprivileged user. Its runtime omits login and user-management utilities. Rebuild the image for updates.
 
-The patched OpenBao server provides the OpenBao CLI and Transit API. The build excludes the optional web UI. The bundled Grafana variant includes the signed Prometheus plugin from the matching upstream image. Installations using other bundled plugins need to check those plugins before changing images. Include `prometheus grafana` in the build loop to use the optional observability overlay. Keep the old data volumes and restart against copies during the rehearsal. The Alpine package repositories can change between builds. Scan each build and reuse the verified local image IDs for rollout.
+The patched OpenBao server provides the OpenBao CLI and Transit API. The build excludes the optional web UI. Include `prometheus` in the build loop for [optional monitoring](#monitoring-optional). Keep the old data volumes and restart against copies during the rehearsal. The Alpine package repositories can change between builds. Scan each build and reuse the verified local image IDs for rollout.
 
 #### Existing TimescaleDB and OpenBao installations
 
@@ -627,5 +640,5 @@ Revision 043 preserves historical alerts and resolves any duplicate active event
 - The Go poller and browser SSH relay use trust on first use. Confirm the first connection is to the intended router and investigate any later fingerprint mismatch. For SSH backups, restores, upgrades or templates run by the Python API, place verified OpenSSH host public keys in `docker-data/ssh-trust/known_hosts`. Verify fingerprints independently with the device administrator. Use OpenSSH's `[hostname]:port` notation for nonstandard ports. Helm accepts a ConfigMap with the `known_hosts` key through `api.sshKnownHostsConfigMap`. The API rejects unknown and changed keys before sending credentials.
 - For site-to-site WireGuard, configure `TOD_VPN_SITE_ROUTES` on the API as a JSON mapping from tenant UUIDs to arrays of non-overlapping CIDRs. Helm exposes the same mapping at `api.vpnSiteRoutes`. A peer can advertise only prefixes inside its tenant's allocation. Inventory existing site routes before rollout. Unapproved historical routes are omitted on config regeneration. The automatic peer /32s continue to work.
 - Set `NOTIFICATION_DESTINATIONS` on the API to a JSON mapping from each tenant UUID to its approved receiver origins, such as `["https://hooks.slack.com",{"origin":"smtp://mail.example.org:587","addresses":["10.20.0.8"]}]`. Helm accepts this mapping at `api.notificationDestinations`. An approved DNS name uses public unicast addresses by default. Supply the receiver's exact approved addresses for a private host or to restrict a public host. An approved literal IP connects directly. Webhooks and channel SMTP connect to the checked address while retaining the configured name for TLS. Existing channels need approval before test or live delivery.
-- The optional observability overlay requires `GRAFANA_ADMIN_PASSWORD`. Grafana and Prometheus bind to loopback. For an existing Grafana database, rotate its stored administrator password separately. Keep the backup digest independently of the archive.
+- The [optional monitoring overlay](#monitoring-optional) runs Prometheus on loopback. Back up any existing Grafana data separately. Keep the backup digest independently of the archive.
 - The browser uses Secret Key sign-in by default. Choose legacy password-only sign-in for an account awaiting SRP enrollment or after password recovery. Sign in once on each previously enrolled browser to replace its historical raw Secret Key record with password-encrypted storage. Preserve the Emergency Kit when replacing devices or clearing browser data.
