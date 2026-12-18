@@ -83,7 +83,8 @@ func ConnectDevice(ip string, sslPort, plainPort int, username, password string,
 		}
 
 		// Tier 2: InsecureSkipVerify TLS (fallback)
-		insecureTLS := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true} //nolint:gosec // fallback for unprovisioned devices
+		insecureTLS := &tls.Config{InsecureSkipVerify: true} //nolint:gosec // fallback for unprovisioned devices
+		insecureTLS.MinVersion = tls.VersionTLS12
 		slog.Debug("connecting to RouterOS device (insecure TLS)", "address", sslAddr)
 		client, err := routeros.DialTLSTimeout(sslAddr, username, password, insecureTLS, timeout)
 		if err != nil {

@@ -16,7 +16,10 @@ It does not certify the absence of vulnerabilities.
 - Allow only known job columns in background updates and bind the wireless
   link expiry interval as a parameter.
 - Report WinBox cache and relay failures at debug level without the payload.
-  Set the TLS 1.2 minimum in the fallback configuration at construction time.
+
+The poller already sets the TLS 1.2 minimum directly after creating the
+fallback configuration, before the first dial (#579). Protocol version and
+peer verification are separate controls.
 
 ## Operational risks retained for compatibility
 
