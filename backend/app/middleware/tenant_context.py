@@ -97,6 +97,7 @@ async def get_current_user(
 
     # API key authentication: detect mktp_ prefix and validate via api_key_service
     if token.startswith("mktp_"):
+        from app.middleware.rbac import route_key_scopes
         from app.services.api_key_service import validate_api_key
 
         key_data = await validate_api_key(token)
@@ -107,7 +108,17 @@ async def get_current_user(
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
+        # A valid key is not an interactive session. Only explicitly scoped
+        # endpoints opt in, including when the handler uses a custom role check.
+        required = route_key_scopes(request.scope.get("route"))
+        if not required:
+            raise HTTPException(status_code=403, detail="This operation requires a user session.")
         tenant_id = key_data["tenant_id"]
+        target = request.path_params.get("tenant_id")
+        if target is not None and str(target).lower() != str(tenant_id):
+            raise HTTPException(status_code=403, detail="API key organization mismatch.")
+        if not isinstance(key_data["scopes"], list) or not required.issubset(key_data["scopes"]):
+            raise HTTPException(status_code=403, detail="API key lacks a required scope.")
         # Set tenant context on the request-scoped DB session for RLS
         await set_tenant_context(db, str(tenant_id))
 

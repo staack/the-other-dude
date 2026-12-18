@@ -280,6 +280,7 @@ async def test_app(service_engine, app_engine):
     from app.routers.config_editor import router as config_editor_router
     from app.routers.device_groups import router as device_groups_router
     from app.routers.device_tags import router as device_tags_router
+    from app.routers.credential_profiles import router as credential_profiles_router
     from app.routers.devices import router as devices_router
     from app.routers.dude import router as dude_router
     from app.routers.firmware import router as firmware_router
@@ -293,6 +294,7 @@ async def test_app(service_engine, app_engine):
     app.include_router(auth_router, prefix="/api")
     app.include_router(tenants_router, prefix="/api")
     app.include_router(users_router, prefix="/api")
+    app.include_router(credential_profiles_router, prefix="/api")
     app.include_router(devices_router, prefix="/api")
     app.include_router(dude_router, prefix="/api")
     app.include_router(device_groups_router, prefix="/api")

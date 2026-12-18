@@ -312,6 +312,7 @@ async def list_alert_rules(
     "/tenants/{tenant_id}/alert-rules",
     summary="Create alert rule",
     status_code=status.HTTP_201_CREATED,
+    dependencies=[require_scope("alerts:write")],
 )
 @limiter.limit("20/minute")
 async def create_alert_rule(
@@ -405,6 +406,7 @@ async def create_alert_rule(
 @router.put(
     "/tenants/{tenant_id}/alert-rules/{rule_id}",
     summary="Update alert rule",
+    dependencies=[require_scope("alerts:write")],
 )
 @limiter.limit("20/minute")
 async def update_alert_rule(
@@ -501,6 +503,7 @@ async def update_alert_rule(
     "/tenants/{tenant_id}/alert-rules/{rule_id}",
     summary="Delete alert rule",
     status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[require_scope("alerts:write")],
 )
 @limiter.limit("5/minute")
 async def delete_alert_rule(
@@ -546,6 +549,7 @@ async def delete_alert_rule(
 @router.patch(
     "/tenants/{tenant_id}/alert-rules/{rule_id}/toggle",
     summary="Toggle alert rule enabled/disabled",
+    dependencies=[require_scope("alerts:write")],
 )
 @limiter.limit("20/minute")
 async def toggle_alert_rule(
@@ -592,6 +596,7 @@ class SMTPTestRequest(BaseModel):
 @router.post(
     "/tenants/{tenant_id}/notification-channels/test-smtp",
     summary="Test SMTP settings before creating a channel",
+    dependencies=[require_scope("alerts:write")],
 )
 async def test_channel_smtp(
     tenant_id: uuid.UUID,
@@ -670,6 +675,7 @@ async def list_notification_channels(
     "/tenants/{tenant_id}/notification-channels",
     summary="Create notification channel",
     status_code=status.HTTP_201_CREATED,
+    dependencies=[require_scope("alerts:write")],
 )
 @limiter.limit("20/minute")
 async def create_notification_channel(
@@ -747,6 +753,7 @@ async def create_notification_channel(
 @router.put(
     "/tenants/{tenant_id}/notification-channels/{channel_id}",
     summary="Update notification channel",
+    dependencies=[require_scope("alerts:write")],
 )
 @limiter.limit("20/minute")
 async def update_notification_channel(
@@ -835,6 +842,7 @@ async def update_notification_channel(
     "/tenants/{tenant_id}/notification-channels/{channel_id}",
     summary="Delete notification channel",
     status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[require_scope("alerts:write")],
 )
 @limiter.limit("5/minute")
 async def delete_notification_channel(
@@ -859,6 +867,7 @@ async def delete_notification_channel(
 @router.post(
     "/tenants/{tenant_id}/notification-channels/{channel_id}/test",
     summary="Send test notification via channel",
+    dependencies=[require_scope("alerts:write")],
 )
 @limiter.limit("5/minute")
 async def test_notification_channel(
@@ -1056,6 +1065,7 @@ async def get_active_alert_count(
 @router.post(
     "/tenants/{tenant_id}/alerts/{alert_id}/acknowledge",
     summary="Acknowledge an active alert",
+    dependencies=[require_scope("alerts:write")],
 )
 @limiter.limit("20/minute")
 async def acknowledge_alert(
@@ -1087,6 +1097,7 @@ async def acknowledge_alert(
 @router.post(
     "/tenants/{tenant_id}/alerts/{alert_id}/silence",
     summary="Silence an alert for a specified duration",
+    dependencies=[require_scope("alerts:write")],
 )
 @limiter.limit("20/minute")
 async def silence_alert(

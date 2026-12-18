@@ -24,6 +24,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.middleware.rbac import require_scope
 from app.config import settings
 from app.database import get_db, set_tenant_context
 from app.middleware.rbac import require_min_role
@@ -215,6 +216,7 @@ def _build_edges_from_subnets(
     "/tenants/{tenant_id}/topology",
     response_model=TopologyResponse,
     summary="Get network topology for a tenant",
+    dependencies=[require_scope("devices:read")],
 )
 async def get_topology(
     tenant_id: uuid.UUID,

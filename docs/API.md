@@ -23,10 +23,15 @@ Use identifiers belonging to the selected tenant for sites, devices, rules and a
 
 ### API Key Authentication
 
-- Create API keys in Admin > API Keys
-- Use header: `X-API-Key: mktp_<key>`
-- Keys have operator-level RBAC permissions
-- Prefix: `mktp_`, stored as SHA-256 hash
+### AI Agent Access
+
+An organization or system administrator selects the organization and opens **Settings → Integrations → API Keys**. Use one short-lived key per agent and task. Copy the full value once into a secret manager or protected file (0600). Share only the secret reference with the agent. Keep it out of prompts, URLs, shell arguments and logs.
+
+Send `Authorization: Bearer <key>` to the verified HTTPS origin. Use no session cookies. A key is bound to one organization, with explicit [per-operation scopes](9.15/api-key-routes.md). Write permissions do not include read permissions. Scopes apply across the organization. Review existing integrations before upgrading because unlisted protected routes now require an interactive user.
+
+For enrollment use `devices:read` to list devices and credential profiles, then `devices:write` to POST to `/api/tenants/{tenant_id}/devices/bulk` with the approved `credential_profile_id`, `device_type` and `devices` array of hostname and IP address pairs. Check each result and confirm fresh polls. No router password is needed by the agent. See [AI Agent Access](https://theotherdude.net/docs.html#ai-agent-access) for the request example and scope table.
+
+A missing, invalid, expired or revoked key returns 401. Missing permissions, an organization mismatch or a session-only operation return 403. Stop and check the grant. To rotate, provision and test a replacement, update the secret reference and revoke the original in API Keys. Revoke a suspected exposure immediately. Key management itself requires a user session.
 
 ## Endpoint Groups
 
@@ -59,7 +64,7 @@ All API routes are mounted under the `/api` prefix.
 | SSE | `/api/sse/*` | Server-Sent Events for real-time updates |
 | Audit Logs | `/api/audit-logs/*` | Immutable audit trail |
 | Reports | `/api/reports/*` | PDF report generation (Jinja2 + WeasyPrint) |
-| API Keys | `/api/api-keys/*` | API key CRUD |
+| API Keys | `/api/tenants/{tenant_id}/api-keys` | List, create and revoke keys |
 | Maintenance Windows | `/api/maintenance-windows/*` | Scheduled maintenance window management |
 | Remote Access | `/api/tenants/{id}/devices/{did}/*-session` | SSH terminal and WinBox tunnel sessions |
 | WinBox Remote | `/api/tenants/{id}/devices/{did}/winbox-remote-sessions/*` | Browser-based WinBox sessions (Xpra) |

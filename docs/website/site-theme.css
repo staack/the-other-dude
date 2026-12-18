@@ -427,6 +427,7 @@ p,li,td {
 }
 
 .docs-content code {
+  overflow-wrap: anywhere;
   color: hsl(var(--tod-text-primary));
   border: 0;
   border-radius: 4px;

@@ -12,6 +12,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.middleware.rbac import require_scope
 from app.database import get_db
 from app.middleware.tenant_context import CurrentUser, get_current_user
 from app.routers.devices import _check_tenant_access
@@ -25,6 +26,7 @@ router = APIRouter(tags=["signal-history"])
     "/tenants/{tenant_id}/devices/{device_id}/signal-history",
     response_model=SignalHistoryResponse,
     summary="Get signal strength history for a wireless client",
+    dependencies=[require_scope("devices:read")],
 )
 async def get_signal_history(
     tenant_id: uuid.UUID,

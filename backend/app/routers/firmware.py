@@ -193,6 +193,7 @@ async def set_group_preferred_channel(
 @router.get(
     "/firmware/versions",
     summary="List all known firmware versions from cache",
+    dependencies=[require_scope("firmware:write")],
 )
 async def list_firmware_versions(
     architecture: Optional[str] = Query(None),

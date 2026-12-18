@@ -398,7 +398,7 @@ The fleet map provides a geographic view of all devices that have coordinates as
 - Use the **command palette** (`Cmd+K`) for the fastest way to navigate. It searches pages, devices, and actions.
 - The **Audit Trail** is immutable -- every configuration change, login, and admin action is recorded and cannot be deleted.
 - **Safe Mode** covers supported restores and template pushes. Direct config-editor changes bypass it. Arrange independent management access before making a risky change.
-- **API Keys** (prefixed `mktp_`) provide programmatic access at operator-level permissions for automation and scripting.
+- **API Keys** (prefixed `mktp_`) provide scoped programmatic access within one organization. See [AI Agent Access](API.md#ai-agent-access).
 - The **Topology** view automatically arranges devices for readability. Toggle shared subnet edges to reduce visual clutter on complex networks.
 
 ---

@@ -2,6 +2,9 @@ The Other Dude 9.15.0 — Install TOD
 
 Use the official guide at https://theotherdude.net/docs.html#quickstart and the matching tagged repository at https://github.com/staack/the-other-dude/blob/v9.15.0/docs/DEPLOYMENT.md. Confirm the intended host and organization where applicable. Ask for missing scope before making changes.
 
+Use approved host access. A TOD API key cannot administer the server. Leave first administrator sign-in to the owner.
+See https://theotherdude.net/docs.html#ai-agent-access for authorization boundaries.
+
 1. Confirm the host, admin email, HTTPS hostname, network audience and preferred proxy. Check for existing containers, volumes and .env.prod. If TOD already exists, stop and use the upgrade procedure instead.
 2. Check resources, port conflicts, Git, Python 3.10+, Docker BuildKit and Compose v2. Review bindings for 3000, 8001 and WireGuard UDP 51820 before starting. Require a private host or approved access controls.
 3. Check out the official v9.15.0 tag from https://github.com/staack/the-other-dude.git. Verify the tag and VERSION. If unavailable, report that and stop. Read QUICKSTART.md and docs/DEPLOYMENT.md.

@@ -15,8 +15,9 @@ from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.middleware.rbac import require_scope
 from app.database import get_db
-from app.middleware.rbac import require_operator_or_above, require_tenant_admin_or_above
+from app.middleware.rbac import require_min_role, require_tenant_admin_or_above
 from app.middleware.tenant_context import CurrentUser, get_current_user
 from app.routers.devices import _check_tenant_access
 from app.schemas.site import SiteCreate, SiteListResponse, SiteResponse, SiteUpdate
@@ -40,6 +41,7 @@ class BulkAssignRequest(BaseModel):
     "/tenants/{tenant_id}/sites",
     response_model=SiteListResponse,
     summary="List sites",
+    dependencies=[require_scope("devices:read")],
 )
 async def list_sites(
     tenant_id: uuid.UUID,
@@ -55,6 +57,7 @@ async def list_sites(
     "/tenants/{tenant_id}/sites/{site_id}",
     response_model=SiteResponse,
     summary="Get site details",
+    dependencies=[require_scope("devices:read")],
 )
 async def get_site(
     tenant_id: uuid.UUID,
@@ -72,7 +75,7 @@ async def get_site(
     response_model=SiteResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a site",
-    dependencies=[Depends(require_operator_or_above)],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 async def create_site(
     tenant_id: uuid.UUID,
@@ -91,7 +94,7 @@ async def create_site(
     "/tenants/{tenant_id}/sites/{site_id}",
     response_model=SiteResponse,
     summary="Update a site",
-    dependencies=[Depends(require_operator_or_above)],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 async def update_site(
     tenant_id: uuid.UUID,
@@ -135,7 +138,7 @@ async def delete_site(
     "/tenants/{tenant_id}/sites/{site_id}/devices/{device_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Assign device to site",
-    dependencies=[Depends(require_operator_or_above)],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 async def assign_device(
     tenant_id: uuid.UUID,
@@ -155,7 +158,7 @@ async def assign_device(
     "/tenants/{tenant_id}/sites/{site_id}/devices/{device_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Remove device from site",
-    dependencies=[Depends(require_operator_or_above)],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 async def unassign_device(
     tenant_id: uuid.UUID,
@@ -172,7 +175,7 @@ async def unassign_device(
 @router.post(
     "/tenants/{tenant_id}/sites/{site_id}/devices/bulk-assign",
     summary="Bulk assign devices to site",
-    dependencies=[Depends(require_operator_or_above)],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 async def bulk_assign_devices(
     tenant_id: uuid.UUID,

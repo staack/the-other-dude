@@ -21,6 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.middleware.rbac import require_scope
 from app.database import get_db
 from app.middleware.rbac import require_min_role
 from app.middleware.tenant_context import CurrentUser, get_current_user
@@ -195,6 +196,7 @@ def _merge_client_data(
 @router.get(
     "/tenants/{tenant_id}/devices/{device_id}/clients",
     summary="List connected client devices (ARP + DHCP + wireless)",
+    dependencies=[require_scope("devices:read")],
 )
 async def list_clients(
     tenant_id: uuid.UUID,

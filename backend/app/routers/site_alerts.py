@@ -18,8 +18,9 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.middleware.rbac import require_scope
 from app.database import get_db
-from app.middleware.rbac import require_operator_or_above
+from app.middleware.rbac import require_min_role
 from app.middleware.tenant_context import CurrentUser, get_current_user
 from app.routers.devices import _check_tenant_access
 from app.schemas.site_alert import (
@@ -45,7 +46,7 @@ router = APIRouter(tags=["site-alerts"])
     response_model=SiteAlertRuleResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a site alert rule",
-    dependencies=[Depends(require_operator_or_above)],
+    dependencies=[Depends(require_min_role("operator")), require_scope("alerts:write")],
 )
 async def create_alert_rule(
     tenant_id: uuid.UUID,
@@ -65,6 +66,7 @@ async def create_alert_rule(
     "/tenants/{tenant_id}/sites/{site_id}/alert-rules",
     response_model=SiteAlertRuleListResponse,
     summary="List site alert rules",
+    dependencies=[require_scope("alerts:read")],
 )
 async def list_alert_rules(
     tenant_id: uuid.UUID,
@@ -84,6 +86,7 @@ async def list_alert_rules(
     "/tenants/{tenant_id}/sites/{site_id}/alert-rules/{rule_id}",
     response_model=SiteAlertRuleResponse,
     summary="Get a site alert rule",
+    dependencies=[require_scope("alerts:read")],
 )
 async def get_alert_rule(
     tenant_id: uuid.UUID,
@@ -106,7 +109,7 @@ async def get_alert_rule(
     "/tenants/{tenant_id}/sites/{site_id}/alert-rules/{rule_id}",
     response_model=SiteAlertRuleResponse,
     summary="Update a site alert rule",
-    dependencies=[Depends(require_operator_or_above)],
+    dependencies=[Depends(require_min_role("operator")), require_scope("alerts:write")],
 )
 async def update_alert_rule(
     tenant_id: uuid.UUID,
@@ -130,7 +133,7 @@ async def update_alert_rule(
     "/tenants/{tenant_id}/sites/{site_id}/alert-rules/{rule_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete a site alert rule",
-    dependencies=[Depends(require_operator_or_above)],
+    dependencies=[Depends(require_min_role("operator")), require_scope("alerts:write")],
 )
 async def delete_alert_rule(
     tenant_id: uuid.UUID,
@@ -157,6 +160,7 @@ async def delete_alert_rule(
     "/tenants/{tenant_id}/sites/{site_id}/alert-events",
     response_model=SiteAlertEventListResponse,
     summary="List site alert events",
+    dependencies=[require_scope("alerts:read")],
 )
 async def list_alert_events(
     tenant_id: uuid.UUID,
@@ -177,7 +181,7 @@ async def list_alert_events(
     "/tenants/{tenant_id}/alert-events/{event_id}/resolve",
     response_model=SiteAlertEventResponse,
     summary="Resolve a site alert event",
-    dependencies=[Depends(require_operator_or_above)],
+    dependencies=[Depends(require_min_role("operator")), require_scope("alerts:write")],
 )
 async def resolve_alert_event(
     tenant_id: uuid.UUID,
@@ -201,6 +205,7 @@ async def resolve_alert_event(
 @router.get(
     "/tenants/{tenant_id}/alert-events/count",
     summary="Get active alert event count",
+    dependencies=[require_scope("alerts:read")],
 )
 async def get_active_event_count(
     tenant_id: uuid.UUID,

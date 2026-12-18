@@ -84,6 +84,7 @@ async def _check_tenant_access(
 @router.get(
     "/tenants/{tenant_id}/devices/{device_id}/metrics/health",
     summary="Time-bucketed health metrics (CPU, memory, disk, temperature)",
+    dependencies=[require_scope("devices:read")],
 )
 async def device_health_metrics(
     tenant_id: uuid.UUID,
@@ -134,6 +135,7 @@ async def device_health_metrics(
 @router.get(
     "/tenants/{tenant_id}/devices/{device_id}/metrics/interfaces",
     summary="Time-bucketed interface bandwidth metrics (bps from cumulative byte deltas)",
+    dependencies=[require_scope("devices:read")],
 )
 async def device_interface_metrics(
     tenant_id: uuid.UUID,
@@ -220,6 +222,7 @@ async def device_interface_metrics(
 @router.get(
     "/tenants/{tenant_id}/devices/{device_id}/metrics/interfaces/list",
     summary="List distinct interface names for a device",
+    dependencies=[require_scope("devices:read")],
 )
 async def device_interface_list(
     tenant_id: uuid.UUID,
@@ -251,6 +254,7 @@ async def device_interface_list(
 @router.get(
     "/tenants/{tenant_id}/devices/{device_id}/metrics/wireless",
     summary="Time-bucketed wireless metrics (clients, signal, CCQ)",
+    dependencies=[require_scope("devices:read")],
 )
 async def device_wireless_metrics(
     tenant_id: uuid.UUID,
@@ -289,6 +293,7 @@ async def device_wireless_metrics(
 @router.get(
     "/tenants/{tenant_id}/devices/{device_id}/metrics/wireless/latest",
     summary="Latest wireless stats per interface (not time-bucketed)",
+    dependencies=[require_scope("devices:read")],
 )
 async def device_wireless_latest(
     tenant_id: uuid.UUID,
@@ -321,6 +326,7 @@ async def device_wireless_latest(
 @router.get(
     "/tenants/{tenant_id}/devices/{device_id}/metrics/snmp",
     summary="Time-bucketed custom SNMP metrics",
+    dependencies=[require_scope("devices:read")],
 )
 async def device_snmp_metrics(
     tenant_id: uuid.UUID,
@@ -386,6 +392,7 @@ async def device_snmp_metrics(
 @router.get(
     "/tenants/{tenant_id}/devices/{device_id}/metrics/snmp/names",
     summary="List distinct SNMP metric names for a device",
+    dependencies=[require_scope("devices:read")],
 )
 async def device_snmp_metric_names(
     tenant_id: uuid.UUID,
@@ -419,6 +426,7 @@ async def device_snmp_metric_names(
 @router.get(
     "/tenants/{tenant_id}/devices/{device_id}/metrics/sparkline",
     summary="Last 12 health readings for sparkline display",
+    dependencies=[require_scope("devices:read")],
 )
 async def device_sparkline(
     tenant_id: uuid.UUID,
@@ -536,7 +544,9 @@ async def fleet_summary_all(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/tenants/{tenant_id}/fleet/wireless-issues")
+@router.get(
+    "/tenants/{tenant_id}/fleet/wireless-issues", dependencies=[require_scope("devices:read")]
+)
 async def get_wireless_issues(
     tenant_id: uuid.UUID,
     current_user: CurrentUser = Depends(get_current_user),

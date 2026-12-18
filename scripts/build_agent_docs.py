@@ -73,8 +73,9 @@ TASKS = {
         "device-management",
         [
             "Confirm the organization, exact device list, sites, protocol, profile and approved discovery scope. Do not scan other addresses or try guessed credentials.",
-            "Review duplicates and the installation-wide license impact. Use an existing approved read-only profile where possible. Prefer verified TLS for RouterOS. Never silently disable certificate checks.",
-            "Check identity and enroll only approved devices. Verify repeated fresh measurements. Distinguish unavailable devices from authorization errors and report partial successes without retrying the entire batch.",
+            "Under /api/tenants/{tenant_id}, GET /devices and /credential-profiles. Check identities and duplicates, then confirm the installation-wide license impact with the administrator. Use an approved read-only profile where possible. Prefer verified TLS for RouterOS. Never silently disable certificate checks.",
+            "Match the profile type and enroll only approved devices. POST /api/tenants/{tenant_id}/devices/bulk with credential_profile_id, device_type (routeros or snmp) and a devices array of up to 500 objects containing hostname and ip_address. Inspect each entry in results and GET /api/tenants/{tenant_id}/devices/{device_id} for each success.",
+            "Verify repeated fresh measurements. Distinguish unavailable devices from authorization errors and report partial successes without retrying the entire batch.",
         ],
     ),
     "alerts": (
@@ -168,12 +169,40 @@ for slug, (label, advice) in PROXIES.items():
     )
 
 
+HOST_ACCESS = "Use approved host access. A TOD API key cannot administer the server."
+ACCESS = {
+    **dict.fromkeys(PROXIES, HOST_ACCESS),
+    "install": HOST_ACCESS + " Leave first administrator sign-in to the owner.",
+    "upgrade": HOST_ACCESS + " Ask the system administrator to check upgrade readiness.",
+    "import": "Local conversion needs no key. For inventory comparison use devices:read. Hand enrollment to the separate approved device workflow.",
+    "maps": "Local conversion needs no key. Use devices:read to inspect a saved map. Have an organization administrator preview and save changes in the UI.",
+    "wireguard": "Have an administrator configure the gateway and an authorized router operator configure peers. Use devices:read only if verifying inventory or metrics by API.",
+    "devices": "Use devices:read for inventory, profile lookup and verification, plus devices:write for enrollment. Use a saved profile ID. Never ask for a router password.",
+    "alerts": "Use alerts:read for inspection and alerts:write for approved test changes and delivery tests. Add devices:read only for device lookup. Have an administrator verify mail settings.",
+    "health": "System Health requires a system administrator session. Ask the administrator to run the checks and share only redacted findings.",
+    "backups": "Host backups require approved host access. For router backups use config:read for inspection. This can expose secrets in binary backups. Add config:write only for approved schedules or triggers. It also allows restores and edits, which require separate approval.",
+    "terminal": "SSH authenticates the operator by public key. Use a dedicated TOD gateway key per operator with devices:read and alerts:read. Add alerts:write only for explicitly enabled and approved alert actions.",
+    "forecast": "Use devices:read for metrics. Review the forecast in the UI with the operator. The browser computes it locally.",
+}
+
+
 def prompt(slug):
     title, scope, anchor, steps = TASKS[slug]
+    access = ACCESS[slug]
+    if slug in {"import", "maps", "wireguard", "devices", "alerts", "backups", "terminal", "forecast"}:
+        access += (
+            " Ask only for a secret reference. Load an expiring organization key from a secret manager or protected file."
+            " Send Authorization: Bearer <key> only to the verified TOD HTTPS origin without cookies or cross-origin redirects."
+            " Keep secrets out of chat, command arguments, URLs and logs. On 401 or 403 stop and report the missing access."
+            " Never fall back to a user password or request all scopes."
+        )
     numbered = "\n".join(f"{i}. {line}" for i, line in enumerate(steps, 1))
     return f"""The Other Dude {VERSION} — {title}
 
 Use the official guide at {URL}docs.html#{anchor} and the matching tagged repository at {REPO}docs/DEPLOYMENT.md. Confirm the intended host and organization where applicable. Ask for missing scope before making changes.
+
+{access}
+See {URL}docs.html#ai-agent-access for authorization boundaries.
 
 {numbered}
 
@@ -282,6 +311,8 @@ def generate():
         "",
         "> Self-hosted MikroTik fleet management. Check the installed release and operator authorization before using a task.",
         "",
+        f"- [AI Agent Access]({URL}docs.html#ai-agent-access)",
+        f"- [API key permissions by route]({REPO}docs/9.15/api-key-routes.md)",
         f"- [Manual]({URL}docs.html)",
         f"- [Full manual and task guides]({URL}llms-full.txt)",
         f"- [Agent tasks]({URL}agents/)",
@@ -306,7 +337,7 @@ def generate():
 <script src="../appearance.js"></script><link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="../site-theme.css"></head>
 <body class="docs-page"><nav class="site-nav"><div class="nav-inner container"><a class="nav-logo" href="../index.html">The Other Dude</a><a class="nav-link" href="../docs.html">Docs</a></div></nav>
 <main class="container"><article class="docs-content agent-list"><h1>For your agent</h1>
-<p>Review a task for TOD {VERSION} before sharing it. Open the guide for the copy button. Supply secrets through protected local input.</p>
+<p>Review a task for TOD {VERSION} before sharing it. Open the guide for the copy button. Read <a href="../docs.html#ai-agent-access">AI Agent Access</a> before granting permissions.</p>
 <ul>{"".join(listing)}</ul><p><a href="../llms.txt">Documentation index</a> · <a href="../llms-full.txt">Full text manual</a></p></article></main></body></html>
 """
     full = [f"# The Other Dude {VERSION} — manual and task guides"]
@@ -321,6 +352,7 @@ def generate():
             links.append(f"- [{path.stem.replace('-', ' ')}]({url})")
     full.extend(
         [
+            (ROOT / "docs/9.15/api-key-routes.md").read_text(),
             (ROOT / "docs/9.15/README.md").read_text(),
             (ROOT / "docs/DEPLOYMENT.md").read_text(),
         ]

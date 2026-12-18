@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.middleware.rbac import require_scope
 from app.database import get_db, set_tenant_context
 from app.middleware.tenant_context import CurrentUser, get_current_user
 
@@ -48,6 +49,7 @@ async def _check_tenant_access(
 @router.get(
     "/tenants/{tenant_id}/events",
     summary="List unified events (alerts, status changes, config backups)",
+    dependencies=[require_scope("devices:read")],
 )
 async def list_events(
     tenant_id: uuid.UUID,

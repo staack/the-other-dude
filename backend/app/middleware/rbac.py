@@ -13,6 +13,7 @@ Role permissions per plan TENANT-04/05/06:
   - super_admin: full access across all tenants
 """
 
+from dataclasses import dataclass
 from typing import Callable
 
 from fastapi import Depends, HTTPException, Request, status
@@ -114,34 +115,36 @@ def require_write_access() -> Callable:
     return dependency
 
 
-def require_scope(scope: str) -> DependsClass:
-    """FastAPI dependency that checks API key scopes.
+@dataclass(frozen=True)
+class KeyScope:
+    """Explicit API key permission on a route. Session roles are checked separately."""
 
-    No-op for regular users (JWT auth) -- scopes only apply to API keys.
-    For API key users: checks that the required scope is in the key's scope list.
+    name: str
 
-    Returns a Depends() instance so it can be used in dependency lists:
-        @router.get("/items", dependencies=[require_scope("devices:read")])
-
-    Args:
-        scope: Required scope string (e.g. "devices:read", "config:write").
-
-    Raises:
-        HTTPException 403 if the API key is missing the required scope.
-    """
-
-    async def _check_scope(
-        current_user: CurrentUser = Depends(get_current_user),
-    ) -> CurrentUser:
-        if current_user.role == "api_key":
-            if not current_user.scopes or scope not in current_user.scopes:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"API key missing required scope: {scope}",
-                )
+    async def __call__(self, current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+        if current_user.is_api_key and self.name not in (current_user.scopes or []):
+            raise HTTPException(
+                status_code=403, detail=f"API key missing required scope: {self.name}"
+            )
         return current_user
 
-    return Depends(_check_scope)
+
+def require_scope(scope: str) -> DependsClass:
+    """Use in the route's dependencies list. Unmarked routes require a session."""
+    from app.services.api_key_service import ALLOWED_SCOPES
+
+    if scope not in ALLOWED_SCOPES:
+        raise ValueError(f"Unknown API key scope: {scope}")
+    return Depends(KeyScope(scope))
+
+
+def route_key_scopes(route) -> set[str]:
+    """Read the same explicit dependencies that FastAPI executes for this route."""
+    return {
+        dep.dependency.name
+        for dep in getattr(route, "dependencies", ())
+        if isinstance(dep.dependency, KeyScope)
+    }
 
 
 # Pre-built convenience dependencies

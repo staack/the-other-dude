@@ -25,7 +25,7 @@ from app.database import get_db, set_tenant_context
 from app.middleware.rate_limit import limiter
 from app.services.audit_service import log_action
 from app.middleware.rbac import (
-    require_operator_or_above,
+    require_min_role,
     require_scope,
     require_tenant_admin_or_above,
 )
@@ -127,7 +127,7 @@ async def list_devices(
     response_model=DeviceResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Add a device (validates TCP connectivity first)",
-    dependencies=[Depends(require_operator_or_above), require_scope("devices:write")],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 @limiter.limit("20/minute")
 async def create_device(
@@ -187,7 +187,7 @@ async def get_device(
     "/tenants/{tenant_id}/devices/{device_id}",
     response_model=DeviceResponse,
     summary="Update a device",
-    dependencies=[Depends(require_operator_or_above), require_scope("devices:write")],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 @limiter.limit("20/minute")
 async def update_device(
@@ -272,7 +272,7 @@ async def update_device(
     "/tenants/{tenant_id}/devices/{device_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete a device",
-    dependencies=[Depends(require_tenant_admin_or_above), require_scope("devices:write")],
+    dependencies=[Depends(require_tenant_admin_or_above)],
 )
 @limiter.limit("5/minute")
 async def delete_device(
@@ -309,7 +309,7 @@ async def delete_device(
     "/tenants/{tenant_id}/devices/scan",
     response_model=SubnetScanResponse,
     summary="Scan a subnet for MikroTik devices",
-    dependencies=[Depends(require_operator_or_above), require_scope("devices:write")],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 @limiter.limit("5/minute")
 async def scan_devices(
@@ -370,7 +370,7 @@ async def scan_devices(
     response_model=BulkAddResult,
     status_code=status.HTTP_201_CREATED,
     summary="Bulk-add devices from scan results",
-    dependencies=[Depends(require_operator_or_above), require_scope("devices:write")],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 @limiter.limit("5/minute")
 async def bulk_add_devices(
@@ -512,7 +512,7 @@ async def _abandon_failed_device(db: AsyncSession, tenant_id: uuid.UUID) -> None
     "/tenants/{tenant_id}/devices/bulk",
     response_model=BulkAddWithProfileResult,
     summary="Bulk add devices using a credential profile",
-    dependencies=[Depends(require_operator_or_above), require_scope("devices:write")],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 @limiter.limit("5/minute")
 async def bulk_add_with_profile(
@@ -565,7 +565,7 @@ async def bulk_add_with_profile(
     "/tenants/{tenant_id}/devices/{device_id}/groups/{group_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Add device to a group",
-    dependencies=[Depends(require_operator_or_above), require_scope("devices:write")],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 @limiter.limit("20/minute")
 async def add_device_to_group(
@@ -585,7 +585,7 @@ async def add_device_to_group(
     "/tenants/{tenant_id}/devices/{device_id}/groups/{group_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Remove device from a group",
-    dependencies=[Depends(require_operator_or_above), require_scope("devices:write")],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 @limiter.limit("5/minute")
 async def remove_device_from_group(
@@ -610,7 +610,7 @@ async def remove_device_from_group(
     "/tenants/{tenant_id}/devices/{device_id}/tags/{tag_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Add tag to a device",
-    dependencies=[Depends(require_operator_or_above), require_scope("devices:write")],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 @limiter.limit("20/minute")
 async def add_tag_to_device(
@@ -630,7 +630,7 @@ async def add_tag_to_device(
     "/tenants/{tenant_id}/devices/{device_id}/tags/{tag_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Remove tag from a device",
-    dependencies=[Depends(require_operator_or_above), require_scope("devices:write")],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 @limiter.limit("5/minute")
 async def remove_tag_from_device(
@@ -650,7 +650,7 @@ async def remove_tag_from_device(
     "/tenants/{tenant_id}/devices/{device_id}/test-connection",
     response_model=DeviceConnectionTestResponse,
     summary="Test a device's connection with a live protocol handshake",
-    dependencies=[Depends(require_operator_or_above), require_scope("devices:write")],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 @limiter.limit("30/minute")
 async def test_device_connection(

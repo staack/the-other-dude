@@ -252,8 +252,8 @@ export function ApiKeysPage({ tenantId }: ApiKeysPageProps) {
           <DialogHeader>
             <DialogTitle>Create API Key</DialogTitle>
             <DialogDescription>
-              Create a new API key for programmatic access. Choose which scopes the key should have
-              access to.
+              Choose only the scopes needed for this organization. Write access does not include
+              read access. Use a separate key and expiry date for each agent.
             </DialogDescription>
           </DialogHeader>
 

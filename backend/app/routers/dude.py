@@ -27,7 +27,7 @@ async def read(
 
 @router.post(
     "/preview",
-    dependencies=[Depends(require_tenant_admin_or_above), require_scope("devices:write")],
+    dependencies=[Depends(require_tenant_admin_or_above)],
 )
 async def preview(
     tenant_id: UUID,
@@ -43,9 +43,7 @@ async def preview(
     return document
 
 
-@router.put(
-    "", dependencies=[Depends(require_tenant_admin_or_above), require_scope("devices:write")]
-)
+@router.put("", dependencies=[Depends(require_tenant_admin_or_above)])
 async def save(
     document: ImportDocument = Depends(preview), db: AsyncSession = Depends(get_db)
 ) -> ImportDocument:

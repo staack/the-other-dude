@@ -2,6 +2,10 @@
 
 [View the illustrated walkthrough](screenshots.md). Use a test organization and synthetic inventory. The [roadmap](../ROADMAP.md) lists features still in development. Run the standard backend migration through schema 047 for stored Dude imports and VPN monitoring. Build the frontend from this branch to see the new controls.
 
+## AI Agent Access
+
+Use [scoped keys](../API.md#ai-agent-access) for authorized automation. Check [the complete method list](api-key-routes.md) for changes before upgrading. Protected routes without a listed scope require a user session. Review existing write grants, particularly enrollment and inventory edits with `devices:write`.
+
 ## Build the terminal tools
 
 From the checkout root with Rust and Cargo installed, run the following commands.

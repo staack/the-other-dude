@@ -58,7 +58,7 @@ Tenant isolation combines application authorization and PostgreSQL row-level sec
 | `viewer` | Tenant | Read-only access to devices, metrics, and dashboards |
 
 - RBAC is enforced at both the API middleware layer and database level.
-- API keys inherit the `operator` permission level and are scoped to a single tenant.
+- API keys require [explicit scopes](9.15/api-key-routes.md) and belong to one tenant. Personal and administrative routes require user sessions.
 - API key tokens use the `mktp_` prefix and are stored as SHA-256 hashes (the plaintext token is shown once at creation and never stored).
 
 ## Internal Certificate Authority
@@ -151,7 +151,7 @@ Account deletion clears the user link, encrypted audit details and selected name
 | Device metrics | 90 days | Purged by TimescaleDB retention policy |
 | Configuration backups | Indefinite | Stored in git repositories on your server |
 | Audit logs | Indefinite | Account deletion removes selected fields. See [Audit Trail](#audit-trail). |
-| API keys | Until revoked | Cascade-deleted with user account |
+| API keys | Until expiry or revocation | Cascade-deleted with user account |
 | Encrypted key material | Until user deleted | Cascade-deleted with user account |
 | Session JWTs | 15 min / 7 days by default | Redis stores a revocation timestamp for at least seven days on logout |
 | Password reset tokens | 30 minutes | Auto-expire |

@@ -14,8 +14,9 @@ import uuid
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.middleware.rbac import require_scope
 from app.database import get_db
-from app.middleware.rbac import require_operator_or_above, require_tenant_admin_or_above
+from app.middleware.rbac import require_min_role, require_tenant_admin_or_above
 from app.middleware.tenant_context import CurrentUser, get_current_user
 from app.routers.devices import _check_tenant_access
 from app.schemas.device import DeviceTagCreate, DeviceTagResponse, DeviceTagUpdate
@@ -28,6 +29,7 @@ router = APIRouter(tags=["device-tags"])
     "/tenants/{tenant_id}/device-tags",
     response_model=list[DeviceTagResponse],
     summary="List device tags",
+    dependencies=[require_scope("devices:read")],
 )
 async def list_tags(
     tenant_id: uuid.UUID,
@@ -44,7 +46,7 @@ async def list_tags(
     response_model=DeviceTagResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a device tag",
-    dependencies=[Depends(require_operator_or_above)],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 async def create_tag(
     tenant_id: uuid.UUID,
@@ -61,7 +63,7 @@ async def create_tag(
     "/tenants/{tenant_id}/device-tags/{tag_id}",
     response_model=DeviceTagResponse,
     summary="Update a device tag",
-    dependencies=[Depends(require_operator_or_above)],
+    dependencies=[Depends(require_min_role("operator")), require_scope("devices:write")],
 )
 async def update_tag(
     tenant_id: uuid.UUID,

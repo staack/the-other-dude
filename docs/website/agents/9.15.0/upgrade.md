@@ -2,6 +2,9 @@ The Other Dude 9.15.0 — Upgrade an existing installation
 
 Use the official guide at https://theotherdude.net/docs.html#updating-tod and the matching tagged repository at https://github.com/staack/the-other-dude/blob/v9.15.0/docs/DEPLOYMENT.md. Confirm the intended host and organization where applicable. Ask for missing scope before making changes.
 
+Use approved host access. A TOD API key cannot administer the server. Ask the system administrator to check upgrade readiness.
+See https://theotherdude.net/docs.html#ai-agent-access for authorization boundaries.
+
 1. Identify the actual version, Compose project, overrides, storage and installation path. Confirm the maintenance window, restore procedure and rollback point. Never run fresh setup on an existing site.
 2. Follow docs/DEPLOYMENT.md for the source version. Keep original images and configuration. Back up PostgreSQL, Git, OpenBao, keys and protected environment together. Verify integrity and isolated recovery before proceeding. Stop if recovery is uncertain.
 3. Use verified v9.15.0 sources and matching image tags. Follow the storage migration for older releases. Stop old application writers. Run the documented migration job through schema 047 before starting the API and poller. Preserve volumes and identity.

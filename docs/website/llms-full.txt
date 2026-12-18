@@ -79,7 +79,7 @@ The wizard writes .env.prod and starts the application services. Retrieve the ge
 
 Choose a task, review its scope and copy the instructions into your assistant. Supply the host and organization separately. Keep passwords, keys and database exports out of chat. Copying text runs nothing.
 
-[https://theotherdude.net/agents/index.html] All tasks · [https://theotherdude.net/llms.txt] Documentation index · [https://theotherdude.net/llms-full.txt] Full text manual
+[https://theotherdude.net/docs.html#ai-agent-access] Set up AI Agent Access · [https://theotherdude.net/agents/index.html] All tasks · [https://theotherdude.net/llms.txt] Documentation index · [https://theotherdude.net/llms-full.txt] Full text manual
 
 ### Environment Profiles
 
@@ -838,7 +838,7 @@ TOD uses a collapsible sidebar with four sections. Press [ to toggle the sidebar
 
  | Organizations | Create and manage tenants for multi-tenant MSP operation. Each tenant has isolated data via PostgreSQL row-level security.
 
- | API Keys | Generate and manage programmatic access tokens (prefixed mktp_) with operator-level permissions.
+ | API Keys | Generate and manage programmatic access tokens (prefixed mktp_) with organization-specific scopes.
 
  | Settings | System configuration and profile settings.
 
@@ -1162,7 +1162,7 @@ TOD stores its application data on your infrastructure. Some features send reque
 
  | Audit logs | Indefinite | Anonymized on account deletion
 
- | API keys | Until revoked | Cascade-deleted with user account
+ | API keys | Until expiry or revocation | Cascade-deleted with user account
 
  | Encrypted key material | Until user deleted | Cascade-deleted with user account
 
@@ -1258,7 +1258,7 @@ The Go poller decrypts credentials at runtime via the Transit API, with an LRU c
 
 - RBAC is enforced at both the API middleware layer and database level.
 
-- API keys inherit the operator permission level and are scoped to a single tenant.
+- API keys work only on [https://theotherdude.net/docs.html#ai-agent-access] explicitly scoped routes for one organization.
 
 - API key tokens use the mktp_ prefix and are stored as SHA-256 hashes (the plaintext token is shown once at creation and never stored).
 
@@ -1279,6 +1279,66 @@ TOD includes a per-tenant Internal Certificate Authority for managing TLS certif
 - Plain API is a separate setting. TLS failure never triggers a retry with your credentials over plaintext. A probe may suggest Plain. The saved mode is visible on the device detail page, where you can switch back to TLS. Selecting Plain-Text there requires confirmation.
 
 - Key protection: CA private keys are encrypted with AES-256-GCM before database storage.
+
+## AI Agent Access
+
+Give each agent a separate, expiring API key for one organization and purpose. A key authenticates the agent to TOD. A credential profile authenticates TOD to a device. The agent can use an approved profile ID without seeing a router password.
+
+### Create and store a key
+
+- As an organization or system administrator, select the organization. Open Settings → Integrations → API Keys at /settings/api-keys.
+
+- Name the key for the task and operator, select only the scopes below, choose a future expiry and select Create Key. The full mktp_ value appears once. TOD retains a hash and identifying prefix.
+
+- Store it directly in a secret manager or a file readable only by the agent account (mode 0600). Give the agent the secret reference, verified HTTPS origin and organization UUID. Never paste a key into a prompt, command line, URL or ticket.
+
+- Use Authorization: Bearer <key> over verified HTTPS. Send no browser cookies. Do not forward the header to another origin. If access fails, stop and check the key instead of switching to an administrator login.
+
+### Which scopes does the task need?
+
+Read and write permissions are independent. Scopes cover the whole organization. They cannot restrict a key to a list of routers or a single credential profile. A task’s approved targets still apply.
+
+ | Task | Minimum access
+
+ | Review inventory, profiles, metrics or saved Dude maps | devices:read
+
+ | Enroll devices using known profile and target IDs | devices:write. Add devices:read to find profiles, check duplicates and verify polling. Write also covers discovery and inventory edits.
+
+ | Inspect alerts or notification channels | alerts:read
+
+ | Acknowledge, silence or change alerts, or test a channel | alerts:write. Add alerts:read to verify the result. Write also permits rule and channel deletion.
+
+ | Inspect configuration history or retrieve router backups | config:read. This can expose sensitive configuration and binary backups.
+
+ | Trigger a router backup or change configuration | config:write. This also permits restore, template pushes and editor operations.
+
+ | Check firmware status or manage upgrades | firmware:write includes changes. There is no separate firmware read scope.
+
+ | Read-only terminal gateway | devices:read and alerts:read. The operator connects with an SSH key.
+
+Check the [https://github.com/staack/the-other-dude/blob/v9.15.0/docs/9.15/api-key-routes.md] method and scope list. In 9.15, previously unscoped protected routes require a user session unless listed. Device deletion, credential management, Dude layout preview and replacement, browser SSH, WinBox, VPN, key management and System Health require an authorized person. Host installation, proxy configuration and local conversion do not use TOD keys.
+
+### Example · Enroll one router using a saved profile
+
+Use GET /api/tenants/{tenant_id}/devices to review inventory and GET /api/tenants/{tenant_id}/credential-profiles to find the approved profile. Match the profile type to the device. Replace the example UUID, address and name before submitting. Enrollment can contact the target.
+
+POST /api/tenants/{tenant_id}/devices/bulk
+Authorization: Bearer <key supplied by secret manager>
+Content-Type: application/json
+
+{
+  "credential_profile_id": "00000000-0000-4000-8000-000000000001",
+  "device_type": "routeros",
+  "devices": [{"hostname": "Ridge AP", "ip_address": "192.0.2.12"}]
+}
+
+Read every entry in results. A successful HTTP response can include failed devices. Check each successful device ID against GET /api/tenants/{tenant_id}/devices/{device_id} and verify new readings over multiple polls. Avoid resubmitting successful rows.
+
+### Verify, rotate and revoke
+
+Use a read operation covered by the key before making changes. A 401 can mean missing, invalid, expired or revoked credentials. A 403 can mean the wrong organization, a missing scope or an operation requiring a user session. Check the intended origin and task permissions. Never request all scopes as a workaround.
+
+Review last use in API Keys. To rotate, create and verify a replacement, switch the agent’s secret reference, then revoke the old key. Revoke one-time keys after the task and exposed keys immediately. Disabling the issuing account also stops its keys from authenticating.
 
 ## API Endpoints
 
@@ -1338,7 +1398,7 @@ All API routes are mounted under the /api prefix.
 
  | Reports | /api/reports/* | PDF (Jinja2 + WeasyPrint) and CSV exports
 
- | API Keys | /api/api-keys/* | API key CRUD
+ | API Keys | /api/tenants/{tenant_id}/api-keys | List, create and revoke keys
 
  | Maintenance Windows | /api/maintenance-windows/* | Scheduled maintenance window management
 
@@ -1374,13 +1434,7 @@ Default lifetimes are 15 minutes for access tokens and 7 days for refresh tokens
 
 ### API Key Authentication
 
-- Create API keys in Admin > API Keys
-
-- Use header: X-API-Key: mktp_<key>
-
-- Keys have operator-level RBAC permissions
-
-- Prefix: mktp_, stored as SHA-256 hash
+Use Authorization: Bearer <key> with a scoped organization key over HTTPS. See [https://theotherdude.net/docs.html#ai-agent-access] AI Agent Access for creation, permissions and revocation.
 
 ### Rate Limiting
 
@@ -2837,9 +2891,159 @@ The platform is self-hosted, and the full source is published under the BSL 1.1 
 
 - [https://github.com/staack/the-other-dude] View on GitHub
 
+# API key permissions in TOD 9.15
+
+Use the [agent access guide](../API.md#ai-agent-access) before issuing a key. Only the operations below accept an API key as authorization. Supply the organization UUID of the key for `{tenant_id}`. Other identifiers must belong to that organization. Read and write scopes are independent. Some reads, including firmware status and restore previews, require additional care because of the data returned.
+
+## alerts:read
+
+- `GET /api/tenants/{tenant_id}/alert-events/count`
+- `GET /api/tenants/{tenant_id}/alert-rules`
+- `GET /api/tenants/{tenant_id}/alerts/active-count`
+- `GET /api/tenants/{tenant_id}/alerts`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/alerts`
+- `GET /api/tenants/{tenant_id}/notification-channels`
+- `GET /api/tenants/{tenant_id}/sites/{site_id}/alert-events`
+- `GET /api/tenants/{tenant_id}/sites/{site_id}/alert-rules/{rule_id}`
+- `GET /api/tenants/{tenant_id}/sites/{site_id}/alert-rules`
+
+## alerts:write
+
+- `DELETE /api/tenants/{tenant_id}/alert-rules/{rule_id}`
+- `DELETE /api/tenants/{tenant_id}/notification-channels/{channel_id}`
+- `DELETE /api/tenants/{tenant_id}/sites/{site_id}/alert-rules/{rule_id}`
+- `PATCH /api/tenants/{tenant_id}/alert-rules/{rule_id}/toggle`
+- `POST /api/tenants/{tenant_id}/alert-events/{event_id}/resolve`
+- `POST /api/tenants/{tenant_id}/alert-rules`
+- `POST /api/tenants/{tenant_id}/alerts/{alert_id}/acknowledge`
+- `POST /api/tenants/{tenant_id}/alerts/{alert_id}/silence`
+- `POST /api/tenants/{tenant_id}/notification-channels/test-smtp`
+- `POST /api/tenants/{tenant_id}/notification-channels/{channel_id}/test`
+- `POST /api/tenants/{tenant_id}/notification-channels`
+- `POST /api/tenants/{tenant_id}/sites/{site_id}/alert-rules`
+- `PUT /api/tenants/{tenant_id}/alert-rules/{rule_id}`
+- `PUT /api/tenants/{tenant_id}/notification-channels/{channel_id}`
+- `PUT /api/tenants/{tenant_id}/sites/{site_id}/alert-rules/{rule_id}`
+
+## config:read
+
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/config-editor/browse`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/config-history`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/config/backups/{commit_sha}/binary`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/config/backups/{commit_sha}/export`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/config/backups`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/config/schedules`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/config/{snapshot_id}/diff`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/config/{snapshot_id}`
+- `GET /api/tenants/{tenant_id}/templates/push-status/{rollout_id}`
+- `GET /api/tenants/{tenant_id}/templates/{template_id}`
+- `GET /api/tenants/{tenant_id}/templates`
+- `POST /api/tenants/{tenant_id}/devices/{device_id}/config/preview-restore`
+- `POST /api/tenants/{tenant_id}/templates/{template_id}/preview`
+
+## config:write
+
+- `DELETE /api/tenants/{tenant_id}/templates/{template_id}`
+- `POST /api/tenants/{tenant_id}/devices/{device_id}/config-editor/add`
+- `POST /api/tenants/{tenant_id}/devices/{device_id}/config-editor/execute`
+- `POST /api/tenants/{tenant_id}/devices/{device_id}/config-editor/remove`
+- `POST /api/tenants/{tenant_id}/devices/{device_id}/config-editor/set`
+- `POST /api/tenants/{tenant_id}/devices/{device_id}/config-snapshot/trigger`
+- `POST /api/tenants/{tenant_id}/devices/{device_id}/config/backups`
+- `POST /api/tenants/{tenant_id}/devices/{device_id}/config/checkpoint`
+- `POST /api/tenants/{tenant_id}/devices/{device_id}/config/emergency-rollback`
+- `POST /api/tenants/{tenant_id}/devices/{device_id}/config/restore`
+- `POST /api/tenants/{tenant_id}/templates/{template_id}/push`
+- `POST /api/tenants/{tenant_id}/templates`
+- `PUT /api/tenants/{tenant_id}/devices/{device_id}/config/schedules`
+- `PUT /api/tenants/{tenant_id}/templates/{template_id}`
+
+## devices:read
+
+- `GET /api/tenants/{tenant_id}/credential-profiles/{profile_id}/devices`
+- `GET /api/tenants/{tenant_id}/credential-profiles/{profile_id}`
+- `GET /api/tenants/{tenant_id}/credential-profiles`
+- `GET /api/tenants/{tenant_id}/device-groups`
+- `GET /api/tenants/{tenant_id}/device-tags`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/clients`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/links`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/metrics/health`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/metrics/interfaces/list`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/metrics/interfaces`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/metrics/snmp/names`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/metrics/snmp`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/metrics/sparkline`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/metrics/wireless/latest`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/metrics/wireless`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/registrations`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/rf-stats`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/signal-history`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/unknown-clients`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}`
+- `GET /api/tenants/{tenant_id}/devices`
+- `GET /api/tenants/{tenant_id}/dude/bindings`
+- `GET /api/tenants/{tenant_id}/dude`
+- `GET /api/tenants/{tenant_id}/events`
+- `GET /api/tenants/{tenant_id}/fleet/summary`
+- `GET /api/tenants/{tenant_id}/fleet/wireless-issues`
+- `GET /api/tenants/{tenant_id}/links`
+- `GET /api/tenants/{tenant_id}/sites/{site_id}/links`
+- `GET /api/tenants/{tenant_id}/sites/{site_id}/sectors`
+- `GET /api/tenants/{tenant_id}/sites/{site_id}`
+- `GET /api/tenants/{tenant_id}/sites`
+- `GET /api/tenants/{tenant_id}/snmp-profiles/{profile_id}`
+- `GET /api/tenants/{tenant_id}/snmp-profiles`
+- `GET /api/tenants/{tenant_id}/topology`
+
+## devices:write
+
+- `DELETE /api/tenants/{tenant_id}/devices/{device_id}/groups/{group_id}`
+- `DELETE /api/tenants/{tenant_id}/devices/{device_id}/tags/{tag_id}`
+- `DELETE /api/tenants/{tenant_id}/sites/{site_id}/devices/{device_id}`
+- `POST /api/tenants/{tenant_id}/device-groups`
+- `POST /api/tenants/{tenant_id}/device-tags`
+- `POST /api/tenants/{tenant_id}/devices/bulk-add`
+- `POST /api/tenants/{tenant_id}/devices/bulk`
+- `POST /api/tenants/{tenant_id}/devices/scan`
+- `POST /api/tenants/{tenant_id}/devices/{device_id}/groups/{group_id}`
+- `POST /api/tenants/{tenant_id}/devices/{device_id}/tags/{tag_id}`
+- `POST /api/tenants/{tenant_id}/devices/{device_id}/test-connection`
+- `POST /api/tenants/{tenant_id}/devices`
+- `POST /api/tenants/{tenant_id}/sites/{site_id}/devices/bulk-assign`
+- `POST /api/tenants/{tenant_id}/sites/{site_id}/devices/{device_id}`
+- `POST /api/tenants/{tenant_id}/sites/{site_id}/sectors`
+- `POST /api/tenants/{tenant_id}/sites`
+- `PUT /api/tenants/{tenant_id}/device-groups/{group_id}`
+- `PUT /api/tenants/{tenant_id}/device-tags/{tag_id}`
+- `PUT /api/tenants/{tenant_id}/devices/{device_id}/sector`
+- `PUT /api/tenants/{tenant_id}/devices/{device_id}`
+- `PUT /api/tenants/{tenant_id}/sites/{site_id}/sectors/{sector_id}`
+- `PUT /api/tenants/{tenant_id}/sites/{site_id}`
+
+## firmware:write
+
+- `GET /api/firmware/versions`
+- `GET /api/tenants/{tenant_id}/firmware/overview`
+- `GET /api/tenants/{tenant_id}/firmware/rollouts/{rollout_group_id}`
+- `GET /api/tenants/{tenant_id}/firmware/upgrades/{job_id}`
+- `GET /api/tenants/{tenant_id}/firmware/upgrades`
+- `PATCH /api/tenants/{tenant_id}/device-groups/{group_id}/preferred-channel`
+- `PATCH /api/tenants/{tenant_id}/devices/{device_id}/preferred-channel`
+- `POST /api/tenants/{tenant_id}/firmware/mass-upgrade`
+- `POST /api/tenants/{tenant_id}/firmware/rollouts/{rollout_group_id}/abort`
+- `POST /api/tenants/{tenant_id}/firmware/rollouts/{rollout_group_id}/resume`
+- `POST /api/tenants/{tenant_id}/firmware/upgrade`
+- `POST /api/tenants/{tenant_id}/firmware/upgrades/{job_id}/cancel`
+- `POST /api/tenants/{tenant_id}/firmware/upgrades/{job_id}/retry`
+
+
 # TOD 9.15 setup guide
 
 [View the illustrated walkthrough](screenshots.md). Use a test organization and synthetic inventory. The [roadmap](../ROADMAP.md) lists features still in development. Run the standard backend migration through schema 047 for stored Dude imports and VPN monitoring. Build the frontend from this branch to see the new controls.
+
+## AI Agent Access
+
+Use [scoped keys](../API.md#ai-agent-access) for authorized automation. Check [the complete method list](api-key-routes.md) for changes before upgrading. Protected routes without a listed scope require a user session. Review existing write grants, particularly enrollment and inventory edits with `devices:write`.
 
 ## Build the terminal tools
 

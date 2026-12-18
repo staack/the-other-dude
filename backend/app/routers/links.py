@@ -15,6 +15,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.middleware.rbac import require_scope
 from app.database import get_db
 from app.middleware.tenant_context import CurrentUser, get_current_user
 from app.routers.devices import _check_tenant_access
@@ -33,6 +34,7 @@ router = APIRouter(tags=["links"])
     "/tenants/{tenant_id}/links",
     response_model=LinkListResponse,
     summary="List wireless links",
+    dependencies=[require_scope("devices:read")],
 )
 async def list_links(
     tenant_id: uuid.UUID,
@@ -54,6 +56,7 @@ async def list_links(
     "/tenants/{tenant_id}/devices/{device_id}/links",
     response_model=LinkListResponse,
     summary="List device links",
+    dependencies=[require_scope("devices:read")],
 )
 async def list_device_links(
     tenant_id: uuid.UUID,
@@ -70,6 +73,7 @@ async def list_device_links(
     "/tenants/{tenant_id}/sites/{site_id}/links",
     response_model=LinkListResponse,
     summary="List site links",
+    dependencies=[require_scope("devices:read")],
 )
 async def list_site_links(
     tenant_id: uuid.UUID,
@@ -86,6 +90,7 @@ async def list_site_links(
     "/tenants/{tenant_id}/devices/{device_id}/registrations",
     response_model=RegistrationListResponse,
     summary="List device wireless registrations",
+    dependencies=[require_scope("devices:read")],
 )
 async def list_device_registrations(
     tenant_id: uuid.UUID,
@@ -104,6 +109,7 @@ async def list_device_registrations(
     "/tenants/{tenant_id}/devices/{device_id}/rf-stats",
     response_model=RFStatsListResponse,
     summary="List device RF monitor stats",
+    dependencies=[require_scope("devices:read")],
 )
 async def list_device_rf_stats(
     tenant_id: uuid.UUID,
@@ -120,6 +126,7 @@ async def list_device_rf_stats(
     "/tenants/{tenant_id}/devices/{device_id}/unknown-clients",
     response_model=UnknownClientListResponse,
     summary="List unknown wireless clients",
+    dependencies=[require_scope("devices:read")],
 )
 async def list_unknown_clients(
     tenant_id: uuid.UUID,

@@ -2,6 +2,8 @@
 
 > Self-hosted MikroTik fleet management. Check the installed release and operator authorization before using a task.
 
+- [AI Agent Access](https://theotherdude.net/docs.html#ai-agent-access)
+- [API key permissions by route](https://github.com/staack/the-other-dude/blob/v9.15.0/docs/9.15/api-key-routes.md)
 - [Manual](https://theotherdude.net/docs.html)
 - [Full manual and task guides](https://theotherdude.net/llms-full.txt)
 - [Agent tasks](https://theotherdude.net/agents/)

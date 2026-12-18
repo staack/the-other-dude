@@ -564,3 +564,44 @@ class TestEvaluatorChannelTenant:
         channels = await alert_evaluator._get_channels_for_rule(str(rule_id))
 
         assert channels == []
+
+
+async def test_agent_key_enrollment_and_revocation(
+    client, auth_headers_factory, admin_engine, admin_session, monkeypatch
+):
+    """One real profile-based enrollment, with no router, key or network credentials."""
+    from app.models.credential_profile import CredentialProfile
+    from app.services import api_key_service
+
+    _bind_session_factory(monkeypatch, api_key_service, admin_engine)
+    auth = await auth_headers_factory(admin_session, role="tenant_admin")
+    tid = uuid.UUID(auth["tenant_id"])
+    profile = CredentialProfile(
+        id=uuid.uuid4(), tenant_id=tid, name="Test read-only", credential_type="snmp_v2c"
+    )
+    admin_session.add(profile)
+    pid = str(profile.id)
+    await admin_session.commit()
+    grant = await api_key_service.create_api_key(
+        admin_session, tid, uuid.UUID(auth["user_id"]), "fixture", ["devices:read", "devices:write"]
+    )
+    headers = {"Authorization": "Bearer " + grant["key"]}
+    base = f"/api/tenants/{tid}"
+    assert (await client.get(base + "/credential-profiles", headers=headers)).status_code == 200
+    body = {
+        "credential_profile_id": pid,
+        "device_type": "snmp",
+        "devices": [{"ip_address": "192.0.2.12", "hostname": "demo-ap"}],
+    }
+    response = await client.post(base + "/devices/bulk", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    assert response.json()["succeeded"] == 1, response.text
+    did = response.json()["results"][0]["device_id"]
+    assert (await client.get(base + "/devices/" + did, headers=headers)).status_code == 200
+    assert (await client.delete(base + "/devices/" + did, headers=headers)).status_code == 403
+    assert (
+        await client.get(f"/api/tenants/{uuid.uuid4()}/devices", headers=headers)
+    ).status_code == 403
+    assert (await client.get(base + "/alerts", headers=headers)).status_code == 403
+    assert await api_key_service.revoke_api_key(admin_session, tid, grant["id"])
+    assert (await client.get(base + "/devices", headers=headers)).status_code == 401
