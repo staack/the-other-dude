@@ -64,7 +64,6 @@ async def snmp_discover(
     Returns:
         {"sys_object_id": str, "sys_descr": str, "sys_name": str, "error": str|None}
     """
-    nc = await _get_nats()
 
     payload: dict[str, Any] = {
         "ip_address": ip_address,
@@ -94,6 +93,7 @@ async def snmp_discover(
         payload["priv_passphrase"] = priv_passphrase
 
     try:
+        nc = await _get_nats()
         reply = await nc.request(
             "device.discover.snmp",
             json.dumps(payload).encode(),
@@ -103,8 +103,10 @@ async def snmp_discover(
     except nats.errors.TimeoutError:
         return {"error": "Device unreachable or SNMP timeout"}
     except Exception as exc:
-        logger.error("SNMP discovery NATS request failed for %s: %s", ip_address, exc)
-        return {"error": str(exc)}
+        logger.error(
+            "SNMP discovery NATS request failed for %s: %s", ip_address, type(exc).__name__
+        )
+        return {"error": "Could not communicate with the poller"}
 
 
 async def close() -> None:

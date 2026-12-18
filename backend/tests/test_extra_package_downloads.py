@@ -246,7 +246,9 @@ async def test_extra_package_failure_never_uploads_or_reboots(monkeypatch, upgra
         "routeros|7.16.1|false|false|\ncontainer|7.16.1|false|false|\n"
     )
     monkeypatch.setattr(
-        firmware, "download_extra_packages", AsyncMock(side_effect=ValueError("missing container"))
+        firmware,
+        "download_extra_packages",
+        AsyncMock(side_effect=firmware.FirmwareInputError("missing container")),
     )
     await upgrade.start_upgrade("job")
     upgrade_mocks.sftp.open.assert_not_called()

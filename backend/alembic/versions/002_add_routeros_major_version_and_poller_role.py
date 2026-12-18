@@ -59,8 +59,13 @@ def upgrade() -> None:
     )
 
     # Get current database name dynamically (avoids hardcoding 'tod')
-    db_name = conn.execute(sa.text("SELECT current_database()")).scalar()
-    conn.execute(sa.text(f'GRANT CONNECT ON DATABASE "{db_name}" TO poller_user'))
+    conn.execute(
+        sa.text("""
+        DO $$ BEGIN
+            EXECUTE format('GRANT CONNECT ON DATABASE %I TO poller_user', current_database());
+        END $$;
+    """)
+    )
     conn.execute(sa.text("GRANT USAGE ON SCHEMA public TO poller_user"))
 
     # SELECT on devices only — poller needs to read encrypted_credentials
@@ -83,8 +88,13 @@ def downgrade() -> None:
         pass
 
     try:
-        db_name = conn.execute(sa.text("SELECT current_database()")).scalar()
-        conn.execute(sa.text(f'REVOKE CONNECT ON DATABASE "{db_name}" FROM poller_user'))
+        conn.execute(
+            sa.text("""
+        DO $$ BEGIN
+            EXECUTE format('REVOKE CONNECT ON DATABASE %I FROM poller_user', current_database());
+        END $$;
+    """)
+        )
     except Exception:
         pass
 

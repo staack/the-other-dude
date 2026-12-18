@@ -127,10 +127,12 @@ async def restore_config(
     )
     device = result.scalar_one_or_none()
     if device is None:
-        raise ValueError(f"Device {device_id!r} not found")
+        raise backup_service.BackupInputError(f"Device {device_id!r} not found")
 
     if not device.encrypted_credentials_transit and not device.encrypted_credentials:
-        raise ValueError(f"Device {device_id!r} has no stored credentials — cannot perform restore")
+        raise backup_service.BackupInputError(
+            f"Device {device_id!r} has no stored credentials — cannot perform restore"
+        )
 
     key = settings.get_encryption_key_bytes()
     from app.services.crypto import decrypt_credentials_hybrid
@@ -162,7 +164,7 @@ async def restore_config(
             db_session, tenant_id, device_id, commit_sha
         )
     except KeyError as exc:
-        raise ValueError(
+        raise backup_service.BackupInputError(
             f"Backup version {commit_sha!r} not found for device {device_id!r}"
         ) from exc
 
@@ -475,7 +477,7 @@ async def _check_reachability(ip: str, username: str, password: str, ssh_port: i
             logger.debug("Reachability check OK for %s: %r", ip, result.stdout[:50])
             return True
     except Exception as exc:
-        logger.info("Device %s unreachable after push: %s", ip, exc)
+        logger.info("Device %s unreachable after push: %s", ip, type(exc).__name__)
         return False
 
 

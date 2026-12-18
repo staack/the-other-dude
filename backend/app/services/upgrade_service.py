@@ -27,7 +27,7 @@ from sqlalchemy import text
 
 from app.database import AdminAsyncSessionLocal
 from app.services.event_publisher import publish_event
-from app.services.firmware_service import normalize_routeros_version
+from app.services.firmware_service import FirmwareInputError, normalize_routeros_version
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +35,16 @@ logger = logging.getLogger(__name__)
 _RECONNECT_TIMEOUT = 300  # 5 minutes
 _RECONNECT_POLL_INTERVAL = 15  # seconds
 _INITIAL_WAIT = 60  # Wait before first reconnect attempt (boot cycle)
+
+
+class _CleanupError(RuntimeError):
+    """Generated list of staging files requiring removal before reboot."""
+
+
+def _upgrade_reason(exc: Exception) -> str:
+    if isinstance(exc, (FirmwareInputError, _CleanupError)):
+        return str(exc)
+    return type(exc).__name__
 
 
 async def start_upgrade(job_id: str) -> None:
@@ -49,8 +59,10 @@ async def start_upgrade(job_id: str) -> None:
     try:
         await _run_upgrade(job_id)
     except Exception as exc:
-        logger.error("Uncaught exception in firmware upgrade %s: %s", job_id, exc, exc_info=True)
-        await _update_job(job_id, status="failed", error_message=f"Unexpected error: {exc}")
+        logger.error("Uncaught exception in firmware upgrade %s: %s", job_id, type(exc).__name__)
+        await _update_job(
+            job_id, status="failed", error_message="Unexpected firmware upgrade failure"
+        )
 
 
 async def _publish_upgrade_progress(
@@ -187,7 +199,7 @@ async def _run_upgrade(job_id: str) -> None:
         await _update_job(job_id, pre_upgrade_backup_sha=backup_sha)
         logger.info("Pre-upgrade backup complete: %s", backup_sha[:8])
     except Exception as backup_err:
-        logger.error("Pre-upgrade backup failed for %s: %s", hostname, backup_err)
+        logger.error("Pre-upgrade backup failed for %s: %s", hostname, type(backup_err).__name__)
         await _update_job(
             job_id,
             status="failed",
@@ -246,7 +258,7 @@ async def _run_upgrade(job_id: str) -> None:
         await _update_job(
             job_id,
             status="failed",
-            error_message=f"Failed to decrypt credentials: {cred_err}",
+            error_message=f"Failed to decrypt credentials: {type(cred_err).__name__}",
         )
         await _publish_upgrade_progress(
             tenant_id,
@@ -255,7 +267,7 @@ async def _run_upgrade(job_id: str) -> None:
             "failed",
             target_version,
             f"Failed to decrypt credentials for {hostname}",
-            error=str(cred_err),
+            error=type(cred_err).__name__,
         )
         return
 
@@ -267,7 +279,8 @@ async def _run_upgrade(job_id: str) -> None:
         )
         use_main, extra_names = _package_plan(installed_packages, architecture, target_version)
     except Exception as package_err:
-        message = f"Firmware package pre-flight failed: {package_err}"
+        reason = _upgrade_reason(package_err)
+        message = f"Firmware package pre-flight failed: {reason}"
         await _update_job(job_id, status="failed", error_message=message)
         await _publish_upgrade_progress(
             tenant_id,
@@ -294,11 +307,11 @@ async def _run_upgrade(job_id: str) -> None:
             )
         logger.info("Firmware package set cached: %s", npk_paths)
     except Exception as dl_err:
-        logger.error("Firmware download failed: %s", dl_err)
+        logger.error("Firmware download failed: %s", _upgrade_reason(dl_err))
         await _update_job(
             job_id,
             status="failed",
-            error_message=f"Firmware download failed: {dl_err}",
+            error_message=f"Firmware download failed: {_upgrade_reason(dl_err)}",
         )
         await _publish_upgrade_progress(
             tenant_id,
@@ -307,7 +320,7 @@ async def _run_upgrade(job_id: str) -> None:
             "failed",
             target_version,
             f"Firmware download failed for {hostname}",
-            error=str(dl_err),
+            error=_upgrade_reason(dl_err),
         )
         return
 
@@ -327,16 +340,16 @@ async def _run_upgrade(job_id: str) -> None:
             await _get_installed_packages(ip_address, ssh_username, ssh_password, **ssh_options)
             != installed_packages
         ):
-            raise ValueError(
+            raise FirmwareInputError(
                 "Installed package inventory changed during download; retry the upgrade"
             )
         await _upload_packages(ip_address, ssh_username, ssh_password, npk_paths, **ssh_options)
     except Exception as upload_err:
-        logger.error("NPK upload failed for %s: %s", hostname, upload_err)
+        logger.error("NPK upload failed for %s: %s", hostname, _upgrade_reason(upload_err))
         await _update_job(
             job_id,
             status="failed",
-            error_message=f"NPK upload failed: {upload_err}",
+            error_message=f"NPK upload failed: {_upgrade_reason(upload_err)}",
         )
         await _publish_upgrade_progress(
             tenant_id,
@@ -345,7 +358,7 @@ async def _run_upgrade(job_id: str) -> None:
             "failed",
             target_version,
             f"NPK upload failed for {hostname}",
-            error=str(upload_err),
+            error=_upgrade_reason(upload_err),
         )
         return
 
@@ -378,7 +391,9 @@ async def _run_upgrade(job_id: str) -> None:
     except Exception as reboot_err:
         # Device may drop connection during reboot — this is expected
         logger.info(
-            "Device %s dropped connection after reboot command (expected): %s", hostname, reboot_err
+            "Device %s dropped connection after reboot command (expected): %s",
+            hostname,
+            type(reboot_err).__name__,
         )
 
     # Step 8: Wait for reconnect
@@ -438,7 +453,7 @@ async def _run_upgrade(job_id: str) -> None:
                 if name not in actual_packages or actual_packages[name].version != target_version
             ]
             if mismatches:
-                raise ValueError(
+                raise FirmwareInputError(
                     "Installed packages did not reach the target release: " + ", ".join(mismatches)
                 )
             logger.info(
@@ -481,11 +496,13 @@ async def _run_upgrade(job_id: str) -> None:
                 error=f"Expected {target_version} but got {actual_version}",
             )
     except Exception as verify_err:
-        logger.error("Post-upgrade verification failed for %s: %s", hostname, verify_err)
+        logger.error(
+            "Post-upgrade verification failed for %s: %s", hostname, _upgrade_reason(verify_err)
+        )
         await _update_job(
             job_id,
             status="failed",
-            error_message=f"Post-upgrade verification failed: {verify_err}",
+            error_message=f"Post-upgrade verification failed: {_upgrade_reason(verify_err)}",
         )
         await _publish_upgrade_progress(
             tenant_id,
@@ -494,7 +511,7 @@ async def _run_upgrade(job_id: str) -> None:
             "failed",
             target_version,
             f"Post-upgrade verification failed for {hostname}",
-            error=str(verify_err),
+            error=_upgrade_reason(verify_err),
         )
 
 
@@ -695,6 +712,9 @@ async def _update_job(job_id: str, **kwargs) -> None:
     sets = []
     params: dict = {"job_id": job_id}
 
+    allowed = {"status", "started_at", "completed_at", "error_message", "pre_upgrade_backup_sha"}
+    if kwargs.keys() - allowed:
+        raise ValueError("Unsupported job update field")
     for key, value in kwargs.items():
         param_name = f"v_{key}"
         if value is None and key in ("error_message", "started_at", "completed_at"):
@@ -760,26 +780,28 @@ async def _get_installed_packages(
             continue
         fields = line.strip().split("|")
         if len(fields) != 5:
-            raise ValueError("Could not parse installed package inventory")
+            raise FirmwareInputError("Could not parse installed package inventory")
         name, version, available, bundled, scheduled = fields
         if (
             not re.fullmatch(r"[a-z][a-z0-9-]*", name)
             or available not in ("true", "false")
             or bundled not in ("true", "false", "unknown")
         ):
-            raise ValueError("Invalid installed package inventory")
+            raise FirmwareInputError("Invalid installed package inventory")
         if available == "true":
             continue
         if not normalize_routeros_version(version) or name in packages:
-            raise ValueError("Unknown or duplicate installed package")
+            raise FirmwareInputError("Unknown or duplicate installed package")
         if scheduled:
-            raise ValueError(f"Package {name} has a scheduled change; resolve it before upgrading")
+            raise FirmwareInputError(
+                f"Package {name} has a scheduled change; resolve it before upgrading"
+            )
         packages[name] = InstalledPackage(
             normalize_routeros_version(version),
             None if bundled == "unknown" else bundled == "true",
         )
     if not packages:
-        raise ValueError(
+        raise FirmwareInputError(
             "Could not determine installed packages; no files uploaded or reboot issued"
         )
     return packages
@@ -794,13 +816,15 @@ def _package_plan(
     main_names = {"routeros", f"routeros-{architecture}"}
     main = set(packages) & main_names
     if not main and "system" not in packages:
-        raise ValueError("Installed inventory has no RouterOS system package")
+        raise FirmwareInputError("Installed inventory has no RouterOS system package")
     for name, package in packages.items():
         _validate_package_target(architecture, package.version)
         if package.version.startswith("6.") and name not in main and package.bundled is None:
-            raise ValueError(f"Could not determine whether RouterOS 6 package {name} is bundled")
+            raise FirmwareInputError(
+                f"Could not determine whether RouterOS 6 package {name} is bundled"
+            )
     if any(p.version.split(".")[0] != target.split(".")[0] for p in packages.values()):
-        raise ValueError(
+        raise FirmwareInputError(
             "Package-layout migration across major releases requires the RouterOS updater"
         )
     current = packages[next(iter(main))].version if main else packages["system"].version
@@ -809,10 +833,12 @@ def _package_plan(
     current_minor = int(current.split(".")[1].split("rc")[0].split("beta")[0])
     target_minor = int(target.split(".")[1].split("rc")[0].split("beta")[0])
     if target.startswith("7.") and current_minor < 13 <= target_minor:
-        raise ValueError("The 7.13 wireless package migration requires the RouterOS updater")
+        raise FirmwareInputError(
+            "The 7.13 wireless package migration requires the RouterOS updater"
+        )
     extras = {name for name, p in packages.items() if name not in main and not p.bundled}
     if not main and any(p.bundled for p in packages.values()):
-        raise ValueError("Bundled packages have no matching main package")
+        raise FirmwareInputError("Bundled packages have no matching main package")
     return bool(main), extras
 
 
@@ -849,7 +875,7 @@ async def _upload_packages(
             try:
                 await sftp.mkdir(lock)
             except Exception as exc:
-                raise ValueError(
+                raise FirmwareInputError(
                     "Could not reserve the firmware staging directory; another upgrade may be "
                     "running, or a previous attempt needs cleanup"
                 ) from exc
@@ -858,7 +884,7 @@ async def _upload_packages(
             try:
                 existing = await sftp.listdir("/")
                 if any(name.endswith(".npk") for name in existing):
-                    raise ValueError(
+                    raise FirmwareInputError(
                         "Router already contains NPK files; remove or install them before upgrading"
                     )
                 for index, path in enumerate(paths):
@@ -871,7 +897,7 @@ async def _upload_packages(
                             while chunk := local.read(65536):
                                 await remote.write(chunk)
                     if (await sftp.stat(temporary)).size != source.stat().st_size:
-                        raise ValueError(f"Incomplete package upload: {source.name}")
+                        raise FirmwareInputError(f"Incomplete package upload: {source.name}")
                     staged.append((temporary, destination))
                 for temporary, destination in staged:
                     # The server may rename successfully before the connection
@@ -901,7 +927,7 @@ async def _upload_packages(
                 except Exception:
                     failures.append(lock)
                 if failures:
-                    raise RuntimeError(
+                    raise _CleanupError(
                         "Upload failed and cleanup was incomplete; remove these files before "
                         "rebooting: " + ", ".join(failures)
                     ) from exc

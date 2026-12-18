@@ -288,7 +288,8 @@ async def create_winbox_remote_session(
                 continue
             try:
                 sess = json.loads(raw)
-            except Exception:
+            except Exception as exc:
+                logger.debug("WinBox cached session decode failed (%s)", type(exc).__name__)
                 continue
             if (
                 sess.get("device_id") == str(device_id)
@@ -548,7 +549,8 @@ async def list_winbox_remote_sessions(
                 continue
             try:
                 sess = json.loads(raw)
-            except Exception:
+            except Exception as exc:
+                logger.debug("WinBox cached session decode failed (%s)", type(exc).__name__)
                 continue
             if sess.get("tenant_id") == str(tenant_id) and sess.get("device_id") == str(device_id):
                 sessions.append(
@@ -813,8 +815,8 @@ async def winbox_remote_ws_proxy(
     sess["last_client_connect_at"] = datetime.now(timezone.utc).isoformat()
     try:
         await _save_session_to_redis(str(session_id), sess)
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("WinBox connect timestamp update failed (%s)", type(exc).__name__)
 
     # Connect to worker Xpra WebSocket, carrying the browser's requested
     # subprotocol (the xpra HTML5 client speaks "binary"), then accept the
@@ -837,8 +839,8 @@ async def winbox_remote_ws_proxy(
                         await worker_ws.send(data)
                 except WebSocketDisconnect:
                     pass
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("WinBox browser relay failed (%s)", type(exc).__name__)
 
             async def worker_to_browser() -> None:
                 try:
@@ -847,8 +849,8 @@ async def winbox_remote_ws_proxy(
                             await websocket.send_bytes(message)
                         else:
                             await websocket.send_text(message)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("WinBox worker relay failed (%s)", type(exc).__name__)
 
             # Run both directions concurrently
             done, pending = await asyncio.wait(

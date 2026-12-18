@@ -49,7 +49,6 @@ async def execute_command(
     Returns:
         {"success": bool, "data": list[dict], "error": str|None}
     """
-    nc = await _get_nats()
     request = {
         "device_id": device_id,
         "command": command,
@@ -57,6 +56,7 @@ async def execute_command(
     }
 
     try:
+        nc = await _get_nats()
         reply = await nc.request(
             f"device.cmd.{device_id}",
             json.dumps(request).encode(),
@@ -70,8 +70,8 @@ async def execute_command(
             "error": "Device command timed out — device may be offline or unreachable",
         }
     except Exception as exc:
-        logger.error("NATS request failed for device %s: %s", device_id, exc)
-        return {"success": False, "data": [], "error": str(exc)}
+        logger.error("NATS request failed for device %s: %s", device_id, type(exc).__name__)
+        return {"success": False, "data": [], "error": "Could not communicate with the poller"}
 
 
 async def browse_menu(device_id: str, path: str) -> dict[str, Any]:

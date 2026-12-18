@@ -194,10 +194,11 @@ async def on_wireless_registration_for_links(msg) -> None:
                     WHERE ap_device_id = :ap_device_id
                       AND tenant_id = :tenant_id
                       AND state = 'down'
-                      AND last_seen < NOW() - INTERVAL ':stale_hours hours'
-                """.replace(":stale_hours", str(STALE_HOURS))
+                      AND last_seen < NOW() - make_interval(hours => :stale_hours)
+                """
                 ),
                 {
+                    "stale_hours": STALE_HOURS,
                     "ap_device_id": device_id,
                     "tenant_id": tenant_id,
                 },

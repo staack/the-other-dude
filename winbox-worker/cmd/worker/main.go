@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -233,7 +234,7 @@ func buildHandler(mgr *session.Manager, cfg session.Config, token string) http.H
 		req.Password = ""
 
 		if err != nil {
-			slog.Error("create session failed", "err", err)
+			slog.Error("create session failed", "error_type", fmt.Sprintf("%T", err))
 			switch {
 			case errors.Is(err, session.ErrCapacity):
 				writeJSON(w, http.StatusServiceUnavailable, session.ErrorResponse{
@@ -256,7 +257,7 @@ func buildHandler(mgr *session.Manager, cfg session.Config, token string) http.H
 	mux.HandleFunc("DELETE /sessions/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		if err := mgr.TerminateSession(id); err != nil {
-			writeJSON(w, http.StatusInternalServerError, session.ErrorResponse{Error: err.Error()})
+			writeJSON(w, http.StatusInternalServerError, session.ErrorResponse{Error: "session cleanup failed"})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "terminated"})

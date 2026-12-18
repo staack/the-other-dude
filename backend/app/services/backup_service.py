@@ -44,6 +44,10 @@ logger = logging.getLogger(__name__)
 _BACKUP_NAME = "portal-backup"
 
 
+class BackupInputError(ValueError):
+    """A local validation message safe to return to the operator."""
+
+
 def _ssh_client_keys(private_key: str) -> list:
     """Use only the stored key; never inherit keys from the API host."""
     if not private_key:
@@ -51,7 +55,7 @@ def _ssh_client_keys(private_key: str) -> list:
     try:
         return [asyncssh.import_private_key(private_key)]
     except Exception:
-        raise ValueError("Stored SSH private key could not be loaded") from None
+        raise BackupInputError("Stored SSH private key could not be loaded") from None
 
 
 async def _resolve_ssh_credentials(
@@ -79,7 +83,9 @@ async def _resolve_ssh_credentials(
         return profile
     if device or profile:
         return device or profile
-    raise ValueError("No stored SSH credentials; configure a device credential or SSH key profile")
+    raise BackupInputError(
+        "No stored SSH credentials; configure a device credential or SSH key profile"
+    )
 
 
 async def _backup_credentials(session: AsyncSession, device: Device) -> dict:
@@ -199,7 +205,7 @@ async def capture_binary_backup(
                 logger.warning(
                     "Failed to remove backup file from device %s: %s",
                     ip,
-                    cleanup_err,
+                    type(cleanup_err).__name__,
                 )
 
         return buf.getvalue()
@@ -312,7 +318,7 @@ async def run_backup(
 
         device = result.scalar_one_or_none()
         if device is None:
-            raise ValueError(f"Device {device_id!r} not found for tenant {tenant_id!r}")
+            raise BackupInputError(f"Device {device_id!r} not found for tenant {tenant_id!r}")
 
         # Cron jobs hold device IDs until the next schedule reload. Check the
         # current row before resolving credentials for a stale job.
@@ -381,7 +387,7 @@ async def run_backup(
                 logger.warning(
                     "Failed to compute line delta for device %s: %s",
                     device_id,
-                    delta_err,
+                    type(delta_err).__name__,
                 )
                 # Keep lines_added/lines_removed as None on error — non-fatal
         else:

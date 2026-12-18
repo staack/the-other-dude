@@ -127,9 +127,9 @@ async def _request(subject: str, payload: dict[str, Any], timeout: float) -> Pro
             tls_mode=str(payload.get("tls_mode", "")),
         )
     except Exception as exc:  # noqa: BLE001 -- any bus failure is "cannot ask"
-        logger.error("Device probe failed on %s: %s", subject, exc)
+        logger.error("Device probe failed on %s: %s", subject, type(exc).__name__)
         return ProbeOutcome.unavailable(
-            f"Could not reach the poller to run a connectivity probe: {exc}",
+            "Could not reach the poller to run a connectivity probe.",
             tls_mode=str(payload.get("tls_mode", "")),
         )
 

@@ -49,4 +49,4 @@ async def publish_event(subject: str, payload: dict[str, Any]) -> None:
         await js.publish(subject, json.dumps(payload).encode())
         logger.debug("Published event to %s", subject)
     except Exception as exc:
-        logger.warning("Failed to publish event to %s: %s", subject, exc)
+        logger.warning("Failed to publish event to %s: %s", subject, type(exc).__name__)

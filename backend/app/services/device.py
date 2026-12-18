@@ -310,9 +310,8 @@ async def validate_routeros_connectivity(
     # Degraded: the poller did not answer. Fall back to the weaker TCP check
     # rather than making onboarding impossible during a poller outage.
     logger.warning(
-        "Device probe unavailable for %s; falling back to a TCP reachability check: %s",
+        "Device probe unavailable for %s; falling back to a TCP reachability check",
         ip_address,
-        outcome.message,
     )
     await _require_tcp_reachable(ip_address, api_port, api_ssl_port)
     return outcome
@@ -370,9 +369,8 @@ async def evaluate_bulk_routeros_device(
             return BulkDeviceVerdict(rejection=reason, verified=False)
         logger.warning(
             "Device probe unavailable for %s during bulk import; "
-            "falling back to a TCP reachability check: %s",
+            "falling back to a TCP reachability check",
             ip_address,
-            outcome.message,
         )
     else:
         logger.warning(
@@ -992,7 +990,7 @@ async def bulk_add_with_profile(
             )
 
         except Exception as exc:
-            logger.warning("Bulk profile import failed for %s", entry.ip_address, exc_info=True)
+            logger.warning("Bulk profile import failed for %s", entry.ip_address)
             results.append(
                 BulkAddDeviceResult(
                     ip_address=entry.ip_address,

@@ -116,7 +116,7 @@ async def view_snapshot(
             session=db,
         )
     except Exception:
-        logger.exception("Failed to decrypt snapshot %s for device %s", snapshot_id, device_id)
+        logger.error("Failed to decrypt snapshot %s for device %s", snapshot_id, device_id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to decrypt snapshot content",

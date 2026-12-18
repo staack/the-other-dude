@@ -268,7 +268,7 @@ async def update_device(
                 ip_address=request.client.host if request.client else None,
             )
         except Exception:
-            logger.exception("Failed to audit a TLS downgrade for device %s", device_id)
+            logger.error("Failed to audit a TLS downgrade for device %s", device_id)
 
     return result
 

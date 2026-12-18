@@ -31,20 +31,24 @@ _MAX_PACKAGE_BYTES = 128 * 1024 * 1024
 _NPK_MAGIC = b"\x1e\xf1\xd0\xba"
 
 
+class FirmwareInputError(ValueError):
+    """Local validation failure with no raw network or provider response."""
+
+
 def _validate_package_target(architecture: str, version: str) -> tuple[str, str]:
     """Build cache components from known architectures and numeric version fields."""
     arch = next((name for name in _V7_ARCHITECTURES if name == architecture), None)
     if not arch or len(version) > 48:
-        raise ValueError("Unsupported RouterOS architecture or version")
+        raise FirmwareInputError("Unsupported RouterOS architecture or version")
     match = re.fullmatch(r"([67](?:\.[0-9]+)+)(?:(rc|beta)([0-9]+))?", version)
     if not match:
-        raise ValueError("Unsupported RouterOS version")
+        raise FirmwareInputError("Unsupported RouterOS version")
     release, stage, build = match.groups()
     canonical = ".".join(str(int(number)) for number in release.split("."))
     if stage:
         canonical += ("rc" if stage == "rc" else "beta") + str(int(build))
     if version != canonical:
-        raise ValueError("Noncanonical RouterOS version")
+        raise FirmwareInputError("Noncanonical RouterOS version")
     return arch, canonical
 
 
@@ -52,7 +56,7 @@ def _cache_directory(version: str) -> Path:
     root = Path(settings.FIRMWARE_CACHE_DIR).resolve()
     cache = root / version
     if cache.is_symlink() or cache.resolve().parent != root:
-        raise ValueError("Invalid firmware cache directory")
+        raise FirmwareInputError("Invalid firmware cache directory")
     cache.mkdir(parents=True, exist_ok=True)
     return cache
 
@@ -80,7 +84,7 @@ async def _download_to_cache(url: str, path: Path) -> None:
         or source.port not in (None, 443)
         or source.userinfo
     ):
-        raise ValueError("Invalid firmware source")
+        raise FirmwareInputError("Invalid firmware source")
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, suffix=".part") as output:
         temporary = Path(output.name)
         try:
@@ -91,11 +95,11 @@ async def _download_to_cache(url: str, path: Path) -> None:
                     async for chunk in response.aiter_bytes(chunk_size=65536):
                         size += len(chunk)
                         if size > _MAX_DOWNLOAD_BYTES:
-                            raise ValueError("Firmware download exceeds size limit")
+                            raise FirmwareInputError("Firmware download exceeds size limit")
                         output.write(chunk)
                     length = response.headers.get("content-length")
                     if not size or (length is not None and size != int(length)):
-                        raise ValueError("Incomplete firmware download")
+                        raise FirmwareInputError("Incomplete firmware download")
             output.close()
             temporary.replace(path)
         finally:
@@ -110,11 +114,11 @@ async def download_extra_packages(architecture: str, version: str, packages: set
     """
     architecture, version = _validate_package_target(architecture, version)
     if not packages or any(not re.fullmatch(r"[a-z][a-z0-9-]*", p) for p in packages):
-        raise ValueError("Invalid extra-package inventory")
+        raise FirmwareInputError("Invalid extra-package inventory")
     cache = _cache_directory(version)
     archive = cache / f"all_packages-{architecture}-{version}.zip"
     if archive.is_symlink():
-        raise ValueError("Invalid firmware cache archive")
+        raise FirmwareInputError("Invalid firmware cache archive")
     if not archive.exists():
         await _download_to_cache(
             f"https://download.mikrotik.com/routeros/{version}/{archive.name}", archive
@@ -126,13 +130,13 @@ async def download_extra_packages(architecture: str, version: str, packages: set
             names = bundle.namelist()
             missing = [name for name in filenames if names.count(name) != 1]
             if missing:
-                raise ValueError(
+                raise FirmwareInputError(
                     "Target release does not supply required packages: " + ", ".join(missing)
                 )
             for name in filenames:
                 info = bundle.getinfo(name)
                 if info.is_dir() or not 8 <= info.file_size <= _MAX_PACKAGE_BYTES:
-                    raise ValueError(f"Invalid package size: {name}")
+                    raise FirmwareInputError(f"Invalid package size: {name}")
                 with tempfile.NamedTemporaryFile(dir=cache, delete=False, suffix=".part") as output:
                     temporary = Path(output.name)
                     prepared.append((temporary, cache / name))
@@ -140,7 +144,7 @@ async def download_extra_packages(architecture: str, version: str, packages: set
                         while chunk := source.read(65536):
                             output.write(chunk)
                 if not _valid_npk(temporary):
-                    raise ValueError(f"Invalid NPK payload: {name}")
+                    raise FirmwareInputError(f"Invalid NPK payload: {name}")
         for temporary, destination in prepared:
             temporary.replace(destination)
     except (zipfile.BadZipFile, EOFError):
@@ -258,7 +262,7 @@ async def download_firmware(architecture: str, channel: str, version: str) -> st
     await _download_to_cache(npk_url, local_path)
     if not _valid_npk(local_path):
         local_path.unlink(missing_ok=True)
-        raise ValueError("Invalid main RouterOS NPK payload")
+        raise FirmwareInputError("Invalid main RouterOS NPK payload")
 
     file_size = local_path.stat().st_size
     logger.info("Firmware downloaded: %s (%d bytes)", local_path, file_size)

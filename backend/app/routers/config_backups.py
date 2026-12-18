@@ -169,7 +169,7 @@ async def trigger_backup(
             trigger_type="manual",
             db_session=db,
         )
-    except ValueError as exc:
+    except backup_service.BackupInputError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
@@ -179,11 +179,11 @@ async def trigger_backup(
             "Manual backup failed for device %s tenant %s: %s",
             device_id,
             tenant_id,
-            exc,
+            type(exc).__name__,
         )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Backup failed: {exc}",
+            detail="Backup failed.",
         ) from exc
 
     return result
@@ -218,7 +218,7 @@ async def create_checkpoint(
             trigger_type="checkpoint",
             db_session=db,
         )
-    except ValueError as exc:
+    except backup_service.BackupInputError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
@@ -228,11 +228,11 @@ async def create_checkpoint(
             "Checkpoint backup failed for device %s tenant %s: %s",
             device_id,
             tenant_id,
-            exc,
+            type(exc).__name__,
         )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Checkpoint failed: {exc}",
+            detail="Checkpoint failed.",
         ) from exc
 
     return result
@@ -429,7 +429,7 @@ async def restore_config_endpoint(
             commit_sha=body.commit_sha,
             db_session=db,
         )
-    except ValueError as exc:
+    except backup_service.BackupInputError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
@@ -440,11 +440,11 @@ async def restore_config_endpoint(
             device_id,
             tenant_id,
             body.commit_sha,
-            exc,
+            type(exc).__name__,
         )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Restore failed: {exc}",
+            detail="Restore failed.",
         ) from exc
 
     return result
@@ -496,7 +496,7 @@ async def emergency_rollback(
             commit_sha=backup.commit_sha,
             db_session=db,
         )
-    except ValueError as exc:
+    except backup_service.BackupInputError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
@@ -506,11 +506,11 @@ async def emergency_rollback(
             "Emergency rollback failed for device %s tenant %s: %s",
             device_id,
             tenant_id,
-            exc,
+            type(exc).__name__,
         )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Emergency rollback failed: {exc}",
+            detail="Emergency rollback failed.",
         ) from exc
 
     return {
@@ -731,11 +731,11 @@ async def trigger_config_snapshot(
         logger.error(
             "NATS request failed for config snapshot trigger device %s: %s",
             device_id,
-            exc,
+            type(exc).__name__,
         )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Failed to communicate with poller: {exc}",
+            detail="Failed to communicate with poller.",
         ) from exc
 
     reply_data = json.loads(reply.data)

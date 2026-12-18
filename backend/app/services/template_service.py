@@ -144,8 +144,7 @@ async def push_to_devices(rollout_id: str) -> dict:
         logger.error(
             "Uncaught exception in template push rollout %s: %s",
             rollout_id,
-            exc,
-            exc_info=True,
+            type(exc).__name__,
         )
         return {"completed": 0, "failed": 1, "pending": 0}
 
@@ -237,10 +236,11 @@ async def push_single_device(job_id: str) -> None:
         logger.error(
             "Uncaught exception in template push job %s: %s",
             job_id,
-            exc,
-            exc_info=True,
+            type(exc).__name__,
         )
-        await _update_job(job_id, status="failed", error_message=f"Unexpected error: {exc}")
+        await _update_job(
+            job_id, status="failed", error_message=f"Unexpected error: {type(exc).__name__}"
+        )
 
 
 async def _run_single_push(job_id: str) -> None:
@@ -305,7 +305,7 @@ async def _run_single_push(job_id: str) -> None:
         await _update_job(
             job_id,
             status="failed",
-            error_message=f"Failed to decrypt credentials: {cred_err}",
+            error_message=f"Failed to decrypt credentials: {type(cred_err).__name__}",
         )
         return
 
@@ -323,11 +323,11 @@ async def _run_single_push(job_id: str) -> None:
         await _update_job(job_id, pre_push_backup_sha=backup_sha)
         logger.info("Pre-push backup complete: %s", backup_sha[:8])
     except Exception as backup_err:
-        logger.error("Pre-push backup failed for %s: %s", hostname, backup_err)
+        logger.error("Pre-push backup failed for %s: %s", hostname, type(backup_err).__name__)
         await _update_job(
             job_id,
             status="failed",
-            error_message=f"Pre-push backup failed: {backup_err}",
+            error_message=f"Pre-push backup failed: {type(backup_err).__name__}",
         )
         return
 
@@ -399,12 +399,12 @@ async def _run_single_push(job_id: str) -> None:
             "SSH push phase failed for device %s (%s): %s",
             hostname,
             ip_address,
-            push_err,
+            type(push_err).__name__,
         )
         await _update_job(
             job_id,
             status="failed",
-            error_message=f"Config push failed during SSH phase: {push_err}",
+            error_message=f"Config push failed during SSH phase: {type(push_err).__name__}",
         )
         return
 
@@ -446,7 +446,7 @@ async def _run_single_push(job_id: str) -> None:
             logger.warning(
                 "Failed to clean up push artefacts on device %s: %s",
                 hostname,
-                cleanup_err,
+                type(cleanup_err).__name__,
             )
 
         await _update_job(
@@ -490,7 +490,7 @@ async def _check_reachability(ip: str, username: str, password: str) -> bool:
             logger.debug("Reachability check OK for %s: %r", ip, result.stdout[:50])
             return True
     except Exception as exc:
-        logger.info("Device %s unreachable after push: %s", ip, exc)
+        logger.info("Device %s unreachable after push: %s", ip, type(exc).__name__)
         return False
 
 
@@ -499,6 +499,9 @@ async def _update_job(job_id: str, **kwargs) -> None:
     sets = []
     params: dict = {"job_id": job_id}
 
+    allowed = {"status", "started_at", "completed_at", "error_message", "pre_push_backup_sha"}
+    if kwargs.keys() - allowed:
+        raise ValueError("Unsupported job update field")
     for key, value in kwargs.items():
         param_name = f"v_{key}"
         if value is None and key in (
