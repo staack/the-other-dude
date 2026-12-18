@@ -318,17 +318,16 @@ async def sync_wireguard_config() -> None:
 def read_wg_status() -> dict[str, dict]:
     """Read live WireGuard peer status from the shared volume.
 
-    The WireGuard container writes wg_status.json every 15 seconds
-    with output from `wg show wg0 dump`. Returns a dict keyed by
-    peer public key with handshake timestamp and transfer stats.
+    The WireGuard container publishes handshake and recovery counters
+    every five seconds, keyed here by peer public key.
     """
     status_path = _get_wg_config_path() / "wg_status.json"
     if not status_path.exists():
         return {}
     try:
         data = json.loads(status_path.read_text())
-        return {entry["public_key"]: entry for entry in data}
-    except (json.JSONDecodeError, KeyError, OSError):
+        return {entry["public_key"]: entry for entry in data if isinstance(entry, dict)}
+    except (ValueError, KeyError, TypeError, OSError):
         return {}
 
 

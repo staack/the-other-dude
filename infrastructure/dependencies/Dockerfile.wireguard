@@ -1,3 +1,8 @@
+FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
+COPY recovery/ /src/
+RUN go test /src/main.go /src/main_test.go
+RUN CGO_ENABLED=0 go build -trimpath -o /tod-peer-health /src/main.go
+
 FROM lscr.io/linuxserver/wireguard:latest@sha256:cec2e8d6ea0502079f8f175e5bfe07f4d89511cd036a3536fe2a5e3d117df4cb
 RUN apk upgrade --no-cache
 COPY --chmod=755 tod-wg /etc/s6-overlay/s6-rc.d/svc-tod-wg/run
@@ -5,3 +10,5 @@ RUN echo longrun > /etc/s6-overlay/s6-rc.d/svc-tod-wg/type && \
     mkdir -p /etc/s6-overlay/s6-rc.d/svc-tod-wg/dependencies.d && \
     touch /etc/s6-overlay/s6-rc.d/svc-tod-wg/dependencies.d/init-wireguard-confs \
           /etc/s6-overlay/s6-rc.d/user/contents.d/svc-tod-wg
+
+COPY --from=build /tod-peer-health /usr/local/bin/tod-peer-health

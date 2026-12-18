@@ -71,11 +71,27 @@ it('distinguishes down, absent and stale samples and sends the selected range', 
   expect(screen.getByText('—')).toBeInTheDocument()
   expect(screen.getByText('Query unavailable')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Poller status' }))
-  fireEvent.change(screen.getByLabelText('Time range'), { target: { value: '7d' } })
+  fireEvent.change(screen.getByLabelText('Time range'), {
+    target: { value: '7d' },
+  })
   await waitFor(() =>
     expect(state.get).toHaveBeenCalledWith(
       '/api/system-health',
       expect.objectContaining({ params: { window: '7d', view: 'poller' } }),
     ),
   )
+})
+
+it('shows tunnel health without Prometheus', async () => {
+  state.get.mockResolvedValue({
+    data: {
+      status: 'disabled',
+      tunnels: [{ name: 'Branch router', state: 'starting', age: null, attempts: 1 }],
+    },
+  })
+  show()
+  expect(await screen.findByText('Branch router')).toBeInTheDocument()
+  expect(screen.getByText('Starting')).toBeInTheDocument()
+  expect(screen.getByText('Recovery attempts 1')).toBeInTheDocument()
+  expect(screen.getByText('Handshake age —')).toBeInTheDocument()
 })

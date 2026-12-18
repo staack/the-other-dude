@@ -677,6 +677,11 @@ async def evaluate_offline(device_id: str, tenant_id: str) -> None:
         )
         return
 
+    from app.services.tunnel_health import in_startup_grace
+
+    if await in_startup_grace(device_id, tenant_id):
+        return
+
     rule = await _get_offline_rule(tenant_id)
     rule_id = rule["id"] if rule else None
 

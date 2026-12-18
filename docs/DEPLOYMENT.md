@@ -463,6 +463,8 @@ done
 
 For the optional development mail sink, run `docker compose --profile mail-testing up -d --build mailpit` to apply Alpine package updates over the pinned Mailpit image. Use `mailpit:1025` from Compose and view test messages at `http://localhost:8026`. Keep the published test ports on a private network. Skip this service for normal upgrades.
 
+For the 9.15.3 branch, rebuild the WireGuard image and recreate its container with the updated Compose file. Deploy the matching API and frontend together. The new `wg_recovery` volume belongs only to WireGuard. It stores recent peer addresses and public identifiers, so restrict access. It contains no private keys and is disposable. A first deployment without cached addresses depends on the remote gateway initiating a handshake. Confirm recovery in [System Health](9.15/README.md#wireguard-recovery-in-9153) and check fresh samples before ending maintenance.
+
 WireGuard now uses a local build of the pinned LinuxServer image with Alpine security updates for BusyBox. Build or preload `tod-local/wireguard:9.15.2` before upgrading. Keep your existing `docker-data/wireguard/` directory.
 
 The TimescaleDB utilities and Prometheus 3.17.0 binaries use Go 1.27.5. Prometheus keeps its release web interface. The WinBox worker runs as a fixed, unprivileged user. Its runtime omits login and user-management utilities. Rebuild the image for updates.

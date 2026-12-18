@@ -40,6 +40,7 @@ The sidebar footer contains the connection status indicator, logout button, and 
 
 Sign in as a system administrator and choose **System Health** in the sidebar. Both Beacon and Sonar show the whole installation regardless of the selected organization. If monitoring is off, [enable Prometheus](DEPLOYMENT.md#monitoring-optional).
 
+- **WireGuard tunnels** under Infrastructure shows handshake age, peer state and recovery attempts for enabled peers, even when Prometheus is off. See [reconnection and offline alerts](9.15/README.md#wireguard-recovery-in-9153).
 - **Infrastructure** shows whether Prometheus can scrape the API and poller. A successful scrape alone does not confirm database or router connectivity.
 - **API overview** covers request rates, response times and errors. The status and endpoint tables always show the last hour.
 - **Poller status** covers device count, poll outcomes, duration, connection errors, NATS publications and Redis locks. Success counts successful attempts divided by successes plus errors. Skipped polls are excluded. An idle window has no percentage.

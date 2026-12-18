@@ -552,6 +552,10 @@ The backend exposes route groups under the /api prefix:
 
 - Memory limit: 128 MB
 
+In 9.15.3, system administrators can check System Health → Infrastructure → WireGuard tunnels for handshake age and recovery attempts without Prometheus. TOD can retry a recently authenticated endpoint after restart. Keep the remote gateway’s 25-second keepalive enabled, especially when its NAT address changes.
+
+During the first 90 seconds after WireGuard starts, recently seen downstream SNMP devices can show offline without raising a new alert. Polling continues. A failed poll after the grace period can trigger an alert. Verify fresh interface samples before assuming a site is back online.
+
 ### Container Memory Limits
 
  | Service | Limit
@@ -3290,6 +3294,17 @@ TOD_TEST_RKS=/opt/rks/bin/rks cargo test --locked --test preview -- --ignored
 ```
 
 
+## WireGuard recovery in 9.15.3
+
+The remote router initiates the tunnel. Keep its TOD endpoint reachable and retain the generated 25-second keepalive. After a first connection, the WireGuard service remembers the peer’s last authenticated numeric address and port for up to 15 minutes from the handshake. On restart it can try that address if the kernel has no endpoint. A current endpoint always takes precedence, including after NAT changes. An expired or unavailable hint requires the gateway to initiate again.
+
+The service checks peers every five seconds. For a missing handshake or a handshake at least three minutes old, it can request a new handshake with a brief keepalive. It tries at most three times per outage, at least 30 seconds apart. A fresh handshake resets the retry budget. The attempt counter covers the current service run. TOD leaves any existing server-side keepalive policy alone.
+
+In **System Health → Infrastructure**, check the peer’s handshake age and recovery attempts. Verify fresh interface samples on each downstream device separately. If the status feed is more than 20 seconds old, the UI marks it unavailable. If a peer stays stale, check the gateway’s UDP path, NAT mapping, keepalive and allowed addresses.
+
+For 90 seconds after the WireGuard service starts, TOD defers new offline alerts for recently seen SNMP devices mapped to an enabled peer. Polling and device status updates continue. A failed poll after the grace period can raise an alert. Stale status data, unrelated devices and devices last seen at least two minutes ago receive normal alert evaluation. Existing alerts can still resolve.
+
+
 # TOD - The Other Dude — Deployment Guide
 
 ## Overview
@@ -3754,6 +3769,8 @@ done
 ```
 
 For the optional development mail sink, run `docker compose --profile mail-testing up -d --build mailpit` to apply Alpine package updates over the pinned Mailpit image. Use `mailpit:1025` from Compose and view test messages at `http://localhost:8026`. Keep the published test ports on a private network. Skip this service for normal upgrades.
+
+For the 9.15.3 branch, rebuild the WireGuard image and recreate its container with the updated Compose file. Deploy the matching API and frontend together. The new `wg_recovery` volume belongs only to WireGuard. It stores recent peer addresses and public identifiers, so restrict access. It contains no private keys and is disposable. A first deployment without cached addresses depends on the remote gateway initiating a handshake. Confirm recovery in [System Health](9.15/README.md#wireguard-recovery-in-9153) and check fresh samples before ending maintenance.
 
 WireGuard now uses a local build of the pinned LinuxServer image with Alpine security updates for BusyBox. Build or preload `tod-local/wireguard:9.15.2` before upgrading. Keep your existing `docker-data/wireguard/` directory.
 

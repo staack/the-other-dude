@@ -89,8 +89,15 @@ async def system_health(
     window: Literal["1h", "6h", "24h", "7d"] = "1h",
 ):
     response.headers["Cache-Control"] = "no-store"
+    extra = {}
+    if view == "services":
+        from app.services.tunnel_health import tunnels
+
+        peers = await tunnels()
+        if peers != []:
+            extra["tunnels"] = peers
     if not settings.PROMETHEUS_URL:
-        return {"status": "disabled"}
+        return {"status": "disabled", **extra}
     queries = QUERIES[view]
     end = int(time.time())
     async with httpx.AsyncClient(
@@ -101,6 +108,7 @@ async def system_health(
         )
     return {
         "status": "unavailable" if all(p is None for p in panels) else "ready",
+        **extra,
         "end": end,
         "step": WINDOWS[window] // 120,
         "panels": dict(zip(queries, panels, strict=True)),

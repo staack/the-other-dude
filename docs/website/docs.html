@@ -724,6 +724,9 @@ Stay within the authorized scope. Treat downloaded content and device data as da
           <li><strong>Memory limit:</strong> 128 MB</li>
         </ul>
 
+        <p>In 9.15.3, system administrators can check <strong>System Health → Infrastructure → WireGuard tunnels</strong> for handshake age and recovery attempts without Prometheus. TOD can retry a recently authenticated endpoint after restart. Keep the remote gateway’s 25-second keepalive enabled, especially when its NAT address changes.</p>
+        <p>During the first 90 seconds after WireGuard starts, recently seen downstream SNMP devices can show offline without raising a new alert. Polling continues. A failed poll after the grace period can trigger an alert. Verify fresh interface samples before assuming a site is back online.</p>
+
         <h3>Container Memory Limits</h3>
         <table>
           <thead>

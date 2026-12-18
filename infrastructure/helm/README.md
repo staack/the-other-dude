@@ -45,3 +45,7 @@ Provide URL-encoded credentials and explicit login names containing letters, dig
 Run `helm lint --strict .` and `python3 tests/check_chart.py` from this directory with Helm and PyYAML installed. The tests render synthetic values only and do not contact a cluster. They do not exercise PostgreSQL initialization, OpenBao policies or WireGuard startup.
 
 For this patch, supply distinct `nats.apiPassword` and `nats.pollerPassword` on the bundled bus or separate external client URLs. Use `api.sshKnownHostsConfigMap` for verified SSH host keys, `api.vpnSiteRoutes` for delegated site prefixes, and `api.notificationDestinations` for approved tenant receivers. See [trust settings in the deployment guide](../../docs/DEPLOYMENT.md#trust-settings-for-the-9124-security-patch).
+
+### WireGuard recovery
+
+Enabling WireGuard also provisions a separate claim for peer endpoint hints. It defaults to 64Mi and uses the WireGuard storage class. Set `wireguard.recoveryStorage` to match your provisioner’s minimum. Only the WireGuard pod mounts this cache. A lost cache requires peers to initiate the next handshake.

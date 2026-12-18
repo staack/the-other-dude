@@ -189,3 +189,14 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 TOD_TEST_RKS=/opt/rks/bin/rks cargo test --locked --test preview -- --ignored
 ```
+
+
+## WireGuard recovery in 9.15.3
+
+The remote router initiates the tunnel. Keep its TOD endpoint reachable and retain the generated 25-second keepalive. After a first connection, the WireGuard service remembers the peer’s last authenticated numeric address and port for up to 15 minutes from the handshake. On restart it can try that address if the kernel has no endpoint. A current endpoint always takes precedence, including after NAT changes. An expired or unavailable hint requires the gateway to initiate again.
+
+The service checks peers every five seconds. For a missing handshake or a handshake at least three minutes old, it can request a new handshake with a brief keepalive. It tries at most three times per outage, at least 30 seconds apart. A fresh handshake resets the retry budget. The attempt counter covers the current service run. TOD leaves any existing server-side keepalive policy alone.
+
+In **System Health → Infrastructure**, check the peer’s handshake age and recovery attempts. Verify fresh interface samples on each downstream device separately. If the status feed is more than 20 seconds old, the UI marks it unavailable. If a peer stays stale, check the gateway’s UDP path, NAT mapping, keepalive and allowed addresses.
+
+For 90 seconds after the WireGuard service starts, TOD defers new offline alerts for recently seen SNMP devices mapped to an enabled peer. Polling and device status updates continue. A failed poll after the grace period can raise an alert. Stale status data, unrelated devices and devices last seen at least two minutes ago receive normal alert evaluation. Existing alerts can still resolve.

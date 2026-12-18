@@ -18,14 +18,8 @@ sync_routes() {
         echo COMMIT
     } | iptables-restore -w --noflush
 }
-status() {
-    wg show wg0 latest-handshakes | awk 'BEGIN {printf "["}
-      {printf "%s{\"public_key\":\"%s\",\"last_handshake\":%d}", (NR>1?",":""),$1,$2}
-      END {print "]"}' >/config/.tod-status.tmp
-    chmod 644 /config/.tod-status.tmp
-    mv /config/.tod-status.tmp /config/wg_status.json
-}
 if [ "${1:-}" = "--test-routes" ]; then sync_routes; exit; fi
+export TOD_WG_STARTED="$(date +%s)"
 sleep 5
 first=yes
 while :; do
@@ -44,7 +38,7 @@ while :; do
             sync_routes
             first=no
         fi
-        status
+        tod-peer-health || echo "Retrying peer status next cycle" >&2
     fi
-    sleep 10
+    sleep 5
 done

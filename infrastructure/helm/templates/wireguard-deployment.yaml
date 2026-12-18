@@ -58,11 +58,16 @@ spec:
             periodSeconds: 10
             failureThreshold: 6
           volumeMounts:
+            - name: wireguard-recovery
+              mountPath: /var/lib/tod-wg
             - name: wireguard-config
               mountPath: /config
           resources:
             {{- toYaml .Values.wireguard.resources | nindent 12 }}
       volumes:
+        - name: wireguard-recovery
+          persistentVolumeClaim:
+            claimName: {{ include "tod.fullname" . }}-wireguard-recovery
         - name: wireguard-config
           persistentVolumeClaim:
             claimName: {{ include "tod.fullname" . }}-wireguard-config

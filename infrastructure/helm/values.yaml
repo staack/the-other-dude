@@ -274,6 +274,7 @@ openbao:
 # Set enabled=false if not using VPN features.
 # -----------------------------------------------------------------------
 wireguard:
+  recoveryStorage: 64Mi
   enabled: true
 
   image:

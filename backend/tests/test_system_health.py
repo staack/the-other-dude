@@ -20,6 +20,9 @@ def client(monkeypatch):
     app.include_router(health.router, prefix="/api")
     app.dependency_overrides[get_current_user] = lambda: CurrentUser(uuid4(), None, "super_admin")
     monkeypatch.setattr(health.settings, "PROMETHEUS_URL", "")
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr("app.services.tunnel_health.tunnels", AsyncMock(return_value=[]))
     return TestClient(app)
 
 
@@ -100,3 +103,50 @@ def test_external_dashboards_agree_with_native_and_scrape_config():
     overlay = yaml.safe_load((root / "docker-compose.observability.yml").read_text())
     assert set(overlay["services"]) == {"api", "prometheus"}
     assert overlay["services"]["api"]["environment"]["PROMETHEUS_URL"] == "http://prometheus:9090"
+
+
+def test_tunnels_without_prometheus(client, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    peers = [{"name": "West", "state": "starting", "age": None, "attempts": 1}]
+    monkeypatch.setattr("app.services.tunnel_health.tunnels", AsyncMock(return_value=peers))
+    assert client.get("/api/system-health").json() == {"status": "disabled", "tunnels": peers}
+    assert "tunnels" not in client.get("/api/system-health?view=poller").json()
+
+
+def test_wireguard_freshness():
+    from app.services.tunnel_health import describe, _starting
+
+    row = {"started_at": 910, "observed_at": 999, "last_handshake": 820, "attempts": 2}
+    assert _starting(row, 999)
+    assert not _starting(row, 1000)
+    assert describe(row, 1000) == {"state": "stale", "age": 180, "attempts": 2}
+    assert describe(row, 999)["state"] == "connected"
+    assert describe(row, 1020)["state"] == "unavailable"
+    assert describe({}, 1000)["state"] == "unavailable"
+    row["last_handshake"] = 0
+    assert describe(row, 999)["state"] == "starting"
+    assert describe(row, 1000)["state"] == "waiting"
+
+
+@pytest.mark.asyncio
+async def test_grace_is_peer_scoped_and_expires(monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock
+    from app.services import tunnel_health as wg
+
+    session = AsyncMock()
+    factory = MagicMock()
+    factory.return_value.__aenter__.return_value = session
+    monkeypatch.setattr(wg, "AdminAsyncSessionLocal", factory)
+    row = {"started_at": 950, "observed_at": 1000}
+    monkeypatch.setattr(wg, "read_wg_status", lambda: {"peer": row})
+    monkeypatch.setattr(wg.time, "time", lambda: 1000)
+    session.scalar.return_value = "peer"
+    assert await wg.in_startup_grace("device", "tenant")
+    session.scalar.return_value = "other"
+    assert not await wg.in_startup_grace("other", "tenant")
+    session.scalar.side_effect = RuntimeError()
+    assert not await wg.in_startup_grace("device", "tenant")
+    row["started_at"] = 910
+    assert not await wg.in_startup_grace("device", "tenant")
+    assert session.scalar.await_count == 3

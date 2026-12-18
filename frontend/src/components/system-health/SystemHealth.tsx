@@ -15,10 +15,21 @@ import { Card } from '@/components/ui/card'
 import { api } from '@/lib/api'
 import { isSuperAdmin, useAuth } from '@/lib/auth'
 
-const views = { services: 'Infrastructure', api: 'API overview', poller: 'Poller status' }
+const views = {
+  services: 'Infrastructure',
+  api: 'API overview',
+  poller: 'Poller status',
+}
 type View = keyof typeof views
 type Series = { name: string; points: [number, number | null][] }
+type Tunnel = {
+  name: string
+  state: 'connected' | 'stale' | 'waiting' | 'starting' | 'unavailable'
+  age: number | null
+  attempts: number | null
+}
 type Health = {
+  tunnels?: Tunnel[] | null
   status: 'disabled' | 'unavailable' | 'ready'
   end: number
   step: number
@@ -75,7 +86,9 @@ const colors = [
   'info',
   'error',
 ].map((c) => 'hsl(var(--tod-' + c + '))')
-const number = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 4 })
+const number = new Intl.NumberFormat(undefined, {
+  maximumSignificantDigits: 4,
+})
 function stamp(time: number, date: boolean) {
   return new Date(time * 1000).toLocaleString(undefined, {
     month: date ? 'short' : undefined,
@@ -137,7 +150,9 @@ function Panel({
   // Keep missing scrapes as gaps and never present a stale point as current.
   const rows = Array.from(
     { length: 121 },
-    (_, i): Record<string, number | null> => ({ time: data.end - (120 - i) * data.step }),
+    (_, i): Record<string, number | null> => ({
+      time: data.end - (120 - i) * data.step,
+    }),
   )
   series.forEach((s, i) =>
     s.points.forEach(([t, v]) => {
@@ -231,6 +246,42 @@ export function SystemHealth() {
   return <HealthDashboard />
 }
 
+const tunnelLabels = {
+  connected: 'Recent handshake',
+  stale: 'Stale handshake',
+  waiting: 'Waiting for peer',
+  starting: 'Starting',
+  unavailable: 'Status unavailable',
+}
+
+function TunnelHealth({ peers }: { peers: Tunnel[] | null }) {
+  return (
+    <Card className="space-y-3 p-5">
+      <h2 className="font-medium">WireGuard tunnels</h2>
+      {!peers ? (
+        <p className="text-sm text-text-muted">Tunnel status unavailable</p>
+      ) : (
+        <ul className="divide-y divide-border-default">
+          {peers.map((peer, index) => (
+            <li className="grid gap-1 py-2 text-sm sm:grid-cols-2 lg:grid-cols-4" key={index}>
+              <span className="break-words font-medium">{peer.name}</span>
+              <span className={peer.state === 'connected' ? 'text-success' : 'text-warning'}>
+                {tunnelLabels[peer.state]}
+              </span>
+              <span>Handshake age {peer.age === null ? '—' : peer.age + 's'}</span>
+              <span>Recovery attempts {peer.attempts ?? '—'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-text-muted">
+        Attempts since WireGuard started. A recent handshake confirms peer contact. Check the device
+        list for polling results.
+      </p>
+    </Card>
+  )
+}
+
 function HealthDashboard() {
   const [checks, setChecks] = useState(false)
   const [view, setView] = useState<View>('services')
@@ -240,7 +291,11 @@ function HealthDashboard() {
     queryKey: ['system-health', view, window],
     queryFn: ({ signal }) =>
       api
-        .get<Health>('/api/system-health', { params: { view, window }, signal, timeout: 10000 })
+        .get<Health>('/api/system-health', {
+          params: { view, window },
+          signal,
+          timeout: 10000,
+        })
         .then((r) => r.data),
     refetchInterval: 30000,
     retry: false,
@@ -320,6 +375,9 @@ function HealthDashboard() {
           Checks &amp; diagnostics
         </button>
       </div>
+      {!checks && !isError && view === 'services' && data?.tunnels !== undefined && (
+        <TunnelHealth peers={data.tunnels} />
+      )}
       {checks ? (
         <Readiness />
       ) : isError || data?.status === 'unavailable' ? (
