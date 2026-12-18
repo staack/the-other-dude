@@ -127,7 +127,7 @@
 
       <p>Restore uses the selected Git revision’s <code>export.rsc</code>. RouterOS runs its commands against the current configuration. Existing entries may conflict or remain in place. Compact exports omit defaults and can omit secrets. Allow for differences between RouterOS versions and plan separately for users, passwords, certificates and private keys. Check <a href="https://manual.mikrotik.com/docs/getting-started/configuration-management/">MikroTik’s export and import limitations</a> before recovery.</p>
 
-      <p><strong>Before restoring</strong>, inspect the target and review the changes in Preview. Version 9.13.1 decrypts the selected export for Preview and Restore. It also reads older plaintext revisions. A decryption failure stops the operation. Keep the original OpenBao keys available.</p>
+      <p><strong>Before restoring</strong>, inspect the target and review the changes in Preview. TOD decrypts the selected export for Preview and Restore. It also reads older plaintext revisions. A decryption failure stops the operation. Keep the original OpenBao keys available.</p>
 
       <p>TOD first backs up the current configuration, then uploads the file. Before import, it refuses scripts estimated at more than 100 actions, the <a href="../docs.html#config-push-safety">RouterOS Safe Mode</a> limit. TOD requires RouterOS to confirm a successful import and checks a fresh management connection before committing. For example, a duplicate DHCP client can stop an import even when SSH still works. If the check fails, TOD drops the session so RouterOS can undo tracked changes. A successful check establishes reachability only.</p>
 

@@ -4,6 +4,10 @@ Fleet management platform for MikroTik RouterOS devices.
 
 ---
 
+## 9.15.0
+
+[Follow the illustrated walkthrough](9.15/screenshots.md) to review a device list, import maps from The Dude, monitor downstream devices over WireGuard and forecast capacity. The [setup guide](9.15/README.md) covers local conversion, optional RKS search and SSH key access to the terminal.
+
 ## Getting Started
 
 ### First Login
@@ -32,7 +36,7 @@ TOD uses a collapsible sidebar organized into task-based sections. Press `[` to 
 
 The sidebar footer contains the connection status indicator, logout button, and UI scale selector. For super_admin users, the tenant selector is in the sidebar header.
 
-### System Health (9.14)
+### System Health (9.15)
 
 Sign in as a system administrator and choose **System Health** in the sidebar. Both Beacon and Sonar show the whole installation regardless of the selected organization. If monitoring is off, [enable Prometheus](DEPLOYMENT.md#monitoring-optional).
 
@@ -148,7 +152,7 @@ The Config Editor provides direct access to RouterOS configuration paths (e.g., 
 
 Config restore and template push use RouterOS Safe Mode. TOD refuses imports estimated above 100 actions. It requires RouterOS to confirm the import and checks a new management connection before committing. A failed check drops the session so RouterOS can undo tracked changes. Check routing and other services separately.
 
-**Restore in 9.13.1** decrypts the selected Git export before uploading commands. Preview, Restore and emergency rollback support older plaintext revisions too. If decryption or the mandatory new backup fails, the restore stops before import. Commands apply to the existing configuration and cannot reconstruct omitted settings. [Rehearse recovery](website/docs/mikrotik-backup-solution.html#restore) on an isolated router first.
+**Restore** decrypts the selected Git export before uploading commands. Preview, Restore and emergency rollback support older plaintext revisions too. If decryption or the mandatory new backup fails, the restore stops before import. Commands apply to the existing configuration and cannot reconstruct omitted settings. [Rehearse recovery](website/docs/mikrotik-backup-solution.html#restore) on an isolated router first.
 
 ### Simple Config
 
@@ -401,13 +405,13 @@ The fleet map provides a geographic view of all devices that have coordinates as
 
 *TOD -- The Other Dude is not affiliated with or endorsed by MikroTik (SIA Mikrotikls).*
 
-## Fleet Health (9.14)
+## Fleet Health (9.15)
 
 Choose an organization, then open **Fleet Health** as an organization or system administrator. The page refreshes every minute.
 
 ### Backup health
 
-RouterOS devices use the device schedule, then the organization default, then 02:00 UTC daily. A missing first backup, disabled schedule, failure after the latest success, and a missed due time have separate indicators. Allow 15 minutes after the scheduled time. A successful manual backup counts toward coverage. Failure timestamps begin with 9.14. SNMP-only devices are excluded.
+RouterOS devices use the device schedule, then the organization default, then 02:00 UTC daily. A missing first backup, disabled schedule, failure after the latest success, and a missed due time have separate indicators. Allow 15 minutes after the scheduled time. A successful manual backup counts toward coverage. Failure timestamps begin after migration 045. SNMP-only devices are excluded.
 
 **Verify files** asks OpenBao to decrypt the latest Git export and binary. Both must be nonempty. The browser receives only the result. Verification applies to that revision and does not establish that the files can restore a router. Rehearse restores on isolated hardware.
 

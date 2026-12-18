@@ -115,9 +115,7 @@ LOCATIONS = [
     ),
 ]
 
-# docs/website/index.html hard-codes the version twice — once in the JSON-LD
-# block above, and once in a plain-HTML status table. Both need bumping, so
-# it needs its own second Location with a distinct pattern.
+# Check the status table independently of the JSON-LD version.
 LOCATIONS.append(
     Location(
         "docs/website/index.html",
@@ -147,13 +145,11 @@ LOCATIONS.append(
 
 # These files repeat the release tag. Match the syntax, so vendor versions
 # and independently versioned container tags stay unchanged.
-class ImageTags(Location):
+class RepeatedVersion(Location):
     def current(self) -> str:
         tags = self.regex.findall(self.path.read_text())
         if not tags or len(set(tags)) != 1:
-            raise SystemExit(
-                f"Missing or inconsistent release image tags in {self.path}"
-            )
+            raise SystemExit(f"Missing or inconsistent release versions in {self.path}")
         return tags[0]
 
     def bump(self, new_version: str) -> tuple[str, str]:
@@ -173,7 +169,7 @@ for file in (
     ".github/workflows/release.yml",
 ):
     LOCATIONS.append(
-        ImageTags(
+        RepeatedVersion(
             file,
             r"tod-local/[\w$-]+:(\d+\.\d+\.\d+)(?![\w.-])",
             "dependency image tags",
@@ -181,18 +177,44 @@ for file in (
     )
 LOCATIONS.extend(
     [
-        ImageTags(
+        RepeatedVersion(
             "docker-compose.prod.yml",
             r"TOD_VERSION:-(\d+\.\d+\.\d+)\}",
             "application image defaults",
         ),
-        ImageTags(
+        RepeatedVersion(
             "infrastructure/helm/values.yaml",
             r'\btag: "(\d+\.\d+\.\d+)"',
             "chart release tags",
         ),
     ]
 )
+
+
+# Match release instructions by their context. Earlier upgrade sources,
+# historical posts, dependency versions and screenshot filenames stay intact.
+for file in (
+    "README.md",
+    "QUICKSTART.md",
+    "docs/README.md",
+    "docs/DEPLOYMENT.md",
+    "docs/ARCHITECTURE.md",
+    "docs/USER-GUIDE.md",
+    "infrastructure/helm/README.md",
+    "docs/website/index.html",
+    "docs/website/docs.html",
+    "docs/website/docs/self-hosted-network-management.html",
+):
+    LOCATIONS.append(
+        RepeatedVersion(
+            file,
+            r"(?m)(?:git clone --branch v|the-other-dude/(?:blob|tree)/v|TOD_VERSION="
+            r"|tod-local/[\w$-]+:|<span>|Explore the |stated change date for version "
+            r"|Updating TOD \(|^## |Upgrading to |Use the `v|source and matching `"
+            r"|application tags `)(\d+\.\d+\.\d+)\b",
+            "current installation and website release references",
+        )
+    )
 
 
 def check(expected: str) -> list[str]:

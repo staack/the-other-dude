@@ -1009,3 +1009,12 @@ body :is(h1,h2,h3,h4,h5,h6), .docs-content :is(h1,h2,h3,h4), .blog-post :is(h1,h
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+.wp-screenshots, #operations-views { scroll-margin-top: 110px; }
+#operations-views { margin: 36px 0 12px; }
+.docs-content .preview-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+}
+.docs-content .preview-shot { padding: 0; min-width: 0; }
+.docs-content .preview-shot img { display: block; }
+.docs-content .preview-shot:only-child { max-width: 720px; }

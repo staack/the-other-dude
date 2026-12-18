@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <meta name="theme-color" content="#143cbd">
-  <script src="appearance.js?v=913"></script>
+  <script src="appearance.js?v=915"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Documentation — The Other Dude | Source-Available MikroTik Fleet Management Setup, API & Architecture Guide</title>
   <meta name="description" content="Complete documentation for The Other Dude, a source-available MikroTik fleet management platform. Installation guide, API reference, architecture overview, security model, and configuration management for MSPs.">
@@ -30,11 +30,11 @@
   <meta name="twitter:description" content="Complete documentation for The Other Dude MikroTik fleet management platform. Installation, API reference, architecture, and security.">
   <meta name="twitter:image" content="https://theotherdude.net/assets/og-image.png">
 
-  <link rel="stylesheet" href="style.css?v=913" />
+  <link rel="stylesheet" href="style.css?v=915" />
   <script src="script.js?v=4" defer></script>
 
-  <link rel="stylesheet" href="documentation.css?v=913">
-  <link rel="stylesheet" href="site-theme.css?v=913">
+  <link rel="stylesheet" href="documentation.css?v=915">
+  <link rel="stylesheet" href="site-theme.css?v=915">
 </head>
 <body class="docs-page">
 
@@ -90,6 +90,11 @@
         <a href="#multi-tenancy" class="sidebar-link" data-section="multi-tenancy">Multi-Tenancy</a>
 
         <p class="sidebar-section-title">User Guide</p>
+        <a href="#dude-import" class="sidebar-link" data-section="dude-import">Import devices from The Dude</a>
+        <a href="#dude-maps" class="sidebar-link" data-section="dude-maps">Import maps and review probes</a>
+        <a href="#downstream-monitoring" class="sidebar-link" data-section="downstream-monitoring">Monitor devices behind a gateway</a>
+        <a href="#capacity-forecast" class="sidebar-link" data-section="capacity-forecast">Forecast capacity</a>
+        <a href="#terminal-tools" class="sidebar-link" data-section="terminal-tools">Terminal access and RKS search</a>
         <a href="#operations-workspace" class="sidebar-link" data-section="operations-workspace">Operations workspace</a>
         <a href="#first-login" class="sidebar-link" data-section="first-login">First Login</a>
         <a href="#navigation" class="sidebar-link" data-section="navigation">Navigation</a>
@@ -167,7 +172,7 @@
         <h2>Quick Start</h2>
         <p>For a new installation, use Git, Python 3.10+ and Docker with BuildKit and Compose v2. If you already run TOD, start with the <a href="#updating-tod">upgrade checklist</a>.</p>
         <pre><code># Clone and run the setup wizard
-git clone --branch v9.13.1 --depth 1 https://github.com/staack/the-other-dude.git
+git clone --branch v9.15.0 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py</code></pre>
 
@@ -211,7 +216,7 @@ python3 setup.py</code></pre>
         </ul>
 
         <h3>Production setup and verification</h3>
-        <p>Use the <a href="#quickstart">setup wizard</a> for a fresh install. Run <code>python3 setup.py --help</code> for unattended options. Smaller hosts can <a href="https://github.com/staack/the-other-dude/blob/v9.13.1/docs/DEPLOYMENT.md#dependency-images">preload verified dependency images</a> from a build host of the same architecture.</p>
+        <p>Use the <a href="#quickstart">setup wizard</a> for a fresh install. Run <code>python3 setup.py --help</code> for unattended options. Smaller hosts can <a href="https://github.com/staack/the-other-dude/blob/v9.15.0/docs/DEPLOYMENT.md#dependency-images">preload verified dependency images</a> from a build host of the same architecture.</p>
         <p>Protect <code>.env.prod</code>, the generated database initialization SQL and the OpenBao recovery material. Restrict access to the published frontend and API ports. Use an HTTPS reverse proxy for sign-in.</p>
         <pre><code>docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod ps -a
 curl -fsS http://localhost:8001/health
@@ -269,7 +274,7 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         <p>To change storage locations, edit the volume mounts in <code>docker-compose.yml</code>.</p>
 
         <h3>Backup and restore</h3>
-        <p>Back up the database, Git store, OpenBao Raft volume and protected environment file together. Never remove volumes when stopping the stack. Run <code>./scripts/backup.sh</code> and store the printed SHA-256 independently. OpenBao stops briefly during backup. Follow the <a href="https://github.com/staack/the-other-dude/blob/v9.13.1/docs/DEPLOYMENT.md#backup-and-restore">restore procedure</a> on isolated storage. Verify a historical credential and an older configuration decrypt.</p>
+        <p>Back up the database, Git store, OpenBao Raft volume and protected environment file together. Never remove volumes when stopping the stack. Run <code>./scripts/backup.sh</code> and store the printed SHA-256 independently. OpenBao stops briefly during backup. Follow the <a href="https://github.com/staack/the-other-dude/blob/v9.15.0/docs/DEPLOYMENT.md#backup-and-restore">restore procedure</a> on isolated storage. Verify a historical credential and an older configuration decrypt.</p>
         <h3>Resource Limits</h3>
         <p>Container memory limits are enforced in <code>docker-compose.prod.yml</code> to prevent OOM crashes:</p>
         <table>
@@ -289,17 +294,17 @@ curl -fsS http://localhost:8001/health/ready</code></pre>
         <p>Adjust under <code>deploy.resources.limits.memory</code> in <code>docker-compose.prod.yml</code>.</p>
 
         <h3 id="optional-monitoring">Monitoring (Optional)</h3>
-        <p><strong>System Health in 9.14.</strong> System administrators can view infrastructure, API traffic and poller performance across all organizations in Beacon and Sonar. Choose a range from one hour to seven days. Charts refresh every 30 seconds. Poll success excludes skipped polls and has no value when there were no attempts.</p>
-        <p>TOD has permanently retired bundled Grafana after security scans flagged the server and its signed plugin in 9.13.1. Keep using Prometheus with the native page or import the dashboards into a separate Grafana installation.</p>
-        <p>If you used bundled Grafana, <a href="https://github.com/staack/the-other-dude/blob/9.14/docs/DEPLOYMENT.md#monitoring-optional">stop it with the old Compose files</a> and back up <code>docker-data/grafana/</code> before upgrading. The old container can keep running after an upgrade. The new overlay requires no Grafana password.</p>
-        <p>Use a matching 9.14 API and frontend for System Health. The 9.13.1 images lack this page. With the production stack configured, start Prometheus and apply the overlay to the API. This may restart the API.</p>
+        <p><strong>System Health in 9.15.</strong> System administrators can view infrastructure, API traffic and poller performance across all organizations in Beacon and Sonar. Choose a range from one hour to seven days. Charts refresh every 30 seconds. Poll success excludes skipped polls and has no value when there were no attempts.</p>
+        <p>TOD has permanently retired bundled Grafana after security scans flagged the server and its signed plugin in the earlier release. Keep using Prometheus with the native page or import the dashboards into a separate Grafana installation.</p>
+        <p>If you used bundled Grafana, <a href="https://github.com/staack/the-other-dude/blob/v9.15.0/docs/DEPLOYMENT.md#monitoring-optional">stop it with the old Compose files</a> and back up <code>docker-data/grafana/</code> before upgrading. The old container can keep running after an upgrade. The new overlay requires no Grafana password.</p>
+        <p>Use a matching 9.15 API and frontend for System Health. With the production stack configured, start Prometheus and apply the overlay to the API. This may restart the API.</p>
         <pre><code>docker compose -f docker-compose.yml -f docker-compose.prod.yml \
   -f docker-compose.observability.yml --env-file .env.prod build prometheus
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
   -f docker-compose.observability.yml --env-file .env.prod up -d prometheus api</code></pre>
-        <p>Check the API and poller at <code>http://127.0.0.1:9090/targets</code>. In your own Grafana, name the data source <code>Prometheus</code> and import the <a href="https://github.com/staack/the-other-dude/tree/9.14/infrastructure/observability/grafana/dashboards">three dashboard files</a>. Use <code>http://127.0.0.1:9090</code> for Grafana running directly on this host or <code>http://prometheus:9090</code> for a container on the same Compose network.</p>
+        <p>Check the API and poller at <code>http://127.0.0.1:9090/targets</code>. In your own Grafana, name the data source <code>Prometheus</code> and import the <a href="https://github.com/staack/the-other-dude/tree/v9.15.0/infrastructure/observability/grafana/dashboards">three dashboard files</a>. Use <code>http://127.0.0.1:9090</code> for Grafana running directly on this host or <code>http://prometheus:9090</code> for a container on the same Compose network.</p>
 
-        <h3 id="fleet-health">Fleet Health in 9.14</h3>
+        <h3 id="fleet-health">Fleet Health in 9.15</h3>
         <p>Organization and system administrators can select an organization and open <strong>Fleet Health</strong>. These views use the installation database and work without Prometheus.</p>
         <ul>
           <li><strong>Monitoring coverage</strong> flags stale samples, missed contact and open delivery gaps. Choose a threshold longer than your poll interval.</li>
@@ -307,8 +312,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
           <li><strong>Configuration drift</strong> compares the latest normalized snapshot to a baseline you review and approve. Approval changes no router settings.</li>
           <li><strong>Dependencies</strong> lets you assign a confirmed upstream device. <strong>Incidents</strong> groups active offline alerts along that path within five minutes. Open Timeline to compare alerts, recoveries, firmware work and configuration changes. All original alerts remain visible.</li>
         </ul>
-        <p>Set <code>GROUP_OFFLINE_NOTIFICATIONS=true</code> on the API to group related offline notices within a 15-second window per channel. Delivery is immediate by default. See the <a href="https://github.com/staack/the-other-dude/blob/9.14/docs/CONFIGURATION.md#grouping-offline-notifications">delivery limits</a>.</p>
-        <h3 id="upgrade-readiness">Checks and diagnostics in 9.14</h3>
+        <p>Set <code>GROUP_OFFLINE_NOTIFICATIONS=true</code> on the API to group related offline notices within a 15-second window per channel. Delivery is immediate by default. See the <a href="https://github.com/staack/the-other-dude/blob/v9.15.0/docs/CONFIGURATION.md#grouping-offline-notifications">delivery limits</a>.</p>
+        <h3 id="upgrade-readiness">Checks and diagnostics in 9.15</h3>
         <p>System administrators can open <strong>System Health → Checks &amp; diagnostics</strong> without Prometheus. Review service latency, poller heartbeat, backup storage, router backups and compatibility with the bundled database before upgrading. Check the target release requirements, host disk space and installation backup separately. The diagnostic ZIP contains aggregate checks and timings. Review it before sharing.</p>
         <p>Set <code>SYSTEM_ALERT_EMAIL</code> on one API process and configure transactional SMTP to receive mail after two consecutive failed checks and on recovery. Keep an external monitor for API outages.</p>
         <h3>Exported Metrics</h3>
@@ -459,7 +464,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 
         <h3>PostgreSQL 17 + TimescaleDB</h3>
         <ul>
-          <li><strong>Image:</strong> <code>tod-local/postgres:9.13.1</code> (TimescaleDB 2.32.3 on PostgreSQL 17)</li>
+          <li><strong>Image:</strong> <code>tod-local/postgres:9.15.0</code> (TimescaleDB 2.32.3 on PostgreSQL 17)</li>
           <li><strong>Row-Level Security (RLS):</strong> Enforces tenant isolation at the database level. All data tables have a <code>tenant_id</code> column; RLS policies filter by <code>current_setting('app.tenant_id')</code></li>
           <li><strong>Database roles:</strong>
             <ul>
@@ -476,7 +481,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 
         <h3>Redis</h3>
         <ul>
-          <li><strong>Image:</strong> <code>tod-local/redis:9.13.1</code></li>
+          <li><strong>Image:</strong> <code>tod-local/redis:9.15.0</code></li>
           <li>Distributed locking for the Go poller (prevents concurrent polling of the same device)</li>
           <li>Rate limiting for login and refresh (5 and 10 requests per minute per IP, respectively)</li>
           <li>Credential cache for OpenBao Transit responses</li>
@@ -495,7 +500,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 
         <h3>OpenBao (HashiCorp Vault fork)</h3>
         <ul>
-          <li><strong>Image:</strong> <code>tod-local/openbao:9.13.1</code> (OpenBao 2.7.3, single-node Raft)</li>
+          <li><strong>Image:</strong> <code>tod-local/openbao:9.15.0</code> (OpenBao 2.7.3, single-node Raft)</li>
           <li><strong>Transit secrets engine:</strong> Provides envelope encryption for device credentials at rest</li>
           <li><strong>Per-tenant keys:</strong> Each tenant gets a dedicated Transit encryption key</li>
           <li><strong>Memory limit:</strong> 256 MB</li>
@@ -503,7 +508,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 
         <h3>WireGuard</h3>
         <ul>
-          <li><strong>Image:</strong> <code>tod-local/wireguard:9.13.1</code> (pinned LinuxServer image with Alpine security updates)</li>
+          <li><strong>Image:</strong> <code>tod-local/wireguard:9.15.0</code> (pinned LinuxServer image with Alpine security updates)</li>
           <li><strong>Role:</strong> VPN gateway for reaching RouterOS devices on remote networks</li>
           <li><strong>Port:</strong> 51820/UDP</li>
           <li><strong>Memory limit:</strong> 128 MB</li>
@@ -593,7 +598,7 @@ API        -&gt; PostgreSQL   Store status and metrics</code></pre>
           <li>If RouterOS does not confirm a successful import, TOD ends the session without committing. After a confirmed import, TOD waits 60 seconds and checks a new management connection. If it succeeds, TOD commits. If it fails, TOD drops the session so RouterOS can undo tracked changes.</li>
         </ol>
         <p>Reachability alone cannot verify the intended configuration, routing or services. Test them separately and keep an independent recovery path.</p>
-        <p><strong>Restore in 9.13.1.</strong> Preview and Restore decrypt Git text exports before use. Older plaintext exports remain readable. Restore stops before import if it cannot read the revision or create the required pre-restore backup. See <a href="docs/mikrotik-backup-solution.html#restore">restore limits and recovery testing</a>.</p>
+        <p><strong>Restore.</strong> Preview and Restore decrypt Git text exports before use. Older plaintext exports remain readable. Restore stops before import if it cannot read the revision or create the required pre-restore backup. See <a href="docs/mikrotik-backup-solution.html#restore">restore limits and recovery testing</a>.</p>
 
         <h3>SRP-6a Authentication Flow</h3>
         <pre><code>Browser -&gt; API   POST /api/auth/srp/init
@@ -657,9 +662,101 @@ API -&gt; Browser   server_proof, access_token and session cookies</code></pre>
       <!--  USER GUIDE                                                  -->
       <!-- ============================================================ -->
 
+      <section id="dude-import">
+        <h2>Import devices from The Dude</h2>
+        <p>Export a CSV with device names and IPv4 addresses. Copy the destination organization ID from <strong>Add Device → Add Multiple → The Dude import</strong>. Run the preview locally in a private directory. Open the resulting JSON in TOD, check conflicts and choose a credential profile. Only selected names and addresses are submitted. Upstream links are hints. Adding devices can start polling, and successful additions persist if others fail.</p>
+        <pre><code>umask 077
+tod preview devices.csv --tenant "$ORG_ID" &gt; review.json</code></pre>
+        <p>Set <code>ORG_ID</code> to the destination UUID first. These screenshots use synthetic data. Select a screenshot to enlarge it. Switch between Beacon and Sonar in the header.</p>
+        <div class="preview-grid">
+          <button type="button" class="preview-shot">
+            <img src="assets/915-start-light.png" data-sonar="assets/915-start-dark.png" alt="Add Multiple dialog with the file picker for a TOD device preview." width="1440" height="900" loading="lazy">
+            <span>Open a device preview</span>
+          </button>
+          <button type="button" class="preview-shot">
+            <img src="assets/915-review-light.png" data-sonar="assets/915-review-dark.png" alt="Six eligible routers selected and one existing device excluded from bulk import." width="1440" height="900" loading="lazy">
+            <span>Review devices before adding them</span>
+          </button>
+          <button type="button" class="preview-shot">
+            <img src="assets/915-results-light.png" data-sonar="assets/915-results-dark.png" alt="Bulk Add results showing six successful additions with individual addresses and names." width="1440" height="900" loading="lazy">
+            <span>Check each result</span>
+          </button>
+        </div>
+        <p><a href="https://github.com/staack/the-other-dude/blob/v9.15.0/docs/9.15/README.md#preview-a-device-list-from-the-dude">Setup instructions and limitations</a></p>
+      </section>
+
+      <section id="dude-maps">
+        <h2>Import maps and review probes</h2>
+        <p>Map import is a separate, experimental workflow tested with RouterOS 7.23.7. Keep the original database export private. Convert it locally, inspect the JSON and open it under <strong>Network Topology → The Dude maps</strong>. Saving replaces the organization’s previous layout. It does not enroll routers, execute scripts or enable imported checks or delivery. For supported metrics, choose <strong>Adapt for Alerts</strong>, review the threshold and channel, then enable the saved rule in Alerts when ready.</p>
+        <pre><code>umask 077
+python3 scripts/dude_export.py /private/path/backup --tenant "$ORG_ID" &gt; layout.json</code></pre>
+        <h3>What carries over</h3>
+        <ul>
+          <li><strong>Maps</strong> retain device positions, submaps, links, available interface indexes, polling intervals, timeouts and retries. Links do not establish alert dependencies.</li>
+          <li><strong>Services and probes</strong> retain assignments, source enabled states, probe types, ports and OIDs. TOD recognizes specific built-in CPU, memory and disk expressions. Rebuild custom logic manually.</li>
+          <li><strong>Notifications</strong> retain names, types, ports, enabled states and state transitions. Configure delivery channels in TOD separately.</li>
+        </ul>
+        <p>The converter skips passwords, SNMP communities, notification destinations and bodies, scripts, tools and historical readings. The original export can contain secrets. Never upload it to the browser.</p>
+        <div class="preview-grid">
+          <button type="button" class="preview-shot">
+            <img src="assets/915-maps-light.png" data-sonar="assets/915-maps-dark.png" alt="Regional backbone preview with seven devices, six links and two map tabs." width="1440" height="900" loading="lazy">
+            <span>Preview a map from The Dude</span>
+          </button>
+          <button type="button" class="preview-shot">
+            <img src="assets/915-probes-light.png" data-sonar="assets/915-probes-dark.png" alt="Saved map with CPU and memory readings supported and ping and uptime marked for review." width="1440" height="900" loading="lazy">
+            <span>Check probe compatibility</span>
+          </button>
+          <button type="button" class="preview-shot">
+            <img src="assets/915-alerts-light.png" data-sonar="assets/915-alerts-dark.png" alt="CPU warning draft for Cedar Ridge with an 85 percent threshold over three polls." width="1440" height="900" loading="lazy">
+            <span>Adapt a check for TOD Alerts</span>
+          </button>
+        </div>
+        <p><a href="https://github.com/staack/the-other-dude/blob/v9.15.0/docs/9.15/README.md#import-a-full-the-dude-database">Setup instructions and limitations</a></p>
+      </section>
+
+      <section id="downstream-monitoring">
+        <h2>Monitor devices behind a gateway</h2>
+        <p>Under <strong>VPN → Downstream monitoring</strong>, choose an enabled WireGuard gateway. Select a saved Dude device or enter its name and private IPv4 address. Reserve an alias, review and apply the generated RouterOS rules, then test SNMP before enrolling. Each target needs its own VPN address.</p>
+        <div class="preview-grid">
+          <button type="button" class="preview-shot">
+            <img src="assets/915-downstream-light.png" data-sonar="assets/915-downstream-dark.png" alt="Gateway with three enrolled targets, one reservation and a new downstream device selected." width="1440" height="900" loading="lazy">
+            <span>Monitor devices behind a gateway</span>
+          </button>
+        </div>
+        <p><a href="https://github.com/staack/the-other-dude/blob/v9.15.0/docs/9.15/README.md#downstream-monitoring">Setup instructions and limitations</a></p>
+      </section>
+
+      <section id="capacity-forecast">
+        <h2>Forecast capacity</h2>
+        <p>Open <strong>Fleet Health → Capacity forecast</strong> and choose a device. Enter the interface speed for traffic forecasts. Change the planning threshold to compare estimates without changing alert rules. Estimates require at least 23 usable days in the last 28 days. An uncertain trend means the model cannot reliably project a crossing.</p>
+        <div class="preview-grid">
+          <button type="button" class="preview-shot">
+            <img src="assets/915-forecast-light.png" data-sonar="assets/915-forecast-dark.png" alt="Five utilization charts with a 90 percent threshold and a 100 Mbps interface." width="1440" height="900" loading="lazy">
+            <span>Plan for capacity</span>
+          </button>
+        </div>
+        <p><a href="https://github.com/staack/the-other-dude/blob/v9.15.0/docs/9.15/README.md#forecast-capacity">Setup instructions and limitations</a></p>
+      </section>
+
+      <section id="terminal-tools">
+        <h2>Terminal access and RKS search</h2>
+        <p>Use <code>tod connect</code> with an SSH key and a configured TOD gateway to view the fleet. The separate <code>tod preview</code> command can use RKS to search a temporary local batch by name or address. RKS is optional. Filtering the preview makes no inventory changes.</p>
+        <div class="preview-grid">
+          <button type="button" class="preview-shot">
+            <img src="assets/915-terminal-light.png" data-sonar="assets/915-terminal-dark.png" alt="TOD terminal showing 23 online devices and one offline device with Cedar Ridge selected." width="1440" height="900" loading="lazy">
+            <span>Check the fleet from a terminal</span>
+          </button>
+          <button type="button" class="preview-shot">
+            <img src="assets/915-rks-light.png" data-sonar="assets/915-rks-dark.png" alt="Terminal output listing two matching devices and their upstream addresses." width="1440" height="900" loading="lazy">
+            <span>Filter a preview with RKS</span>
+          </button>
+        </div>
+        <p><a href="https://github.com/staack/the-other-dude/blob/v9.15.0/docs/9.15/README.md#log-in-with-an-ssh-key">Setup instructions and limitations</a></p>
+      </section>
+
       <section id="operations-workspace">
         <h2>Operations workspace</h2>
-        <p>The <a href="index.html#screenshots">three views</a> show the same example network.</p>
+        <p>The <a href="index.html#operations-views">three views</a> show the same example network.</p>
         <p>Choose Beacon for light mode or Sonar for dark mode in the header. The portal and website remember their appearance separately. On a phone, look for the sun and moon icons.</p>
         <p>In the portal, select an organization first if you manage several. Choose a device and use the header to move between views.</p>
         <ul>
@@ -1221,7 +1318,7 @@ API -&gt; Browser   server_proof, access_token and session cookies</code></pre>
           <li>Browser clients use <code>?cookie_only=true</code> at login or verification. Call <code>POST /api/auth/refresh</code> with the HttpOnly refresh cookie and no body.</li>
           <li>Use <code>Authorization: Bearer &lt;access_token&gt;</code> for API requests and <code>POST /api/auth/logout</code> to clear the session cookie.</li>
         </ul>
-        <p>Default lifetimes are 15 minutes for access tokens and 7 days for refresh tokens. See the <a href="https://github.com/staack/the-other-dude/blob/v9.13.1/docs/API.md#authentication">API reference</a> for non-browser clients.</p>
+        <p>Default lifetimes are 15 minutes for access tokens and 7 days for refresh tokens. See the <a href="https://github.com/staack/the-other-dude/blob/v9.15.0/docs/API.md#authentication">API reference</a> for non-browser clients.</p>
 
         <h3>API Key Authentication</h3>
         <ul>
@@ -1297,7 +1394,7 @@ API -&gt; Browser   server_proof, access_token and session cookies</code></pre>
           </thead>
           <tbody>
             <tr><td><code>APP_NAME</code></td><td><code>TOD - The Other Dude</code></td><td>Application display name</td></tr>
-            <tr><td><code>APP_VERSION</code></td><td><code>9.13.1</code></td><td>Semantic version string</td></tr>
+            <tr><td><code>APP_VERSION</code></td><td><code>9.15.0</code></td><td>Semantic version string</td></tr>
             <tr><td><code>ENVIRONMENT</code></td><td><code>dev</code></td><td>Runtime environment: <code>dev</code>, <code>staging</code>, or <code>production</code></td></tr>
             <tr><td><code>DEBUG</code></td><td><code>false</code></td><td>Enable debug mode</td></tr>
             <tr><td><code>CORS_ORIGINS</code></td><td><code>http://localhost:3000,...</code></td><td>Comma-separated list of allowed CORS origins</td></tr>
@@ -1408,18 +1505,18 @@ API -&gt; Browser   server_proof, access_token and session cookies</code></pre>
         <h3 id="wireless-monitoring-states">Wireless monitoring states</h3>
         <p>Monitor &gt; Wireless retains radio cards and client-count charts for zero-client readings. It says &ldquo;No wireless clients connected&rdquo; only when every latest radio reading reports zero. Empty telemetry says &ldquo;No wireless monitoring data available yet&rdquo;; a failed request shows a loading error. Missing telemetry does not establish that a device has no radios or clients. If no readings arrive, check that the running poller is updated and inspect its wireless collection errors.</p>
 
-        <h3 id="updating-tod">Updating TOD (9.13.1)</h3>
+        <h3 id="updating-tod">Updating TOD (9.15.0)</h3>
         <p>If you use bundled Grafana, <a href="#optional-monitoring">stop it and preserve its data</a> before replacing the Compose files.</p>
-        <p><strong>Plan a maintenance window.</strong> Read the <a href="https://github.com/staack/the-other-dude/blob/v9.13.1/docs/DEPLOYMENT.md#updating">full upgrade procedure</a> before starting new containers.</p>
-        <p><strong>From 9.12.4, 9.12.5 or 9.13.0</strong>, back up the site, prepare matching local dependency images including the new WireGuard build and update the application images and Compose files. Preserve existing volumes and credentials. No new database migration is required. Verify a new backup and preview an older revision. Check OpenBao Transit if jobs fail. The upgrade leaves old Git history intact, including any plaintext files.</p>
+        <p><strong>Plan a maintenance window.</strong> Read the <a href="https://github.com/staack/the-other-dude/blob/v9.15.0/docs/DEPLOYMENT.md#updating">full upgrade procedure</a> before starting new containers.</p>
+        <p><strong>From 9.12.4 through 9.13.1</strong>, back up the site, prepare matching local dependency images including the new WireGuard build and update the application images and Compose files. Preserve existing volumes and credentials. Let the Compose migration service finish through schema 047 before starting the API and poller. Verify a new backup and preview an older revision. Check OpenBao Transit if jobs fail. The upgrade leaves old Git history intact, including any plaintext files.</p>
         <p><strong>From earlier versions</strong>, complete these storage and credential changes first.</p>
         <ol>
           <li>Rehearse on copies. Prepare the local dependency images, stop writers and preserve the old images, environment file, Git store, database, OpenBao data and unseal key. Keep the originals for rollback.</li>
-          <li>In the new checkout, run <code>python3 scripts/upgrade_env.py .env.prod</code> on the deployment copy before any Compose command. Set <code>TOD_VERSION=9.13.1</code>. Check the database URLs and separate NATS credentials.</li>
+          <li>In the new checkout, run <code>python3 scripts/upgrade_env.py .env.prod</code> on the deployment copy before any Compose command. Set <code>TOD_VERSION=9.15.0</code>. Check the database URLs and separate NATS credentials.</li>
           <li>For bundled services, migrate a stopped OpenBao file-store copy to a new Raft volume and set <code>TOD_OPENBAO_DATA_VOLUME</code>. Update TimescaleDB on PostgreSQL 17. Check retention schedules before testing historical data.</li>
-          <li>Check migrations 043 and 044, restore a fresh backup separately and verify historical decryption. Confirm API readiness and polling before reopening access. Roll back with the original data and matching images if needed.</li>
+          <li>Check migrations through 047, restore a fresh backup separately and verify historical decryption. Confirm API readiness and polling before reopening access. Roll back with the original data and matching images if needed.</li>
         </ol>
-        <p>The Go poller pins the device fingerprint on first use and rejects later mismatches. For API-run SSH jobs, verify host keys independently and install them in <code>docker-data/ssh-trust/known_hosts</code>. Approve tenant notification origins in <code>NOTIFICATION_DESTINATIONS</code> and site networks in <code>TOD_VPN_SITE_ROUTES</code>. Test existing channels and routes. See the <a href="https://github.com/staack/the-other-dude/blob/v9.13.1/docs/DEPLOYMENT.md#trust-settings-for-the-9124-security-patch">trust settings</a> and <a href="https://github.com/staack/the-other-dude/blob/v9.13.1/infrastructure/helm/README.md">Helm checklist</a>.</p>
+        <p>The Go poller pins the device fingerprint on first use and rejects later mismatches. For API-run SSH jobs, verify host keys independently and install them in <code>docker-data/ssh-trust/known_hosts</code>. Approve tenant notification origins in <code>NOTIFICATION_DESTINATIONS</code> and site networks in <code>TOD_VPN_SITE_ROUTES</code>. Test existing channels and routes. See the <a href="https://github.com/staack/the-other-dude/blob/v9.15.0/docs/DEPLOYMENT.md#trust-settings-for-the-9124-security-patch">trust settings</a> and <a href="https://github.com/staack/the-other-dude/blob/v9.15.0/infrastructure/helm/README.md">Helm checklist</a>.</p>
 
         <h3 id="firmware-upgrades">Firmware upgrades and extra packages (9.11.0)</h3>
         <p>Start a device upgrade or staged fleet rollout from the Firmware page. TOD inventories installed packages and automatically downloads the target RouterOS NPK and matching extras from MikroTik's official <code>all_packages-{architecture}-{version}.zip</code> archive. No extra-package setting or manual archive extraction is required. Disabled installed packages are included; available but uninstalled packages are excluded.</p>
@@ -1515,6 +1612,10 @@ API -&gt; Browser   server_proof, access_token and session cookies</code></pre>
       </section>
 
     </main>
+        <dialog id="preview-dialog" aria-label="Enlarged product preview">
+          <form method="dialog"><button aria-label="Close preview">Close</button></form>
+          <img alt="">
+        </dialog>
   </div>
 
   <!-- Back to Top -->

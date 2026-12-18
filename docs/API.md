@@ -75,7 +75,7 @@ All API routes are mounted under the `/api` prefix.
 | `GET /health/ready` | Readiness | Returns 200 only when PostgreSQL, Redis, and NATS are all healthy. Returns 503 otherwise. |
 | `GET /api/health` | Liveness | Backward-compatible alias under `/api` prefix. |
 
-### System Health (9.14)
+### System Health (9.15)
 
 `GET /api/system-health` requires `super_admin`. Results cover every organization. Select `view=services` (default), `api` or `poller` and `window=1h` (default), `6h`, `24h` or `7d`. The API runs fixed queries. It accepts no custom PromQL or destination.
 
@@ -265,7 +265,7 @@ Session creation returns a `websocket_path` for the Xpra WebSocket connection. S
 
 Tenant isolation is enforced at the database level via PostgreSQL Row-Level Security (RLS). The `app_user` database role automatically filters all queries by the authenticated user's `tenant_id`. Super admins operate outside tenant scope.
 
-## Organization operations (9.14)
+## Organization operations (9.15)
 
 Organization and system administrators use `/api/tenants/{tenant_id}/operations`. All device and snapshot references must belong to this organization.
 
@@ -277,6 +277,6 @@ Organization and system administrators use `/api/tenants/{tenant_id}/operations`
 | PUT `/{device_id}/baseline/{snapshot_id}` | Approve the latest snapshot. A superseded selection returns 409. |
 | POST `/{device_id}/verify` | Open both files of the latest Transit-protected backup on the server. Returns 409 if verification cannot complete. |
 
-## System inspection (9.14)
+## System inspection (9.15)
 
 System administrators can use `GET /api/system-health/checks` for a point-in-time service, storage and backup readiness report. `GET /api/system-health/diagnostics` generates a ZIP containing the aggregate checks and a README. Both endpoints work without Prometheus and disable browser caching. Read `passed` and each check's `ok` value. HTTP success means the report was generated even if a service is down.

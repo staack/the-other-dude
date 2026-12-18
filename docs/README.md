@@ -6,9 +6,13 @@ Monitor routers, detect configuration drift, manage backups, and safely push con
 
 The Other Dude is a self-hosted, multi-tenant platform (one installation serves multiple organizations, each with fully isolated data) that gives you centralized visibility, configuration management, real-time monitoring, and role-based access control across your entire MikroTik fleet -- from a single pane of glass.
 
-## 9.13.1
+## 9.15.0
 
-Preview and Restore now decrypt Git exports before use. If OpenBao cannot encrypt both backup files, the job stops before writing to Git. Check older copies for plaintext. This patch also fixes missing Overview alerts and clipped device names in Safari.
+[Follow the illustrated walkthrough](9.15/screenshots.md) to review a device list, import maps from The Dude, monitor downstream devices over WireGuard and forecast capacity. The [setup guide](9.15/README.md) covers local conversion, optional RKS search and SSH key access to the terminal.
+
+## Backup compatibility
+
+Preview and Restore decrypt Git exports before use. If OpenBao cannot encrypt both backup files, the job stops before writing to Git. Check older copies for plaintext.
 
 The [operations workspace](USER-GUIDE.md#operations-workspace) adds Line map, Shift log and Scope. Beacon and Sonar share the same layout in the portal and on the website. See the [design and review notes](DESIGN.md).
 
@@ -151,11 +155,11 @@ The [operations workspace](USER-GUIDE.md#operations-workspace) adds Line map, Sh
 
 ## Quick Start
 
-New installations need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The [Quick Start Guide](../QUICKSTART.md) covers local dependency builds. For existing installations, follow the [9.13.1 upgrade guide](DEPLOYMENT.md#updating) before starting new services.
+New installations need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The [Quick Start Guide](../QUICKSTART.md) covers local dependency builds. For existing installations, follow the [upgrade guide](DEPLOYMENT.md#updating) before starting new services.
 
 ```bash
 # Clone and run the setup wizard
-git clone --branch v9.13.1 --depth 1 https://github.com/staack/the-other-dude.git
+git clone --branch v9.15.0 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py
 ```

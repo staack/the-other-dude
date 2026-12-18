@@ -60,3 +60,23 @@ def test_version_guard_detects_stale_uv_project_version(tmp_path):
     problems = bump_version.check(expected)
     assert len(problems) == 1
     assert "backend/uv.lock" in problems[0] and "0.0.0" in problems[0]
+
+
+def test_release_instructions_follow_patch_without_rewriting_upgrade_sources(tmp_path):
+    module = _load_bump_version()
+    for loc in module.LOCATIONS:
+        relative = loc.path.relative_to(REPO_ROOT)
+        target = tmp_path / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(loc.path, target)
+        loc.path = target
+    module.REPO_ROOT = tmp_path
+    before = (tmp_path / "docs/website/docs.html").read_text()
+    for loc in module.LOCATIONS:
+        loc.bump("99.99.99")
+    assert not module.check("99.99.99")
+    manual = (tmp_path / "docs/website/docs.html").read_text()
+    assert "git clone --branch v99.99.99" in manual
+    assert "TOD_VERSION=99.99.99" in manual
+    assert "blob/v99.99.99/" in manual
+    assert re.findall(r"<strong>From [^<]+", manual) == re.findall(r"<strong>From [^<]+", before)

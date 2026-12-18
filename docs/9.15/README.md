@@ -1,6 +1,6 @@
-# TOD 9.15 development guide
+# TOD 9.15 setup guide
 
-This guide covers the 9.15 branch only. Use a test organization and synthetic inventory. The [roadmap](../ROADMAP.md) lists features still in development. Run the standard backend migration through schema 047 for stored Dude imports and VPN monitoring. Build the frontend from this branch to see the new controls.
+[View the illustrated walkthrough](screenshots.md). Use a test organization and synthetic inventory. The [roadmap](../ROADMAP.md) lists features still in development. Run the standard backend migration through schema 047 for stored Dude imports and VPN monitoring. Build the frontend from this branch to see the new controls.
 
 ## Build the terminal tools
 

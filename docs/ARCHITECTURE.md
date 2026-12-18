@@ -175,7 +175,7 @@ The backend exposes 33 route groups under the `/api` prefix:
 
 ### WireGuard
 
-- **Image**: `tod-local/wireguard:9.13.1` (pinned LinuxServer image with Alpine security updates)
+- **Image**: `tod-local/wireguard:9.15.0` (pinned LinuxServer image with Alpine security updates)
 - **Role**: VPN gateway for reaching RouterOS devices on remote networks
 - **Port**: 51820/UDP
 - **Routing**: API and Poller containers add static routes through the WireGuard container to reach device subnets (e.g., `10.10.0.0/16`)

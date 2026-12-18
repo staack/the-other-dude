@@ -10,15 +10,17 @@ the chaos of juggling WinBox sessions and SSH terminals across hundreds of route
 with a single, centralized web interface -- fleet visibility, configuration management,
 real-time monitoring, and role-based access control, all self-hosted on your infrastructure.
 
-## 9.14 development
+## 9.15.0
+
+[Follow the illustrated walkthrough](docs/9.15/screenshots.md) to review a device list, import maps from The Dude, monitor downstream devices over WireGuard and forecast capacity. The [setup guide](docs/9.15/README.md) covers local conversion, optional RKS search and SSH key access to the terminal.
 
 System administrators can open **System Health** in Beacon or Sonar to monitor the API and poller across organizations. [Enable the Prometheus overlay](docs/DEPLOYMENT.md#monitoring-optional) with the API and frontend built from this branch. TOD has retired bundled Grafana. The three dashboard files remain available for external Grafana installations.
 
-Open **Fleet Health** for organization-level coverage, backup verification, baseline drift and dependency-aware incidents. System administrators can run [upgrade checks and download aggregate diagnostics](docs/DEPLOYMENT.md#914-branch-upgrade-rehearsal) without Prometheus. Apply migration 045 before starting this branch. See [notification settings](docs/CONFIGURATION.md#system-notifications-914) and the [9.15 roadmap](docs/ROADMAP.md).
+Open **Fleet Health** for organization-level coverage, backup verification, baseline drift and dependency-aware incidents. System administrators can run [upgrade checks and download aggregate diagnostics](docs/DEPLOYMENT.md#915-branch-upgrade-rehearsal) without Prometheus. Run migrations through schema 047 before starting the API. See [notification settings](docs/CONFIGURATION.md#system-notifications-915) and the [9.15 roadmap](docs/ROADMAP.md).
 
-## 9.13.1
+## Backup compatibility
 
-Preview and Restore now decrypt Git exports before use. If OpenBao cannot encrypt both backup files, the job stops before writing to Git. Check older copies for plaintext. This patch also fixes missing Overview alerts and clipped device names in Safari.
+Preview and Restore decrypt Git exports before use. If OpenBao cannot encrypt both backup files, the job stops before writing to Git. Check older copies for plaintext.
 
 If you used bundled Grafana, [stop the old container and back up its data before upgrading](docs/DEPLOYMENT.md#monitoring-optional).
 
@@ -74,7 +76,7 @@ Web UI
 
 ---
 
-**Upgrading to 9.13.1?** Follow the [upgrade guide](docs/DEPLOYMENT.md#updating). Sites on 9.12.4, 9.12.5 or 9.13.0 can keep their existing storage. Older releases require additional migration steps. Scheduled SSH backups skip SNMP devices while monitoring continues.
+**Upgrading to 9.15.0?** Follow the [upgrade guide](docs/DEPLOYMENT.md#updating). Sites on 9.12.4 through 9.13.1 can keep their existing storage. Older releases require additional migration steps. Scheduled SSH backups skip SNMP devices while monitoring continues.
 
 ## Quick Start
 
@@ -82,7 +84,7 @@ For a new install, use Git, Python 3.10+ and Docker with BuildKit and Compose v2
 
 ```bash
 # Clone and run the setup wizard
-git clone --branch v9.13.1 --depth 1 https://github.com/staack/the-other-dude.git && cd the-other-dude
+git clone --branch v9.15.0 --depth 1 https://github.com/staack/the-other-dude.git && cd the-other-dude
 python3 setup.py
 ```
 

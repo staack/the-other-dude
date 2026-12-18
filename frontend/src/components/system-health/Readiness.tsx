@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Download, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { api } from '@/lib/api'
+import { APP_VERSION } from '@/lib/version'
 
 interface Report {
   checks: { name: string; detail: string; ok: boolean; latency_ms?: number }[]
@@ -100,8 +101,8 @@ export function Readiness() {
       <Card className="space-y-2 p-4 text-sm text-text-secondary">
         <h3 className="font-medium text-text-primary">Before changing versions</h3>
         <p>
-          Checks compare the current database with the 9.14 stack. Verify the target release
-          requirements and free space on the Docker and database hosts separately.
+          Checks compare the current database with the {APP_VERSION} stack. Verify the target
+          release requirements and free space on the Docker and database hosts separately.
         </p>
         <p>
           Take and test an installation backup including database, Git store and OpenBao recovery

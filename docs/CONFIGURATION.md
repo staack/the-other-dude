@@ -9,7 +9,7 @@ TOD uses Pydantic Settings for configuration. All values can be set via environm
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `APP_NAME` | `TOD - The Other Dude` | Application display name |
-| `APP_VERSION` | `9.13.1` | Semantic version string (see VERSION file at project root) |
+| `APP_VERSION` | `9.15.0` | Semantic version string (see VERSION file at project root) |
 | `TOD_VERSION` | From `VERSION` | Use the release tag without the leading v for all four application images. |
 | `ENVIRONMENT` | `dev` | Runtime environment: `dev`, `staging`, or `production` |
 | `DEBUG` | `false` | Enable debug mode |
@@ -216,7 +216,7 @@ panel. A local WinBox URI handler must be installed; installing WinBox alone may
 not register one. If the app does not open, use Copy and paste the tunnel address
 into WinBox. Remote opens WinBox in the browser without a local URI handler.
 
-## System notifications (9.14)
+## System notifications (9.15)
 
 Set `SYSTEM_ALERT_EMAIL` on the API to one administrator mailbox and configure the existing transactional SMTP settings. Leave the address empty to disable delivery. The API checks once per minute independently of browser sessions. Two consecutive failures trigger an email. A succeeding check sends a recovery. Reports contain check names only. Delivery uses the instance mail server, never an organization's alert channels.
 
