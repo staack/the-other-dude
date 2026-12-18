@@ -161,21 +161,23 @@ def test_unattended_lan_address_needs_no_https_proxy(wizard):
     assert not config["proxy_configured"]
 
 
-def test_diagnostics_require_token_and_never_send_exception_text(wizard, monkeypatch):
+def test_diagnostics_require_consent_and_never_send_exception_text(wizard, monkeypatch):
     connection = MagicMock()
     monkeypatch.setattr(wizard.http.client, "HTTPSConnection", connection)
-    monkeypatch.delenv("TOD_SETUP_TELEMETRY_TOKEN", raising=False)
     sender = wizard.SetupTelemetry()
-    sender.enable()
     sender.step("wizard", "failure", error_message="sensitive text")
     connection.assert_not_called()
-    monkeypatch.setenv("TOD_SETUP_TELEMETRY_TOKEN", "synthetic")
+    monkeypatch.setattr(wizard, "_TELEMETRY_TOKEN", "synthetic")
     monkeypatch.setattr(wizard, "_collect_environment", lambda: {})
     monkeypatch.setattr(wizard, "_get_app_version", lambda: ("test", "test"))
     connection.return_value.getresponse.return_value.__enter__.return_value.status = 204
     sender.enable()
     sender.step("wizard", "failure", error_message="sensitive text", error_code="ValueError")
-    body = connection.return_value.request.call_args.kwargs["body"]
+    connection.assert_called_once_with("telemetry.theotherdude.net", timeout=10)
+    request = connection.return_value.request.call_args
+    assert request.args == ("POST", "/api/v1/ingest")
+    assert request.kwargs["headers"]["Authorization"] == "Bearer synthetic"
+    body = request.kwargs["body"]
     assert b"sensitive text" not in body and b"ValueError" in body
 
 

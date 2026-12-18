@@ -9,7 +9,7 @@ TOD uses Pydantic Settings for configuration. All values can be set via environm
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `APP_NAME` | `TOD - The Other Dude` | Application display name |
-| `APP_VERSION` | `9.15.0` | Semantic version string (see VERSION file at project root) |
+| `APP_VERSION` | `9.15.1` | Semantic version string (see VERSION file at project root) |
 | `TOD_VERSION` | From `VERSION` | Use the release tag without the leading v for all four application images. |
 | `ENVIRONMENT` | `dev` | Runtime environment: `dev`, `staging`, or `production` |
 | `DEBUG` | `false` | Enable debug mode |
@@ -131,7 +131,6 @@ Automatic extra-package downloads require no additional setting. The API needs a
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `TOD_SETUP_TELEMETRY_TOKEN` | unset | Optional installer-only ingestion token. Setup diagnostics require both consent and this environment variable. Runtime diagnostics are configured separately. |
 | `TELEMETRY_ENABLED` | `false` | Enable anonymous diagnostics. Set during `setup.py` or manually in `.env.prod`. |
 | `TELEMETRY_COLLECTOR_URL` | `https://telemetry.theotherdude.net` | Telemetry collector endpoint. Only used when `TELEMETRY_ENABLED=true`. |
 

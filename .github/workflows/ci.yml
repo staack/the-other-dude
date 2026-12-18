@@ -155,11 +155,11 @@ jobs:
         run: |
           for service in postgres redis; do
             docker build -f "infrastructure/dependencies/Dockerfile.$service" \
-              -t "tod-local/$service:9.15.0" infrastructure/dependencies
+              -t "tod-local/$service:9.15.1" infrastructure/dependencies
           done
           docker run -d --name ci-postgres -p 127.0.0.1:5432:5432 \
-            -e POSTGRES_DB=tod_test -e POSTGRES_PASSWORD=postgres tod-local/postgres:9.15.0
-          docker run -d --name ci-redis -p 127.0.0.1:6379:6379 tod-local/redis:9.15.0
+            -e POSTGRES_DB=tod_test -e POSTGRES_PASSWORD=postgres tod-local/postgres:9.15.1
+          docker run -d --name ci-redis -p 127.0.0.1:6379:6379 tod-local/redis:9.15.1
           timeout 360 bash -ec 'until pg_isready -h 127.0.0.1 -U postgres -d tod_test; do sleep 2; done'
           timeout 60 bash -ec 'until docker exec ci-redis redis-cli ping | grep -qx PONG; do sleep 1; done'
 
@@ -318,7 +318,7 @@ jobs:
         run: |
           for service in openbao prometheus postgres redis wireguard mailpit; do
             docker build -f "infrastructure/dependencies/Dockerfile.$service" \
-              -t "tod-local/$service:9.15.0" infrastructure/dependencies
+              -t "tod-local/$service:9.15.1" infrastructure/dependencies
             if [[ "$service" == openbao || "$service" == prometheus ]]; then docker builder prune --all --force; fi
           done
           df -h /
@@ -367,7 +367,7 @@ jobs:
           done
           for service in postgres redis openbao prometheus wireguard mailpit; do
             trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
-              --exit-code 1 "tod-local/$service:9.15.0" || failed=1
+              --exit-code 1 "tod-local/$service:9.15.1" || failed=1
           done
           exit "$failed"
 

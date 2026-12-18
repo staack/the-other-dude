@@ -1,4 +1,4 @@
-# The Other Dude 9.15.0 — manual and task guides
+# The Other Dude 9.15.1 — manual and task guides
 
 https://theotherdude.net/docs.html
 
@@ -77,7 +77,7 @@ Using an AI agent? [https://theotherdude.net/docs.html#ai-agent-access] Set its 
 For a new installation, use Git, Python 3.10+ and Docker with BuildKit and Compose v2. If you already run TOD, start with the [https://theotherdude.net/docs.html#updating-tod] upgrade checklist.
 
 # Clone and run the setup wizard
-git clone --branch v9.15.0 --depth 1 https://github.com/staack/the-other-dude.git
+git clone --branch v9.15.1 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py
 
@@ -159,7 +159,7 @@ Save the previous configuration and validate the complete candidate before activ
 
 ### Production setup and verification
 
-Use the [https://theotherdude.net/docs.html#quickstart] setup wizard for a fresh install. Run python3 setup.py --help for unattended options. Smaller hosts can [https://github.com/staack/the-other-dude/blob/v9.15.0/docs/DEPLOYMENT.md#dependency-images] preload verified dependency images from a build host of the same architecture.
+Use the [https://theotherdude.net/docs.html#quickstart] setup wizard for a fresh install. Run python3 setup.py --help for unattended options. Smaller hosts can [https://github.com/staack/the-other-dude/blob/v9.15.1/docs/DEPLOYMENT.md#dependency-images] preload verified dependency images from a build host of the same architecture.
 
 Protect .env.prod, the generated database initialization SQL and the OpenBao recovery material. Restrict access to the published frontend and API ports. Use an HTTPS reverse proxy for sign-in.
 
@@ -237,7 +237,7 @@ To change storage locations, edit the volume mounts in docker-compose.yml.
 
 ### Backup and restore
 
-Back up the database, Git store, OpenBao Raft volume and protected environment file together. Never remove volumes when stopping the stack. Run ./scripts/backup.sh and store the printed SHA-256 independently. OpenBao stops briefly during backup. Follow the [https://github.com/staack/the-other-dude/blob/v9.15.0/docs/DEPLOYMENT.md#backup-and-restore] restore procedure on isolated storage. Verify a historical credential and an older configuration decrypt.
+Back up the database, Git store, OpenBao Raft volume and protected environment file together. Never remove volumes when stopping the stack. Run ./scripts/backup.sh and store the printed SHA-256 independently. OpenBao stops briefly during backup. Follow the [https://github.com/staack/the-other-dude/blob/v9.15.1/docs/DEPLOYMENT.md#backup-and-restore] restore procedure on isolated storage. Verify a historical credential and an older configuration decrypt.
 
 ### Resource Limits
 
@@ -267,7 +267,7 @@ System Health in 9.15. System administrators can view infrastructure, API traffi
 
 TOD has permanently retired bundled Grafana after security scans flagged the server and its signed plugin in the earlier release. Keep using Prometheus with the native page or import the dashboards into a separate Grafana installation.
 
-If you used bundled Grafana, [https://github.com/staack/the-other-dude/blob/v9.15.0/docs/DEPLOYMENT.md#monitoring-optional] stop it with the old Compose files and back up docker-data/grafana/ before upgrading. The old container can keep running after an upgrade. The new overlay requires no Grafana password.
+If you used bundled Grafana, [https://github.com/staack/the-other-dude/blob/v9.15.1/docs/DEPLOYMENT.md#monitoring-optional] stop it with the old Compose files and back up docker-data/grafana/ before upgrading. The old container can keep running after an upgrade. The new overlay requires no Grafana password.
 
 Use a matching 9.15 API and frontend for System Health. With the production stack configured, start Prometheus and apply the overlay to the API. This may restart the API.
 
@@ -276,7 +276,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
   -f docker-compose.observability.yml --env-file .env.prod up -d prometheus api
 
-Check the API and poller at http://127.0.0.1:9090/targets. In your own Grafana, name the data source Prometheus and import the [https://github.com/staack/the-other-dude/tree/v9.15.0/infrastructure/observability/grafana/dashboards] three dashboard files. Use http://127.0.0.1:9090 for Grafana running directly on this host or http://prometheus:9090 for a container on the same Compose network.
+Check the API and poller at http://127.0.0.1:9090/targets. In your own Grafana, name the data source Prometheus and import the [https://github.com/staack/the-other-dude/tree/v9.15.1/infrastructure/observability/grafana/dashboards] three dashboard files. Use http://127.0.0.1:9090 for Grafana running directly on this host or http://prometheus:9090 for a container on the same Compose network.
 
 ### Fleet Health in 9.15
 
@@ -290,7 +290,7 @@ Organization and system administrators can select an organization and open Fleet
 
 - Dependencies lets you assign a confirmed upstream device. Incidents groups active offline alerts along that path within five minutes. Open Timeline to compare alerts, recoveries, firmware work and configuration changes. All original alerts remain visible.
 
-Set GROUP_OFFLINE_NOTIFICATIONS=true on the API to group related offline notices within a 15-second window per channel. Delivery is immediate by default. See the [https://github.com/staack/the-other-dude/blob/v9.15.0/docs/CONFIGURATION.md#grouping-offline-notifications] delivery limits.
+Set GROUP_OFFLINE_NOTIFICATIONS=true on the API to group related offline notices within a 15-second window per channel. Delivery is immediate by default. See the [https://github.com/staack/the-other-dude/blob/v9.15.1/docs/CONFIGURATION.md#grouping-offline-notifications] delivery limits.
 
 ### Checks and diagnostics in 9.15
 
@@ -487,7 +487,7 @@ The backend exposes route groups under the /api prefix:
 
 ### PostgreSQL 17 + TimescaleDB
 
-- Image: tod-local/postgres:9.15.0 (TimescaleDB 2.32.3 on PostgreSQL 17)
+- Image: tod-local/postgres:9.15.1 (TimescaleDB 2.32.3 on PostgreSQL 17)
 
 - Row-Level Security (RLS): Enforces tenant isolation at the database level. All data tables have a tenant_id column; RLS policies filter by current_setting('app.tenant_id')
 
@@ -508,7 +508,7 @@ The backend exposes route groups under the /api prefix:
 
 ### Redis
 
-- Image: tod-local/redis:9.15.0
+- Image: tod-local/redis:9.15.1
 
 - Distributed locking for the Go poller (prevents concurrent polling of the same device)
 
@@ -534,7 +534,7 @@ The backend exposes route groups under the /api prefix:
 
 ### OpenBao (HashiCorp Vault fork)
 
-- Image: tod-local/openbao:9.15.0 (OpenBao 2.7.3, single-node Raft)
+- Image: tod-local/openbao:9.15.1 (OpenBao 2.7.3, single-node Raft)
 
 - Transit secrets engine: Provides envelope encryption for device credentials at rest
 
@@ -544,7 +544,7 @@ The backend exposes route groups under the /api prefix:
 
 ### WireGuard
 
-- Image: tod-local/wireguard:9.15.0 (pinned LinuxServer image with Alpine security updates)
+- Image: tod-local/wireguard:9.15.1 (pinned LinuxServer image with Alpine security updates)
 
 - Role: VPN gateway for reaching RouterOS devices on remote networks
 
@@ -731,7 +731,7 @@ tod preview devices.csv --tenant "$ORG_ID" > review.json
 
 Set ORG_ID to the destination UUID first. These screenshots use synthetic data. Select a screenshot to enlarge it. Switch between Beacon and Sonar in the header.
     Open a device preview    Review devices before adding them    Check each result
-[https://github.com/staack/the-other-dude/blob/v9.15.0/docs/9.15/README.md#preview-a-device-list-from-the-dude] Setup instructions and limitations
+[https://github.com/staack/the-other-dude/blob/v9.15.1/docs/9.15/README.md#preview-a-device-list-from-the-dude] Setup instructions and limitations
 
 ## Import maps and review probes
 
@@ -750,25 +750,25 @@ python3 scripts/dude_export.py /private/path/backup --tenant "$ORG_ID" > layout.
 
 The converter skips passwords, SNMP communities, notification destinations and bodies, scripts, tools and historical readings. The original export can contain secrets. Never upload it to the browser.
     Preview a map from The Dude    Check probe compatibility    Adapt a check for TOD Alerts
-[https://github.com/staack/the-other-dude/blob/v9.15.0/docs/9.15/README.md#import-a-full-the-dude-database] Setup instructions and limitations
+[https://github.com/staack/the-other-dude/blob/v9.15.1/docs/9.15/README.md#import-a-full-the-dude-database] Setup instructions and limitations
 
 ## Monitor devices behind a gateway
 
 Under VPN → Downstream monitoring, choose an enabled WireGuard gateway. Select a saved Dude device or enter its name and private IPv4 address. Reserve an alias, review and apply the generated RouterOS rules, then test SNMP before enrolling. Each target needs its own VPN address.
     Monitor devices behind a gateway
-[https://github.com/staack/the-other-dude/blob/v9.15.0/docs/9.15/README.md#downstream-monitoring] Setup instructions and limitations
+[https://github.com/staack/the-other-dude/blob/v9.15.1/docs/9.15/README.md#downstream-monitoring] Setup instructions and limitations
 
 ## Forecast capacity
 
 Open Fleet Health → Capacity forecast and choose a device. Enter the interface speed for traffic forecasts. Change the planning threshold to compare estimates without changing alert rules. Estimates require at least 23 usable days in the last 28 days. An uncertain trend means the model cannot reliably project a crossing.
     Plan for capacity
-[https://github.com/staack/the-other-dude/blob/v9.15.0/docs/9.15/README.md#forecast-capacity] Setup instructions and limitations
+[https://github.com/staack/the-other-dude/blob/v9.15.1/docs/9.15/README.md#forecast-capacity] Setup instructions and limitations
 
 ## Terminal access and import search
 
 Use tod connect with an SSH key and a configured TOD gateway to view the fleet. The separate tod preview command can filter a device list by name or IP address before import. This option uses RKS, a local search tool that stores the list temporarily. You can preview the full list without installing it. Filtering the preview makes no inventory changes.
     Check the fleet from a terminal    Filter a preview by name or IP address
-[https://github.com/staack/the-other-dude/blob/v9.15.0/docs/9.15/README.md#log-in-with-an-ssh-key] Setup instructions and limitations
+[https://github.com/staack/the-other-dude/blob/v9.15.1/docs/9.15/README.md#log-in-with-an-ssh-key] Setup instructions and limitations
 
 ## Operations workspace
 
@@ -1344,7 +1344,7 @@ Read and write permissions are independent. Scopes cover the whole organization.
 
  | Read-only terminal gateway | devices:read and alerts:read. The operator connects with an SSH key.
 
-Check the [https://github.com/staack/the-other-dude/blob/v9.15.0/docs/9.15/api-key-routes.md] method and scope list. In 9.15, previously unscoped protected routes require a user session unless listed. Device deletion, credential management, Dude layout preview and replacement, browser SSH, WinBox, VPN, key management and System Health require an authorized person. Host installation, proxy configuration and local conversion do not use TOD keys.
+Check the [https://github.com/staack/the-other-dude/blob/v9.15.1/docs/9.15/api-key-routes.md] method and scope list. In 9.15, previously unscoped protected routes require a user session unless listed. Device deletion, credential management, Dude layout preview and replacement, browser SSH, WinBox, VPN, key management and System Health require an authorized person. Host installation, proxy configuration and local conversion do not use TOD keys.
 
 ### Example · Enroll one router using a saved profile
 
@@ -1488,7 +1488,7 @@ Each example shows one operation. Replace the identifiers in braces with IDs fro
 
 - Use Authorization: Bearer <access_token> for API requests and POST /api/auth/logout to clear the session cookie.
 
-Default lifetimes are 15 minutes for access tokens and 7 days for refresh tokens. See the [https://github.com/staack/the-other-dude/blob/v9.15.0/docs/API.md#authentication] API reference for non-browser clients.
+Default lifetimes are 15 minutes for access tokens and 7 days for refresh tokens. See the [https://github.com/staack/the-other-dude/blob/v9.15.1/docs/API.md#authentication] API reference for non-browser clients.
 
 ### API Key Authentication
 
@@ -1556,7 +1556,7 @@ TOD uses Pydantic Settings for configuration. All values can be set via environm
 
  | APP_NAME | TOD - The Other Dude | Application display name
 
- | APP_VERSION | 9.15.0 | Semantic version string
+ | APP_VERSION | 9.15.1 | Semantic version string
 
  | ENVIRONMENT | dev | Runtime environment: dev, staging, or production
 
@@ -1658,25 +1658,25 @@ TOD uses Pydantic Settings for configuration. All values can be set via environm
 
 Monitor > Wireless retains radio cards and client-count charts for zero-client readings. It says “No wireless clients connected” only when every latest radio reading reports zero. Empty telemetry says “No wireless monitoring data available yet”; a failed request shows a loading error. Missing telemetry does not establish that a device has no radios or clients. If no readings arrive, check that the running poller is updated and inspect its wireless collection errors.
 
-### Updating TOD (9.15.0)
+### Updating TOD (9.15.1)
 
 If you use bundled Grafana, [https://theotherdude.net/docs.html#optional-monitoring] stop it and preserve its data before replacing the Compose files.
 
-Plan a maintenance window. Read the [https://github.com/staack/the-other-dude/blob/v9.15.0/docs/DEPLOYMENT.md#updating] full upgrade procedure before starting new containers.
+Plan a maintenance window. Read the [https://github.com/staack/the-other-dude/blob/v9.15.1/docs/DEPLOYMENT.md#updating] full upgrade procedure before starting new containers.
 
-From 9.12.4 through 9.13.1, back up the site, prepare matching local dependency images including the new WireGuard build and update the application images and Compose files. Preserve existing volumes and credentials. Let the Compose migration service finish through schema 047 before starting the API and poller. Verify a new backup and preview an older revision. Check OpenBao Transit if jobs fail. The upgrade leaves old Git history intact, including any plaintext files.
+From 9.12.4 through 9.15.0, back up the site, prepare matching local dependency images including the new WireGuard build and update the application images and Compose files. Preserve existing volumes and credentials. Let the Compose migration service finish through schema 047 before starting the API and poller. Verify a new backup and preview an older revision. Check OpenBao Transit if jobs fail. The upgrade leaves old Git history intact, including any plaintext files.
 
 From earlier versions, complete these storage and credential changes first.
 
 - Rehearse on copies. Prepare the local dependency images, stop writers and preserve the old images, environment file, Git store, database, OpenBao data and unseal key. Keep the originals for rollback.
 
-- In the new checkout, run python3 scripts/upgrade_env.py .env.prod on the deployment copy before any Compose command. Set TOD_VERSION=9.15.0. Check the database URLs and separate NATS credentials.
+- In the new checkout, run python3 scripts/upgrade_env.py .env.prod on the deployment copy before any Compose command. Set TOD_VERSION=9.15.1. Check the database URLs and separate NATS credentials.
 
 - For bundled services, migrate a stopped OpenBao file-store copy to a new Raft volume and set TOD_OPENBAO_DATA_VOLUME. Update TimescaleDB on PostgreSQL 17. Check retention schedules before testing historical data.
 
 - Check migrations through 047, restore a fresh backup separately and verify historical decryption. Confirm API readiness and polling before reopening access. Roll back with the original data and matching images if needed.
 
-The Go poller pins the device fingerprint on first use and rejects later mismatches. For API-run SSH jobs, verify host keys independently and install them in docker-data/ssh-trust/known_hosts. Approve tenant notification origins in NOTIFICATION_DESTINATIONS and site networks in TOD_VPN_SITE_ROUTES. Test existing channels and routes. See the [https://github.com/staack/the-other-dude/blob/v9.15.0/docs/DEPLOYMENT.md#trust-settings-for-the-9124-security-patch] trust settings and [https://github.com/staack/the-other-dude/blob/v9.15.0/infrastructure/helm/README.md] Helm checklist.
+The Go poller pins the device fingerprint on first use and rejects later mismatches. For API-run SSH jobs, verify host keys independently and install them in docker-data/ssh-trust/known_hosts. Approve tenant notification origins in NOTIFICATION_DESTINATIONS and site networks in TOD_VPN_SITE_ROUTES. Test existing channels and routes. See the [https://github.com/staack/the-other-dude/blob/v9.15.1/docs/DEPLOYMENT.md#trust-settings-for-the-9124-security-patch] trust settings and [https://github.com/staack/the-other-dude/blob/v9.15.1/infrastructure/helm/README.md] Helm checklist.
 
 ### Firmware upgrades and extra packages (9.11.0)
 
@@ -2788,7 +2788,7 @@ Docker Compose is the right choice for most deployments. Single-server installat
 
 ### Kubernetes via Helm Chart
 
-The [https://github.com/staack/the-other-dude/blob/v9.15.0/infrastructure/helm/README.md] Helm chart supports bundled or external services. Preload verified local images on eligible nodes or use a trusted mirror. Provision separate API and poller credentials.
+The [https://github.com/staack/the-other-dude/blob/v9.15.1/infrastructure/helm/README.md] Helm chart supports bundled or external services. Preload verified local images on eligible nodes or use a trusted mirror. Provision separate API and poller credentials.
 
 The Helm chart is useful for teams that want to integrate the platform into existing Kubernetes infrastructure, take advantage of Kubernetes features like auto-restart and resource limits, or deploy across multiple nodes for availability. It's not required — Docker Compose is simpler and sufficient for most use cases.
 
@@ -2820,7 +2820,7 @@ Optional anonymous telemetry is available for development diagnostics — it's d
 
 ## Air-Gapped Deployment
 
-For disconnected sites, build or pull all required images on a connected host of the same architecture. Scan them, record digests and transfer verified archives to the target. Plan separately for features that need external services. See the [https://github.com/staack/the-other-dude/blob/v9.15.0/docs/DEPLOYMENT.md#dependency-images] image preparation guide.
+For disconnected sites, build or pull all required images on a connected host of the same architecture. Scan them, record digests and transfer verified archives to the target. Plan separately for features that need external services. See the [https://github.com/staack/the-other-dude/blob/v9.15.1/docs/DEPLOYMENT.md#dependency-images] image preparation guide.
 
 This is relevant for government networks, classified environments, industrial control system networks, and other contexts where internet connectivity is either unavailable or prohibited for management infrastructure.
 
@@ -3320,7 +3320,7 @@ TOD (The Other Dude) is a containerized fleet management platform for RouterOS d
 For a **new installation**, the setup wizard generates credentials, prepares local dependency images and initializes storage. Existing installations must follow [Updating](#updating) first. Budget time for the [local builds](#dependency-images) even with prebuilt application images.
 
 ```bash
-git clone --branch v9.15.0 --depth 1 https://github.com/staack/the-other-dude.git tod
+git clone --branch v9.15.1 --depth 1 https://github.com/staack/the-other-dude.git tod
 cd tod
 python3 setup.py
 ```
@@ -3718,12 +3718,14 @@ TOD requires working OpenBao Transit for every new Git-backed backup, including 
 
 Older Git history may contain plaintext if encryption previously failed. Upgrading does not rewrite it. Restrict access to the repository and its copies, encrypt their storage and review who had access. Rotate exposed credentials if needed. Rehearse recovery on an isolated router before depending on a backup.
 
-**From 9.12.4 through 9.13.1 with migrations complete**, back up the running installation and retain the old images and settings. Prepare the [matching dependency images](#dependency-images), update the source and Compose files, and check any image overrides. Keep the existing data volumes and credentials. Skip the storage migration and go directly to [application rollout](#application-rollout). The Compose migration service must complete through schema 047 before the API and poller start. After signing in, check Line map, Shift log and Scope for a known device. After rollout, check that the API and poller schedule only RouterOS devices and that SNMP metrics still arrive.
+Before upgrading to 9.15.1, set `APP_BASE_URL` to the public frontend URL. Native WinBox uses its hostname for tunnel connections. The installer uses a built-in write-only token for optional diagnostics. No separate setup token is required.
+
+**From 9.12.4 through 9.15.0 with migrations complete**, back up the running installation and retain the old images and settings. Prepare the [matching dependency images](#dependency-images), update the source and Compose files, and check any image overrides. Keep the existing data volumes and credentials. Skip the storage migration and go directly to [application rollout](#application-rollout). The Compose migration service must complete through schema 047 before the API and poller start. After signing in, check Line map, Shift log and Scope for a known device. After rollout, check that the API and poller schedule only RouterOS devices and that SNMP metrics still arrive.
 
 **From versions before 9.12.4**, complete the storage and credential changes before starting the API or poller.
 
 1. Before the outage, read the [storage migration](#existing-timescaledb-and-openbao-installations), [database roles](#database-roles-for-9124-upgrades) and [trust settings](#trust-settings-for-the-9124-security-patch). Prepare the dependency images and rehearse on copies.
-2. Back up using the running version. In the new checkout, protect a copy of the existing installation environment file and run `python3 scripts/upgrade_env.py .env.prod` **before any new Compose command**. Check all four database URLs and the two NATS passwords. Set `TOD_VERSION=9.15.0` in the deployment file. Keep the previous environment file unchanged for rollback.
+2. Back up using the running version. In the new checkout, protect a copy of the existing installation environment file and run `python3 scripts/upgrade_env.py .env.prod` **before any new Compose command**. Check all four database URLs and the two NATS passwords. Set `TOD_VERSION=9.15.1` in the deployment file. Keep the previous environment file unchanged for rollback.
 3. Migrate the storage copies during the outage. Set `TOD_OPENBAO_DATA_VOLUME` to the migrated destination before starting OpenBao. Confirm every data mount and the project name with `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod config --quiet` and a separate review of the resolved mounts in a private terminal.
 4. Check extension versions and run the migration service through revision 047. Verify a fresh restore and historical decryption before reopening access. If verification fails, stop the new stack and restore the old images, configuration and original data together.
 
@@ -3731,7 +3733,7 @@ Older Git history may contain plaintext if encryption previously failed. Upgradi
 
 #### Dependency images
 
-Use the `v9.15.0` source and matching `9.15.0` application image tags together. Confirm the API reports the same version after rollout. The tag workflow checks nine locally built images and two upstream images for HIGH and CRITICAL findings, including advisories without a fix. It archives the four application images and only publishes those application images on a matching tag push. A manual release-workflow run performs verification only.
+Use the `v9.15.1` source and matching `9.15.1` application image tags together. Confirm the API reports the same version after rollout. The tag workflow checks nine locally built images and two upstream images for HIGH and CRITICAL findings, including advisories without a fix. It archives the four application images and only publishes those application images on a matching tag push. A manual release-workflow run performs verification only.
 
 The API uses Python 3.12 on Alpine 3.25 with locked musl wheels. Rebuild site-specific native extensions for that runtime. Newly generated RouterOS peer commands restrict the allowed address to the tenant subnet. Review existing router rules separately because the upgrade does not modify routers.
 
@@ -3741,15 +3743,15 @@ The installer builds PostgreSQL, Redis, OpenBao and WireGuard locally if absent,
 set -eu
 for service in postgres redis openbao wireguard; do
   docker build -f "infrastructure/dependencies/Dockerfile.$service" \
-    -t "tod-local/$service:9.15.0" infrastructure/dependencies
+    -t "tod-local/$service:9.15.1" infrastructure/dependencies
   trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
-    --exit-code 1 "tod-local/$service:9.15.0"
+    --exit-code 1 "tod-local/$service:9.15.1"
 done
 ```
 
 For the optional development mail sink, run `docker compose --profile mail-testing up -d --build mailpit` to apply Alpine package updates over the pinned Mailpit image. Use `mailpit:1025` from Compose and view test messages at `http://localhost:8026`. Keep the published test ports on a private network. Skip this service for normal upgrades.
 
-WireGuard now uses a local build of the pinned LinuxServer image with Alpine security updates for BusyBox. Build or preload `tod-local/wireguard:9.15.0` before upgrading. Keep your existing `docker-data/wireguard/` directory.
+WireGuard now uses a local build of the pinned LinuxServer image with Alpine security updates for BusyBox. Build or preload `tod-local/wireguard:9.15.1` before upgrading. Keep your existing `docker-data/wireguard/` directory.
 
 The TimescaleDB utilities and Prometheus 3.17.0 binaries use Go 1.27.5. Prometheus keeps its release web interface. The WinBox worker runs as a fixed, unprivileged user. Its runtime omits login and user-management utilities. Rebuild the image for updates.
 
@@ -3772,7 +3774,7 @@ Schedule an outage, stop application writers and retain the previous source, ima
   docker run --rm --network none --user 0:0 --entrypoint sh \
     -v "$LEGACY_CLONE:/legacy" -v "$NEW_RAFT_VOLUME:/openbao/data" \
     -v "$PWD/infrastructure/openbao/migrate-file.hcl:/migrate.hcl:ro" \
-    tod-local/openbao:9.15.0 \
+    tod-local/openbao:9.15.1 \
     -ec 'test -d /legacy/core; test -z "$(ls -A /openbao/data)"; bao operator migrate -config=/migrate.hcl; chown -R openbao:openbao /openbao/data'
 )
 ```
@@ -3824,9 +3826,9 @@ During the maintenance window, stop the old API and poller after backing up. Aft
 For prebuilt production images, use the same Compose and environment options as the installation. For the standard production layout, after the storage upgrades and recovery checks:
 
 ```bash
-TOD_VERSION=9.15.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod pull api frontend poller winbox-worker
-TOD_VERSION=9.15.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod run --rm migrate
-TOD_VERSION=9.15.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
+TOD_VERSION=9.15.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod pull api frontend poller winbox-worker
+TOD_VERSION=9.15.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod run --rm migrate
+TOD_VERSION=9.15.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
 ```
 
 If the environment file pins `TOD_VERSION`, update it to the matching tag for future commands. Recreate services with the updated Compose definition so the database limit is applied. Do not remove or reinitialize the database volume.
@@ -3834,12 +3836,12 @@ If the environment file pins `TOD_VERSION`, update it to the matching tag for fu
 For builds from source, update the release files first, then build the four application images one at a time with the source-build override:
 
 ```bash
-TOD_VERSION=9.15.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build api
-TOD_VERSION=9.15.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build poller
-TOD_VERSION=9.15.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build frontend
-TOD_VERSION=9.15.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build winbox-worker
-TOD_VERSION=9.15.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod run --rm migrate
-TOD_VERSION=9.15.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod up -d
+TOD_VERSION=9.15.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build api
+TOD_VERSION=9.15.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build poller
+TOD_VERSION=9.15.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build frontend
+TOD_VERSION=9.15.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build winbox-worker
+TOD_VERSION=9.15.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod run --rm migrate
+TOD_VERSION=9.15.1 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod up -d
 ```
 
 When updating from before 9.12.0, `scripts/upgrade_env.py` adds the required `WINBOX_WORKER_TOKEN` to `.env.prod` if missing, backing the file up first. Use the same value in the API and worker. Remote WinBox uses `/api/`; custom reverse proxies must forward WebSocket upgrades there and no longer need a direct `/xpra/` route.
@@ -3958,7 +3960,7 @@ The API measures the Git backup filesystem and flags free space below 2 GiB or 1
 The diagnostic ZIP contains only aggregate checks, timings, version and timestamp. It excludes configuration, credentials, logs and device identities. Review it before sharing. No upload occurs automatically.
 
 
-https://github.com/staack/the-other-dude/blob/v9.15.0/infrastructure/reverse-proxy-examples/README.md
+https://github.com/staack/the-other-dude/blob/v9.15.1/infrastructure/reverse-proxy-examples/README.md
 
 # HTTPS for The Other Dude
 

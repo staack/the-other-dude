@@ -132,6 +132,8 @@ def info(text: str) -> None:
 # ── Setup Telemetry ─────────────────────────────────────────────────────────
 
 _TELEMETRY_COLLECTOR = "https://telemetry.theotherdude.net"
+# Public write-only ingestion identifier. Never use it for read or admin access.
+_TELEMETRY_TOKEN = "75e320cbd48e20e3234ab4e734f86e124a903a7278e643cf6d383708a8a7fe4b"
 
 
 def _collect_environment() -> dict:
@@ -233,9 +235,6 @@ class SetupTelemetry:
         self._build_id = "unknown"
 
     def enable(self) -> None:
-        if not os.environ.get("TOD_SETUP_TELEMETRY_TOKEN"):
-            info("Setup diagnostics skipped because no setup token is configured.")
-            return
         self.enabled = True
         self._environment = _collect_environment()
         self._app_version, self._build_id = _get_app_version()
@@ -275,9 +274,6 @@ class SetupTelemetry:
 
     def _send(self, events: list[dict]) -> None:
         """POST events to the collector. Fire-and-forget."""
-        token = os.environ.get("TOD_SETUP_TELEMETRY_TOKEN")
-        if not token:
-            return
         conn = http.client.HTTPSConnection("telemetry.theotherdude.net", timeout=10)
         try:
             conn.request(
@@ -286,7 +282,7 @@ class SetupTelemetry:
                 body=json.dumps({"events": events}).encode(),
                 headers={
                     "Content-Type": "application/json",
-                    "Authorization": f"Bearer {token}",
+                    "Authorization": f"Bearer {_TELEMETRY_TOKEN}",
                 },
             )
             with conn.getresponse() as response:
