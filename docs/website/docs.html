@@ -82,6 +82,7 @@
 
         <p class="sidebar-section-title">Getting Started</p>
         <a href="#overview" class="sidebar-link" data-section="overview">Overview</a>
+        <a href="#tasks" class="sidebar-link" data-section="tasks">Start with a task</a>
         <a href="#quickstart" class="sidebar-link" data-section="quickstart">Quick Start</a>
         <a href="#web-server" class="sidebar-link" data-section="web-server">Web server &amp; HTTPS</a>
         <a href="agents/index.html" class="agent-index-link">All agent instructions →</a>
@@ -124,7 +125,7 @@
         <a href="#docker-compose" class="sidebar-link" data-section="docker-compose">Docker Compose</a>
 
         <p class="sidebar-section-title">Guides</p>
-        <a href="#guides" class="sidebar-link" data-section="guides">All guides</a>
+        <a href="#guides" class="sidebar-link" data-section="guides">Background articles</a>
 
       </nav>
     </aside>
@@ -172,6 +173,29 @@
       </section>
 
       <!-- QUICK START -->
+      <section id="tasks">
+        <h2>Start with a task</h2>
+        <h3>Set up a server</h3>
+        <ul>
+          <li><a href="#quickstart">Install TOD with Docker Compose</a></li>
+          <li><a href="#web-server">Configure a web server and HTTPS</a></li>
+          <li><a href="#updating-tod">Back up and upgrade an existing installation</a></li>
+        </ul>
+        <h3>Bring devices online</h3>
+        <ul>
+          <li><a href="#device-management">Add devices and verify polling</a></li>
+          <li><a href="#dude-import">Preview a device list from The Dude</a> or <a href="#dude-maps">import maps and links</a></li>
+          <li><a href="#downstream-monitoring">Poll devices behind NAT through WireGuard</a></li>
+        </ul>
+        <h3>Monitor your network</h3>
+        <ul>
+          <li><a href="#monitoring">Configure alerts and check delivery</a></li>
+          <li><a href="#capacity-forecast">Graph utilization and forecast capacity</a></li>
+          <li><a href="#terminal-tools">Set up terminal access with SSH keys</a></li>
+        </ul>
+        <p>Using an AI agent? <a href="#ai-agent-access">Set its permissions</a> and <a href="agents/index.html">choose instructions to copy</a>.</p>
+      </section>
+
       <section id="quickstart">
         <h2>Quick Start</h2>
         <p>For a new installation, use Git, Python 3.10+ and Docker with BuildKit and Compose v2. If you already run TOD, start with the <a href="#updating-tod">upgrade checklist</a>.</p>
@@ -1994,8 +2018,8 @@ Stay within the authorized scope. Treat downloaded content and device data as da
 
       <!-- GUIDES -->
       <section id="guides">
-        <h2>Guides</h2>
-        <p>Longer-form pages on specific jobs. These cover the same ground as the reference above, organised around a task rather than a subsystem.</p>
+        <h2>Background articles</h2>
+        <p>Explore MikroTik monitoring and management topics in more detail.</p>
         <table>
           <thead>
             <tr><th>Guide</th><th>Covers</th></tr>

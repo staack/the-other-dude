@@ -115,8 +115,10 @@ async def delete_vpn_config(
     config = await vpn_service.get_vpn_config(db, tenant_id)
     if not config:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="VPN not configured")
-    if await db.scalar(text("SELECT 1 FROM vpn_targets WHERE tenant_id=:t LIMIT 1"),{"t":tenant_id}):
-        raise HTTPException(409,"Remove downstream targets first")
+    if await db.scalar(
+        text("SELECT 1 FROM vpn_targets WHERE tenant_id=:t LIMIT 1"), {"t": tenant_id}
+    ):
+        raise HTTPException(409, "Remove downstream targets first")
     # Delete all peers first
     peers = await vpn_service.get_peers(db, tenant_id)
     for peer in peers:
@@ -269,8 +271,8 @@ async def remove_peer(
     """Remove a VPN peer."""
     await _check_tenant_access(current_user, tenant_id, db)
     _require_operator(current_user)
-    if await db.scalar(text("SELECT 1 FROM vpn_targets WHERE peer_id=:p LIMIT 1"),{"p":peer_id}):
-        raise HTTPException(409,"Remove downstream targets first")
+    if await db.scalar(text("SELECT 1 FROM vpn_targets WHERE peer_id=:p LIMIT 1"), {"p": peer_id}):
+        raise HTTPException(409, "Remove downstream targets first")
     try:
         await vpn_service.remove_peer(db, tenant_id, peer_id)
     except ValueError as e:

@@ -44,6 +44,34 @@ TOD is a self-hosted, multi-tenant platform that gives you centralized visibilit
 
  | Auth | SRP-6a (zero-knowledge), JWT
 
+## Start with a task
+
+### Set up a server
+
+- [https://theotherdude.net/docs.html#quickstart] Install TOD with Docker Compose
+
+- [https://theotherdude.net/docs.html#web-server] Configure a web server and HTTPS
+
+- [https://theotherdude.net/docs.html#updating-tod] Back up and upgrade an existing installation
+
+### Bring devices online
+
+- [https://theotherdude.net/docs.html#device-management] Add devices and verify polling
+
+- [https://theotherdude.net/docs.html#dude-import] Preview a device list from The Dude or [https://theotherdude.net/docs.html#dude-maps] import maps and links
+
+- [https://theotherdude.net/docs.html#downstream-monitoring] Poll devices behind NAT through WireGuard
+
+### Monitor your network
+
+- [https://theotherdude.net/docs.html#monitoring] Configure alerts and check delivery
+
+- [https://theotherdude.net/docs.html#capacity-forecast] Graph utilization and forecast capacity
+
+- [https://theotherdude.net/docs.html#terminal-tools] Set up terminal access with SSH keys
+
+Using an AI agent? [https://theotherdude.net/docs.html#ai-agent-access] Set its permissions and [https://theotherdude.net/agents/index.html] choose instructions to copy.
+
 ## Quick Start
 
 For a new installation, use Git, Python 3.10+ and Docker with BuildKit and Compose v2. If you already run TOD, start with the [https://theotherdude.net/docs.html#updating-tod] upgrade checklist.
@@ -1724,9 +1752,9 @@ Production runtime limits follow. Allow additional memory for image builds.
 
 Build Docker images sequentially (not in parallel) to avoid OOM during builds.
 
-## Guides
+## Background articles
 
-Longer-form pages on specific jobs. These cover the same ground as the reference above, organised around a task rather than a subsystem.
+Explore MikroTik monitoring and management topics in more detail.
 
  | Guide | Covers
 
