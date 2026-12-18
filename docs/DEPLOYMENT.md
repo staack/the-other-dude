@@ -457,6 +457,8 @@ for service in postgres redis openbao wireguard; do
 done
 ```
 
+For the optional development mail sink, run `docker compose --profile mail-testing up -d --build mailpit` to apply Alpine package updates over the pinned Mailpit image. Use `mailpit:1025` from Compose and view test messages at `http://localhost:8026`. Keep the published test ports on a private network. Skip this service for normal upgrades.
+
 WireGuard now uses a local build of the pinned LinuxServer image with Alpine security updates for BusyBox. Build or preload `tod-local/wireguard:9.15.0` before upgrading. Keep your existing `docker-data/wireguard/` directory.
 
 The TimescaleDB utilities and Prometheus 3.17.0 binaries use Go 1.27.5. Prometheus keeps its release web interface. The WinBox worker runs as a fixed, unprivileged user. Its runtime omits login and user-management utilities. Rebuild the image for updates.

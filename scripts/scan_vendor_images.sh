@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 failed=0
-for service in nats mailpit; do
+# Mailpit now joins WireGuard in the local build and image scan.
+for service in nats; do
     ref=$(awk -v service="$service" '
         /^  [a-zA-Z0-9_-]+:$/ { selected=($1 == service ":") }
         selected && $1 == "image:" { print $2 }

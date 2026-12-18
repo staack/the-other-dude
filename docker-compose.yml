@@ -204,7 +204,11 @@ services:
       - tod
 
   mailpit:
-    image: axllent/mailpit:latest@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    image: tod-local/mailpit:9.15.0
+    pull_policy: never
+    build:
+      context: ./infrastructure/dependencies
+      dockerfile: Dockerfile.mailpit
     profiles: ["mail-testing"]
     ports:
       - "8026:8025"
