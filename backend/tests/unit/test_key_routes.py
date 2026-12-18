@@ -1,5 +1,6 @@
 """Check key access against registered routes without contacting a device or database."""
 
+import re
 from pathlib import Path
 from uuid import uuid4
 from unittest.mock import AsyncMock
@@ -47,6 +48,24 @@ def scope_index():
 
 def test_reviewed_key_routes_match_documentation():
     assert INDEX.read_text() == scope_index()
+
+
+def test_documented_endpoint_examples_match_registered_routes():
+    docs = INDEX.parents[1]
+    manual = (
+        (docs / "API.md").read_text().split("## Endpoint Groups")[1].split("## Health Checks")[0]
+    )
+    site = (
+        (docs / "website/docs.html")
+        .read_text()
+        .split("<h3>Endpoint Groups</h3>")[1]
+        .split("<h3>Health Checks</h3>")[0]
+    )
+    pattern = r"(GET|POST|PUT|DELETE|PATCH) (/api/[\w{}/.-]+)"
+    examples = re.findall(pattern, manual)
+    assert examples and examples == re.findall(pattern, site)
+    registered = {(method, route.path) for route in routes() for method in route.methods}
+    assert not set(examples) - registered
 
 
 @pytest.fixture

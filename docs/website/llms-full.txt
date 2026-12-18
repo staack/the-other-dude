@@ -1354,61 +1354,91 @@ Both Swagger and ReDoc are disabled in staging/production environments.
 
 ### Endpoint Groups
 
-All API routes are mounted under the /api prefix.
+Each example shows one operation. Replace the identifiers in braces with IDs from the same organization. Check the required role or API key scope before calling it. Some operations require a user session. See [https://theotherdude.net/docs.html#ai-agent-access] AI Agent Access for key permissions.
 
- | Group | Prefix | Description
+ | Group | Example request
 
- | Auth | /api/auth/* | Login, register, SRP exchange, password reset, token refresh
+ | API keys | GET /api/tenants/{tenant_id}/api-keys
 
- | Tenants | /api/tenants/* | Tenant/organization CRUD
+ | Alerts | GET /api/tenants/{tenant_id}/alert-rules
 
- | Users | /api/users/* | User management, RBAC role assignment
+ | Audit logs | GET /api/tenants/{tenant_id}/audit-logs
 
- | Devices | /api/devices/* | Device CRUD, scanning, status
+ | Authentication | POST /api/auth/srp/init
 
- | Device Groups | /api/device-groups/* | Logical device grouping
+ | Browser WinBox | POST /api/tenants/{tenant_id}/devices/{device_id}/winbox-remote-sessions
 
- | Device Tags | /api/device-tags/* | Tag-based device labeling
+ | Certificates | POST /api/certificates/ca
 
- | Metrics | /api/metrics/* | TimescaleDB device metrics (CPU, memory, traffic, wireless)
+ | Clients | GET /api/tenants/{tenant_id}/devices/{device_id}/clients
 
- | Wireless Issues | /api/fleet/wireless-issues | APs with degraded signal, CCQ, or dropped clients
+ | Config backups | GET /api/tenants/{tenant_id}/devices/{device_id}/config/backups
 
- | Config Backups | /api/config-backups/* | Automated RouterOS config backup history
+ | Config editor | GET /api/tenants/{tenant_id}/devices/{device_id}/config-editor/browse
 
- | Config Editor | /api/config-editor/* | Live RouterOS config browsing and editing
+ | Config history | GET /api/tenants/{tenant_id}/devices/{device_id}/config-history
 
- | Firmware | /api/firmware/* | RouterOS firmware version management and upgrades
+ | Credential profiles | GET /api/tenants/{tenant_id}/credential-profiles
 
- | Alerts | /api/alerts/* | Alert rule CRUD, alert history
+ | Device enrollment | POST /api/tenants/{tenant_id}/devices/bulk
 
- | Events | /api/events/* | Device event log
+ | Device groups | GET /api/tenants/{tenant_id}/device-groups
 
- | Device Logs | /api/device-logs/* | RouterOS syslog entries
+ | Device logs | GET /api/tenants/{tenant_id}/devices/{device_id}/logs
 
- | Templates | /api/templates/* | Config templates for batch operations
+ | Device tags | GET /api/tenants/{tenant_id}/device-tags
 
- | Clients | /api/clients/* | Connected client (DHCP lease) data
+ | Devices | GET /api/tenants/{tenant_id}/devices
 
- | Topology | /api/topology/* | Network topology map data
+ | Downstream targets | GET /api/tenants/{tenant_id}/vpn/peers/{peer_id}/targets
 
- | SSE | /api/sse/* | Server-Sent Events for real-time updates
+ | Event stream | GET /api/tenants/{tenant_id}/events/stream
 
- | Audit Logs | /api/audit-logs/* | Immutable audit trail
+ | Events | GET /api/tenants/{tenant_id}/events
 
- | Reports | /api/reports/* | PDF (Jinja2 + WeasyPrint) and CSV exports
+ | Firmware | GET /api/tenants/{tenant_id}/firmware/overview
 
- | API Keys | /api/tenants/{tenant_id}/api-keys | List, create and revoke keys
+ | Fleet Health | GET /api/tenants/{tenant_id}/operations
 
- | Maintenance Windows | /api/maintenance-windows/* | Scheduled maintenance window management
+ | Links | GET /api/tenants/{tenant_id}/links
 
- | Remote Access | /api/tenants/{id}/devices/{id}/remote-access/* | WinBox tunnel and SSH terminal session management
+ | Maintenance windows | GET /api/tenants/{tenant_id}/maintenance-windows
 
- | VPN | /api/vpn/* | WireGuard VPN tunnel management
+ | Metrics | GET /api/tenants/{tenant_id}/devices/{device_id}/metrics/health
 
- | Certificates | /api/certificates/* | Internal CA and device certificate management
+ | Native WinBox | POST /api/tenants/{tenant_id}/devices/{device_id}/winbox-session
 
- | Transparency | /api/transparency/* | KMS access event dashboard
+ | Network topology | GET /api/tenants/{tenant_id}/topology
+
+ | Reports | POST /api/tenants/{tenant_id}/reports/generate
+
+ | SMTP settings | GET /api/settings/smtp
+
+ | SNMP profiles | GET /api/tenants/{tenant_id}/snmp-profiles
+
+ | Sectors | GET /api/tenants/{tenant_id}/sites/{site_id}/sectors
+
+ | Signal history | GET /api/tenants/{tenant_id}/devices/{device_id}/signal-history
+
+ | Site alerts | POST /api/tenants/{tenant_id}/sites/{site_id}/alert-rules
+
+ | Sites | GET /api/tenants/{tenant_id}/sites
+
+ | System Health | GET /api/system-health
+
+ | Templates | GET /api/tenants/{tenant_id}/templates
+
+ | Tenants | GET /api/tenants
+
+ | The Dude | GET /api/tenants/{tenant_id}/dude
+
+ | Transparency | GET /api/tenants/{tenant_id}/transparency-logs
+
+ | Users | GET /api/tenants/{tenant_id}/users
+
+ | WireGuard | GET /api/tenants/{tenant_id}/vpn
+
+ | Wireless issues | GET /api/tenants/{tenant_id}/fleet/wireless-issues
 
 ### Health Checks
 

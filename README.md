@@ -12,6 +12,8 @@ real-time monitoring, and role-based access control, all self-hosted on your inf
 
 ## 9.15.0
 
+[AI Agent Access](docs/API.md#ai-agent-access) explains how to issue a scoped key, enroll devices with a saved profile and revoke access. Check the [API key permissions](docs/9.15/api-key-routes.md) before upgrading existing integrations.
+
 [Follow the illustrated walkthrough](docs/9.15/screenshots.md) to review a device list, import maps from The Dude, monitor downstream devices over WireGuard and forecast capacity. The [setup guide](docs/9.15/README.md) covers local conversion, optional RKS search and SSH key access to the terminal.
 
 System administrators can open **System Health** in Beacon or Sonar to monitor the API and poller across organizations. [Enable the Prometheus overlay](docs/DEPLOYMENT.md#monitoring-optional) with the API and frontend built from this branch. TOD has retired bundled Grafana. The three dashboard files remain available for external Grafana installations.

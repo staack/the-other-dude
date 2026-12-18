@@ -1636,38 +1636,51 @@ Content-Type: application/json
         <p>Both Swagger and ReDoc are disabled in staging/production environments.</p>
 
         <h3>Endpoint Groups</h3>
-        <p>All API routes are mounted under the <code>/api</code> prefix.</p>
+        <p>Each example shows one operation. Replace the identifiers in braces with IDs from the same organization. Check the required role or API key scope before calling it. Some operations require a user session. See <a href="#ai-agent-access">AI Agent Access</a> for key permissions.</p>
         <table>
-          <thead>
-            <tr><th>Group</th><th>Prefix</th><th>Description</th></tr>
-          </thead>
+          <thead><tr><th>Group</th><th>Example request</th></tr></thead>
           <tbody>
-            <tr><td>Auth</td><td><code>/api/auth/*</code></td><td>Login, register, SRP exchange, password reset, token refresh</td></tr>
-            <tr><td>Tenants</td><td><code>/api/tenants/*</code></td><td>Tenant/organization CRUD</td></tr>
-            <tr><td>Users</td><td><code>/api/users/*</code></td><td>User management, RBAC role assignment</td></tr>
-            <tr><td>Devices</td><td><code>/api/devices/*</code></td><td>Device CRUD, scanning, status</td></tr>
-            <tr><td>Device Groups</td><td><code>/api/device-groups/*</code></td><td>Logical device grouping</td></tr>
-            <tr><td>Device Tags</td><td><code>/api/device-tags/*</code></td><td>Tag-based device labeling</td></tr>
-            <tr><td>Metrics</td><td><code>/api/metrics/*</code></td><td>TimescaleDB device metrics (CPU, memory, traffic, wireless)</td></tr>
-            <tr><td>Wireless Issues</td><td><code>/api/fleet/wireless-issues</code></td><td>APs with degraded signal, CCQ, or dropped clients</td></tr>
-            <tr><td>Config Backups</td><td><code>/api/config-backups/*</code></td><td>Automated RouterOS config backup history</td></tr>
-            <tr><td>Config Editor</td><td><code>/api/config-editor/*</code></td><td>Live RouterOS config browsing and editing</td></tr>
-            <tr><td>Firmware</td><td><code>/api/firmware/*</code></td><td>RouterOS firmware version management and upgrades</td></tr>
-            <tr><td>Alerts</td><td><code>/api/alerts/*</code></td><td>Alert rule CRUD, alert history</td></tr>
-            <tr><td>Events</td><td><code>/api/events/*</code></td><td>Device event log</td></tr>
-            <tr><td>Device Logs</td><td><code>/api/device-logs/*</code></td><td>RouterOS syslog entries</td></tr>
-            <tr><td>Templates</td><td><code>/api/templates/*</code></td><td>Config templates for batch operations</td></tr>
-            <tr><td>Clients</td><td><code>/api/clients/*</code></td><td>Connected client (DHCP lease) data</td></tr>
-            <tr><td>Topology</td><td><code>/api/topology/*</code></td><td>Network topology map data</td></tr>
-            <tr><td>SSE</td><td><code>/api/sse/*</code></td><td>Server-Sent Events for real-time updates</td></tr>
-            <tr><td>Audit Logs</td><td><code>/api/audit-logs/*</code></td><td>Immutable audit trail</td></tr>
-            <tr><td>Reports</td><td><code>/api/reports/*</code></td><td>PDF (Jinja2 + WeasyPrint) and CSV exports</td></tr>
-            <tr><td>API Keys</td><td><code>/api/tenants/{tenant_id}/api-keys</code></td><td>List, create and revoke keys</td></tr>
-            <tr><td>Maintenance Windows</td><td><code>/api/maintenance-windows/*</code></td><td>Scheduled maintenance window management</td></tr>
-            <tr><td>Remote Access</td><td><code>/api/tenants/{id}/devices/{id}/remote-access/*</code></td><td>WinBox tunnel and SSH terminal session management</td></tr>
-            <tr><td>VPN</td><td><code>/api/vpn/*</code></td><td>WireGuard VPN tunnel management</td></tr>
-            <tr><td>Certificates</td><td><code>/api/certificates/*</code></td><td>Internal CA and device certificate management</td></tr>
-            <tr><td>Transparency</td><td><code>/api/transparency/*</code></td><td>KMS access event dashboard</td></tr>
+            <tr><td>API keys</td><td><code>GET /api/tenants/{tenant_id}/api-keys</code></td></tr>
+            <tr><td>Alerts</td><td><code>GET /api/tenants/{tenant_id}/alert-rules</code></td></tr>
+            <tr><td>Audit logs</td><td><code>GET /api/tenants/{tenant_id}/audit-logs</code></td></tr>
+            <tr><td>Authentication</td><td><code>POST /api/auth/srp/init</code></td></tr>
+            <tr><td>Browser WinBox</td><td><code>POST /api/tenants/{tenant_id}/devices/{device_id}/winbox-remote-sessions</code></td></tr>
+            <tr><td>Certificates</td><td><code>POST /api/certificates/ca</code></td></tr>
+            <tr><td>Clients</td><td><code>GET /api/tenants/{tenant_id}/devices/{device_id}/clients</code></td></tr>
+            <tr><td>Config backups</td><td><code>GET /api/tenants/{tenant_id}/devices/{device_id}/config/backups</code></td></tr>
+            <tr><td>Config editor</td><td><code>GET /api/tenants/{tenant_id}/devices/{device_id}/config-editor/browse</code></td></tr>
+            <tr><td>Config history</td><td><code>GET /api/tenants/{tenant_id}/devices/{device_id}/config-history</code></td></tr>
+            <tr><td>Credential profiles</td><td><code>GET /api/tenants/{tenant_id}/credential-profiles</code></td></tr>
+            <tr><td>Device enrollment</td><td><code>POST /api/tenants/{tenant_id}/devices/bulk</code></td></tr>
+            <tr><td>Device groups</td><td><code>GET /api/tenants/{tenant_id}/device-groups</code></td></tr>
+            <tr><td>Device logs</td><td><code>GET /api/tenants/{tenant_id}/devices/{device_id}/logs</code></td></tr>
+            <tr><td>Device tags</td><td><code>GET /api/tenants/{tenant_id}/device-tags</code></td></tr>
+            <tr><td>Devices</td><td><code>GET /api/tenants/{tenant_id}/devices</code></td></tr>
+            <tr><td>Downstream targets</td><td><code>GET /api/tenants/{tenant_id}/vpn/peers/{peer_id}/targets</code></td></tr>
+            <tr><td>Event stream</td><td><code>GET /api/tenants/{tenant_id}/events/stream</code></td></tr>
+            <tr><td>Events</td><td><code>GET /api/tenants/{tenant_id}/events</code></td></tr>
+            <tr><td>Firmware</td><td><code>GET /api/tenants/{tenant_id}/firmware/overview</code></td></tr>
+            <tr><td>Fleet Health</td><td><code>GET /api/tenants/{tenant_id}/operations</code></td></tr>
+            <tr><td>Links</td><td><code>GET /api/tenants/{tenant_id}/links</code></td></tr>
+            <tr><td>Maintenance windows</td><td><code>GET /api/tenants/{tenant_id}/maintenance-windows</code></td></tr>
+            <tr><td>Metrics</td><td><code>GET /api/tenants/{tenant_id}/devices/{device_id}/metrics/health</code></td></tr>
+            <tr><td>Native WinBox</td><td><code>POST /api/tenants/{tenant_id}/devices/{device_id}/winbox-session</code></td></tr>
+            <tr><td>Network topology</td><td><code>GET /api/tenants/{tenant_id}/topology</code></td></tr>
+            <tr><td>Reports</td><td><code>POST /api/tenants/{tenant_id}/reports/generate</code></td></tr>
+            <tr><td>SMTP settings</td><td><code>GET /api/settings/smtp</code></td></tr>
+            <tr><td>SNMP profiles</td><td><code>GET /api/tenants/{tenant_id}/snmp-profiles</code></td></tr>
+            <tr><td>Sectors</td><td><code>GET /api/tenants/{tenant_id}/sites/{site_id}/sectors</code></td></tr>
+            <tr><td>Signal history</td><td><code>GET /api/tenants/{tenant_id}/devices/{device_id}/signal-history</code></td></tr>
+            <tr><td>Site alerts</td><td><code>POST /api/tenants/{tenant_id}/sites/{site_id}/alert-rules</code></td></tr>
+            <tr><td>Sites</td><td><code>GET /api/tenants/{tenant_id}/sites</code></td></tr>
+            <tr><td>System Health</td><td><code>GET /api/system-health</code></td></tr>
+            <tr><td>Templates</td><td><code>GET /api/tenants/{tenant_id}/templates</code></td></tr>
+            <tr><td>Tenants</td><td><code>GET /api/tenants</code></td></tr>
+            <tr><td>The Dude</td><td><code>GET /api/tenants/{tenant_id}/dude</code></td></tr>
+            <tr><td>Transparency</td><td><code>GET /api/tenants/{tenant_id}/transparency-logs</code></td></tr>
+            <tr><td>Users</td><td><code>GET /api/tenants/{tenant_id}/users</code></td></tr>
+            <tr><td>WireGuard</td><td><code>GET /api/tenants/{tenant_id}/vpn</code></td></tr>
+            <tr><td>Wireless issues</td><td><code>GET /api/tenants/{tenant_id}/fleet/wireless-issues</code></td></tr>
           </tbody>
         </table>
 

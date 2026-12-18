@@ -8,6 +8,8 @@ The Other Dude is a self-hosted, multi-tenant platform (one installation serves 
 
 ## 9.15.0
 
+[AI Agent Access](API.md#ai-agent-access) explains how to issue a scoped key, enroll devices with a saved profile and revoke access. Check the [API key permissions](9.15/api-key-routes.md) before upgrading existing integrations.
+
 [Follow the illustrated walkthrough](9.15/screenshots.md) to review a device list, import maps from The Dude, monitor downstream devices over WireGuard and forecast capacity. The [setup guide](9.15/README.md) covers local conversion, optional RKS search and SSH key access to the terminal.
 
 ## Backup compatibility
