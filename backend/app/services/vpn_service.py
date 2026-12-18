@@ -259,9 +259,19 @@ async def sync_wireguard_config() -> None:
                 if peers:
                     lines.append(f"# --- Tenant: {config.tenant_id} ({config.subnet}) ---")
 
+                aliases = {}
+                rows = await admin_db.execute(
+                    sa_text(
+                        "SELECT peer_id,alias FROM vpn_targets WHERE tenant_id=:tenant ORDER BY alias"
+                    ),
+                    {"tenant": config.tenant_id},
+                )
+                for owner, alias in rows:
+                    if ipaddress.IPv4Address(alias) in ipaddress.ip_network(config.subnet):
+                        aliases.setdefault(owner, []).append(f"{alias}/32")
                 for peer in peers:
                     peer_ip = peer.assigned_ip.split("/")[0]
-                    allowed_ips = [f"{peer_ip}/32"]
+                    allowed_ips = [f"{peer_ip}/32", *aliases.get(peer.id, [])]
                     try:
                         allowed_ips.extend(
                             _approved_peer_routes(peer.additional_allowed_ips, config.tenant_id)
@@ -286,29 +296,6 @@ async def sync_wireguard_config() -> None:
             tmp_path = wg_confs_dir / "wg0.conf.tmp"
             tmp_path.write_text("\n".join(lines))
             os.rename(str(tmp_path), str(conf_path))
-
-            # Write per-tenant SNAT rules for poller→device routing
-            # Docker traffic (172.16.0.0/12) going to each tenant's subnet
-            # gets SNATted to that tenant's gateway IP (.1) so the router
-            # can route replies back through the tunnel.
-            nat_lines = [
-                "#!/bin/sh",
-                "# Auto-generated per-tenant SNAT rules",
-                "# Remove old rules",
-                "iptables -t nat -F POSTROUTING 2>/dev/null",
-                "# Re-add Docker DNS rules",
-            ]
-            for config in configs:
-                gateway_ip = config.server_address.split("/")[0]  # e.g. 10.10.3.1
-                subnet = config.subnet  # e.g. 10.10.3.0/24
-                nat_lines.append(
-                    f"iptables -t nat -A POSTROUTING -s 172.16.0.0/12 -d {subnet} -o wg0 -j SNAT --to-source {gateway_ip}"
-                )
-            nat_path = wg_confs_dir / "nat_rules.sh"
-            nat_tmp = wg_confs_dir / "nat_rules.sh.tmp"
-            nat_tmp.write_text("\n".join(nat_lines) + "\n")
-            os.rename(str(nat_tmp), str(nat_path))
-            os.chmod(str(nat_path), 0o755)
 
             # Signal WireGuard container to reload
             reload_flag = wg_confs_dir / ".reload"
@@ -457,15 +444,36 @@ async def get_peers(db: AsyncSession, tenant_id: uuid.UUID) -> list[VpnPeer]:
     return list(result.scalars().all())
 
 
+async def lock_allocation(db, tenant_id):
+    from sqlalchemy import text
+
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": "vpn:" + str(tenant_id)}
+    )
+
+
+async def used_addresses(db, tenant_id):
+    from sqlalchemy import text
+
+    result = await db.execute(
+        text("""
+        SELECT assigned_ip FROM vpn_peers WHERE tenant_id=:t
+        UNION SELECT alias FROM vpn_targets WHERE tenant_id=:t
+        UNION SELECT ip_address FROM devices WHERE tenant_id=:t
+    """),
+        {"t": tenant_id},
+    )
+    return {row[0].split("/")[0] for row in result}
+
+
 async def _next_available_ip(db: AsyncSession, tenant_id: uuid.UUID, config: VpnConfig) -> str:
     """Allocate the next available IP in the VPN subnet."""
     # Parse subnet: e.g. "10.10.0.0/24" → start from .2 (server is .1)
     network = ipaddress.ip_network(config.subnet, strict=False)
     hosts = list(network.hosts())
 
-    # Get already assigned IPs
-    result = await db.execute(select(VpnPeer.assigned_ip).where(VpnPeer.tenant_id == tenant_id))
-    used_ips = {row[0].split("/")[0] for row in result.all()}
+    await lock_allocation(db, tenant_id)
+    used_ips = await used_addresses(db, tenant_id)
     used_ips.add(config.server_address.split("/")[0])  # exclude server IP
 
     for host in hosts[1:]:  # skip .1 (server)

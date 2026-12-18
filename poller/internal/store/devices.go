@@ -97,9 +97,13 @@ func (s *DeviceStore) FetchDevices(ctx context.Context) ([]Device, error) {
 			AND d.tls_mode = 'portal_ca'
 		LEFT JOIN credential_profiles cp
 			ON d.credential_profile_id = cp.id AND d.tenant_id = cp.tenant_id
-		WHERE d.encrypted_credentials IS NOT NULL
+		WHERE (d.encrypted_credentials IS NOT NULL
 		   OR d.encrypted_credentials_transit IS NOT NULL
-		   OR d.credential_profile_id IS NOT NULL
+		   OR d.credential_profile_id IS NOT NULL)
+          AND NOT EXISTS (
+            SELECT 1 FROM vpn_targets v WHERE v.alias = d.ip_address
+              AND (v.device_id IS DISTINCT FROM d.id OR v.tenant_id <> d.tenant_id)
+          )
 	`
 
 	rows, err := s.pool.Query(ctx, query)
@@ -176,6 +180,10 @@ func (s *DeviceStore) GetDevice(ctx context.Context, deviceID string) (Device, e
 		LEFT JOIN credential_profiles cp
 			ON d.credential_profile_id = cp.id AND d.tenant_id = cp.tenant_id
 		WHERE d.id = $1
+          AND NOT EXISTS (
+            SELECT 1 FROM vpn_targets v WHERE v.alias = d.ip_address
+              AND (v.device_id IS DISTINCT FROM d.id OR v.tenant_id <> d.tenant_id)
+          )
 	`
 	var d Device
 	err := s.pool.QueryRow(ctx, query, deviceID).Scan(

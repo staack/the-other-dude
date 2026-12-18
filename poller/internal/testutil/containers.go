@@ -29,6 +29,8 @@ import (
 const devicesSchema = `
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
+CREATE TABLE IF NOT EXISTS vpn_targets (alias TEXT UNIQUE, device_id UUID, tenant_id UUID);
+
 -- certificate_authorities is LEFT JOINed by FetchDevices/GetDevice when
 -- tls_mode = 'portal_ca'. We create a minimal version here.
 CREATE TABLE IF NOT EXISTS certificate_authorities (

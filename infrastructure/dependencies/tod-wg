@@ -1,0 +1,50 @@
+#!/bin/sh
+# s6 service. Never execute files from the API-writable configuration volume.
+set -eu
+umask 077
+dir=/config/wg_confs
+sync_routes() {
+    wg show wg0 allowed-ips | tr ' \t' '\n' | awk -F. '
+        /^10\.10\.[0-9]+\.[0-9]+\/32$/ && $3>0 && $3<256 {print $3}' | sort -un >/run/tod-tenants
+    iptables -w -t nat -N TOD-WG 2>/dev/null || iptables -w -t nat -S TOD-WG >/dev/null
+    iptables -w -t nat -C POSTROUTING -o wg0 -j TOD-WG 2>/dev/null ||
+        iptables -w -t nat -I POSTROUTING -o wg0 -j TOD-WG
+    {
+        echo '*nat'
+        echo '-F TOD-WG'
+        while read -r tenant; do
+            echo "-A TOD-WG -d 10.10.$tenant.0/24 -j SNAT --to-source 10.10.$tenant.1"
+        done </run/tod-tenants
+        echo COMMIT
+    } | iptables-restore -w --noflush
+}
+status() {
+    wg show wg0 latest-handshakes | awk 'BEGIN {printf "["}
+      {printf "%s{\"public_key\":\"%s\",\"last_handshake\":%d}", (NR>1?",":""),$1,$2}
+      END {print "]"}' >/config/.tod-status.tmp
+    chmod 644 /config/.tod-status.tmp
+    mv /config/.tod-status.tmp /config/wg_status.json
+}
+if [ "${1:-}" = "--test-routes" ]; then sync_routes; exit; fi
+sleep 5
+first=yes
+while :; do
+    if [ -s "$dir/wg0.conf" ]; then
+        if ! ip link show wg0 >/dev/null 2>&1; then
+            ip link add wg0 type wireguard
+            first=yes
+        fi
+        if [ "$first" = yes ] || [ -f "$dir/.reload" ]; then
+            rm -f "$dir/.reload"
+            wg-quick strip "$dir/wg0.conf" >/run/tod.conf
+            wg syncconf wg0 /run/tod.conf 2>/dev/null
+            rm -f /run/tod.conf
+            ip address replace 10.10.0.1/16 dev wg0
+            ip link set wg0 up
+            sync_routes
+            first=no
+        fi
+        status
+    fi
+    sleep 10
+done

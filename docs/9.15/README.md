@@ -1,6 +1,6 @@
 # TOD 9.15 development guide
 
-This guide covers the 9.15 branch only. Use a test organization and synthetic inventory. The [roadmap](../ROADMAP.md) lists features still in development. No extra database migration is required beyond the 9.14 schema (045). Build the frontend from this branch to see the new controls.
+This guide covers the 9.15 branch only. Use a test organization and synthetic inventory. The [roadmap](../ROADMAP.md) lists features still in development. Run the standard backend migration through schema 047 for stored Dude imports and VPN monitoring. Build the frontend from this branch to see the new controls.
 
 ## Build the terminal tools
 
@@ -97,7 +97,69 @@ Each RKS run creates a fresh temporary database and notes directory, inserts rec
 3. Select eligible rows and an appropriate credential profile. No rows are preselected. **Add** submits the selection through the existing Bulk Add API and can initiate network contact and monitoring.
 4. Review per-device results. Successful additions persist if other rows fail. Reopen a preview to check inventory again before retrying. Remove source and preview files when finished.
 
-Only device names and IPv4 addresses transfer. Database archives, scripts, passwords, descriptions, map positions and probes are outside this preview. There is no automatic import rollback or preflight license calculation yet.
+Bulk Add transfers device names and IPv4 addresses. There is no automatic rollback. Use the separate topology workflow below for maps and monitoring definitions.
+
+## Import a full The Dude database
+
+This experimental reader was tested with a RouterOS 7.23.7 Dude export containing a gzip tar archive, a standalone SQLite user version 2 database and M2 objects. Other releases and object variants are unverified. Use a trusted copy of a Dude database export. RouterOS configuration scripts and ordinary router backups are different formats.
+
+1. Choose a test organization. Copy its UUID from **Network Topology → The Dude maps**. Keep the original export private. It may contain stored credentials. Never upload it to the browser, attach it to an issue or put it in Git.
+2. With Python 3.12+ and SQLite deserialize support, run the converter locally from the checkout root. Use a private directory outside the checkout. Replace the sample UUID and paths.
+
+```sh
+umask 077
+tenant=00000000-0000-4000-8000-000000000001
+python3 scripts/dude_export.py /private/path/backup --tenant "$tenant" > /private/path/layout.json
+python3 scripts/dude_export.py /private/path/backup --tenant "$tenant" --devices-only > /private/path/devices.json
+```
+
+3. Inspect the JSON locally. Names and IPs are sensitive, and names could contain private text. The converter omits credential fields, communities, notification destinations, message bodies, scripts, labels, tool commands, files and history. It accepts up to 64 MiB compressed and expanded, 4,096 archive entries and 50,000 objects. Each device needs a single IPv4 address. The API accepts at most 500 devices and a 2 MiB layout. Unknown fields in the JSON and broken references fail validation.
+4. As an organization administrator, open **layout.json** under **The Dude maps**. Preview sends the converted document to TOD for validation. Review the maps, links, submaps, polling settings, probe catalog, service assignments and notification transitions. **Save import** persists the complete layout for the organization. **Replace saved import** overwrites it. Retain the previous JSON privately if you may need to restore it. Organization viewers can see saved layouts. Map coordinates are diagram positions and links imply no upstream dependency.
+5. For directly reachable devices, use **devices.json** in Bulk Add separately. For remote devices use [downstream monitoring](#downstream-monitoring) instead. Check routing, authorization and credentials first. Devices behind NAT need a reachable path from the poller and permission for that source address. Import creates no routes. Existing TOD readings appear on exact tenant, hostname and IP matches. A missing reading does not establish that a service is down.
+
+### Probe and alert compatibility
+
+The importer stores selected configuration fields. It never starts source checks, sends notifications or executes scripts. The source enabled state and retry settings describe The Dude. They do not change TOD polling. Link interface indexes do not transfer traffic history.
+
+| Source | TOD behavior |
+| --- | --- |
+| Built-in CPU, memory and disk function probes | Exact availability, error and value expression triples map to TOD metric names. CPU and memory can show existing readings. |
+| Ping and system uptime OID | Show TOD status and device uptime when available. These differ from ping replies and SNMP agent uptime. |
+| TCP, custom SNMP, protocol dialogues and unsupported expressions | Review names, ports, OIDs and assignments. Rebuild conditions manually. |
+| Email, logging, popup, flash and beep | Review definitions, map associations and transitions. Configure trusted delivery channels in TOD separately. |
+| RouterOS commands, indirect calls and other Dude functions | No execution or source transfer. Unrecognized function probes require manual review. |
+
+For a saved map, expand **Service assignments**. For an enabled, matched CPU, memory or disk service on the selected map, choose **Adapt for Alerts**. Enter a new warning threshold in percent and optionally choose an existing TOD channel. The rule uses the map retry count as consecutive TOD polls. Review the disabled rule in Alerts before enabling. This new threshold changes the semantics of an availability check. Changing the saved layout does not remove independently created rules. Repeated layout saves do not create rules.
+
+To retest the original nine-device lab fixture privately, set `TOD_DUDE_TEST_ARCHIVE` to its local path and run `python -m pytest tests/unit/test_dude_export.py` from the backend environment. Remove temporary copies after testing.
+
+## Downstream monitoring
+
+Use one RouterOS 7 WireGuard peer as the gateway for a site's SNMP devices. This version supports individual private IPv4 targets, on-demand ICMP echo and SNMP v2c discovery, and scheduled SNMP polling on UDP 161. No software installation on the monitored devices is needed.
+
+### Deployment
+
+Deploy the API, poller, frontend and rebuilt WireGuard image together. Run migration 047 before starting the new poller. The Compose poller needs `WIREGUARD_GATEWAY=wireguard`, its normal network administration capability during startup, and a route for `10.10.0.0/16` through the WireGuard container. The gateway needs IP forwarding, its normal isolation rules and the same configuration volume as the API. The image starts an s6 service that reloads peers, updates a dedicated TOD-WG source NAT chain and publishes handshake status every ten seconds. Retire any external reload scripts that previously ran generated NAT commands.
+
+The remote gateway initiates WireGuard to the reachable TOD server UDP endpoint. Verify that the peer has a recent handshake and that the site can reach the target. Existing peers should use the generated wg-portal interface and permit their tenant tunnel subnet. Review the interface name before applying commands on an existing installation. Do not expose SNMP to the internet.
+
+### Add a target
+
+1. As a tenant or global administrator, open **VPN → Downstream monitoring** and choose the gateway. Set the gateway's site in TOD first if downstream devices should inherit it.
+2. Select a device from the saved Dude layout or enter its unique organization-wide name and private IPv4 address. Reserve the address. This updates TOD's WireGuard configuration and consumes one unused host address from the tenant /24. A repeat request for the same name, address and peer reuses the mapping.
+3. Review the generated RouterOS rules and apply them on the gateway. They translate the assigned tunnel address to one target for UDP 161 and ICMP echo, and masquerade traffic to the site gateway. Use a read-only SNMP credential restricted to the gateway's LAN address. Review existing routing, firewall policy, return traffic and rule order. The generated rules append to the firewall and do not bypass earlier drops.
+4. Allow the reload cycle to complete. Enter the community over the protected TOD connection and choose **Test ping and SNMP**. Verify the returned system name and object ID. ICMP may be filtered separately. Only a successful SNMP test enables **Enroll and start polling**. Enrollment contacts the device again and uses the normal encrypted credential store. Device licensing applies.
+5. Verify recurring metrics in the fleet. The inventory uses the tunnel address. The Dude map retains the original IP and matches the enrolled device by tenant, binding and name. The gateway becomes the upstream dependency. While its offline alert is firing, downstream offline and recovery events remain recorded and duplicate notifications are suppressed. A stale handshake alone does not suppress an alert. Child alerts that fire before their parent can still notify.
+
+### Addressing and removal
+
+Each approved target gets a /32 in the gateway peer's AllowedIPs. A site using the same LAN addresses as another site receives different aliases. The server does not route the entire private subnet. The tenant /24 has 253 usable slots shared by gateway peers, monitoring targets and any existing device addresses after reserving the server address. The tunnel range itself cannot be a downstream LAN target. Use distinct names for devices with identical private addresses. This workflow does not perform subnet sweeps or automatically push firewall changes.
+
+To retire a mapping, remove its enrolled device through normal inventory controls only if its data can be retired. Open **Remove mapping**, apply the tagged removal commands to the gateway and then release the address. Clean up all mappings before deleting a gateway or VPN. Preserve a backup before a schema downgrade. Remove released rules before reusing aliases.
+
+### Lab verification
+
+The 9.15 lab used one RouterOS 7.23.7 gateway and four downstream MikroTik routers. A separate poller container reached all four by ICMP and verified their SNMP system names, object IDs and uptime. Withdrawing one /32 stopped traffic to that alias. Restoring it recovered polling without restarting the peer. The test used disposable routing and NATS infrastructure. The database enrollment test used simulated discovery and credential encryption. No production devices were enrolled.
 
 ## Forecast capacity
 

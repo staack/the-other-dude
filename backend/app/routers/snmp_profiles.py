@@ -476,6 +476,22 @@ async def test_profile(
             detail="SNMP profile not found",
         )
 
+    # A tunnel destination must belong to the caller before credentials leave TOD.
+    import ipaddress
+
+    try:
+        ip = ipaddress.ip_address(data.ip_address)
+    except ValueError:
+        raise HTTPException(422, "Specify an IP address for discovery")
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    if ip in ipaddress.ip_network("10.10.0.0/16"):
+        owned = await db.scalar(
+            text("""SELECT 1 FROM vpn_config WHERE tenant_id=:t AND is_enabled
+            AND CAST(:ip AS inet) <<= CAST(subnet AS inet)"""),
+            {"t": tenant_id, "ip": str(ip)},
+        )
+        if not owned:
+            raise HTTPException(403, "Tunnel address outside this organization")
     # Send discovery probe via NATS
     discovery = await snmp_proxy.snmp_discover(
         ip_address=data.ip_address,

@@ -727,6 +727,10 @@ async def update_device(
     if data.hostname is not None:
         device.hostname = data.hostname
     if data.ip_address is not None:
+        if device.ip_address != data.ip_address and await db.scalar(
+            text("SELECT 1 FROM vpn_targets WHERE device_id=:d"), {"d": device_id}
+        ):
+            raise HTTPException(409, "Remove the VPN monitoring enrollment before changing address")
         device.ip_address = data.ip_address
     if data.api_port is not None:
         device.api_port = data.api_port
@@ -840,6 +844,12 @@ async def delete_device(
     device = result.scalar_one_or_none()
     if not device:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
+    if await db.scalar(
+        text("""SELECT 1 FROM vpn_targets t JOIN vpn_peers p ON p.id=t.peer_id
+        WHERE p.device_id=:id LIMIT 1"""),
+        {"id": device_id},
+    ):
+        raise HTTPException(409, "Remove downstream targets first")
     await db.delete(device)
     await db.flush()
 

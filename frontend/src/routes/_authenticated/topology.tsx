@@ -5,6 +5,8 @@
  * Uses the organization selector in the sidebar for tenant context.
  */
 
+import { useState } from 'react'
+import { DudeMaps } from '@/components/network/DudeMaps'
 import { createFileRoute } from '@tanstack/react-router'
 import { Building2, Network, ChevronRight } from 'lucide-react'
 import { useAuth, isSuperAdmin } from '@/lib/auth'
@@ -16,6 +18,7 @@ export const Route = createFileRoute('/_authenticated/topology')({
 })
 
 function TopologyPage() {
+  const [imported, setImported] = useState(false)
   const { user } = useAuth()
   const isSuper = isSuperAdmin(user)
 
@@ -38,13 +41,26 @@ function TopologyPage() {
         <h1 className="text-lg font-semibold flex items-center gap-2">
           <Network className="h-5 w-5 text-text-muted" />
           Network Topology
+          {tenantId && (
+            <button
+              className="ml-auto text-sm text-accent"
+              type="button"
+              onClick={() => setImported(!imported)}
+            >
+              {imported ? 'Live topology' : 'The Dude maps'}
+            </button>
+          )}
         </h1>
       </div>
 
       {/* Topology map (full remaining height) */}
       <div className="flex-1 min-h-0 mx-4 mb-4 rounded-lg border border-border bg-panel overflow-hidden">
         {tenantId ? (
-          <TopologyMap tenantId={tenantId} />
+          imported ? (
+            <DudeMaps key={tenantId} tenant={tenantId} />
+          ) : (
+            <TopologyMap tenantId={tenantId} />
+          )
         ) : (
           <div className="flex flex-col items-center justify-center h-full">
             <Building2 className="h-8 w-8 text-text-muted mb-3" />

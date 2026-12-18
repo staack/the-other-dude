@@ -410,12 +410,14 @@ def create_app() -> FastAPI:
     from app.routers.templates import router as templates_router
     from app.routers.tenants import router as tenants_router
     from app.routers.reports import router as reports_router
+    from app.routers.dude import router as dude_router
     from app.routers.topology import router as topology_router
     from app.routers.users import router as users_router
     from app.routers.audit_logs import router as audit_logs_router
     from app.routers.api_keys import router as api_keys_router
     from app.routers.maintenance_windows import router as maintenance_windows_router
     from app.routers.vpn import router as vpn_router
+    from app.routers.vpn_targets import router as targets_router
     from app.routers.certificates import router as certificates_router
     from app.routers.transparency import router as transparency_router
     from app.routers.operations import router as operations_router
@@ -453,6 +455,7 @@ def create_app() -> FastAPI:
     app.include_router(device_logs_router, prefix="/api")
     app.include_router(templates_router, prefix="/api")
     app.include_router(clients_router, prefix="/api")
+    app.include_router(dude_router, prefix="/api")
     app.include_router(topology_router, prefix="/api")
     app.include_router(sse_router, prefix="/api")
     app.include_router(audit_logs_router, prefix="/api")
@@ -460,6 +463,7 @@ def create_app() -> FastAPI:
     app.include_router(api_keys_router, prefix="/api")
     app.include_router(maintenance_windows_router, prefix="/api")
     app.include_router(vpn_router, prefix="/api")
+    app.include_router(targets_router, prefix="/api")
     app.include_router(certificates_router, prefix="/api/certificates", tags=["certificates"])
     app.include_router(transparency_router, prefix="/api")
     app.include_router(operations_router, prefix="/api")

@@ -7,6 +7,7 @@
  */
 
 import { useState } from 'react'
+import { Downstream } from './Downstream'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '@/lib/store'
 import {
@@ -70,10 +71,11 @@ export function VpnPage() {
     enabled: !!tenantId,
   })
 
-  const { data: peers = [], isLoading: peersLoading } = useQuery({
+  const { data: peers = [], isLoading: peersLoading, dataUpdatedAt: peersUpdated } = useQuery({
     queryKey: ['vpn-peers', tenantId],
     queryFn: () => vpnApi.listPeers(tenantId),
     enabled: !!tenantId && !!config,
+    refetchInterval: 15000,
   })
 
   const { data: devices = [] } = useQuery({
@@ -305,12 +307,13 @@ export function VpnPage() {
         />
         <InfoCard
           label="VPN Peers"
-          value={`${peers.filter((p) => p.last_handshake).length} / ${peers.length} connected`}
+          value={`${peers.filter((p) => p.last_handshake && peersUpdated - Date.parse(p.last_handshake) < 180000).length} / ${peers.length} connected`}
           icon={ShieldCheck}
         />
       </div>
 
       {/* Peer list */}
+      {isTenantAdmin(user) && peers.length > 0 && <Downstream key={tenantId} tenant={tenantId} peers={peers} />}
       {peersLoading ? (
         <TableSkeleton />
       ) : peers.length === 0 ? (
@@ -355,7 +358,7 @@ export function VpnPage() {
                     <code className="text-sm font-mono text-accent">{peer.assigned_ip}</code>
                   </td>
                   <td className="px-4 py-3">
-                    {peer.last_handshake ? (
+                    {peer.last_handshake && peersUpdated - Date.parse(peer.last_handshake) < 180000 ? (
                       <span className="inline-flex items-center gap-1 text-success text-xs">
                         <Wifi className="h-3 w-3" /> Connected
                       </span>

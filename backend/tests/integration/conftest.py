@@ -141,6 +141,7 @@ _CLEANUP_TABLES = [
     "alert_rules",
     "notification_channels",
     "maintenance_windows",
+    "vpn_targets",
     "vpn_peers",
     "vpn_config",
     "device_tag_assignments",
@@ -280,17 +281,20 @@ async def test_app(service_engine, app_engine):
     from app.routers.device_groups import router as device_groups_router
     from app.routers.device_tags import router as device_tags_router
     from app.routers.devices import router as devices_router
+    from app.routers.dude import router as dude_router
     from app.routers.firmware import router as firmware_router
     from app.routers.metrics import router as metrics_router
     from app.routers.templates import router as templates_router
     from app.routers.tenants import router as tenants_router
     from app.routers.users import router as users_router
     from app.routers.vpn import router as vpn_router
+    from app.routers.vpn_targets import router as targets_router
 
     app.include_router(auth_router, prefix="/api")
     app.include_router(tenants_router, prefix="/api")
     app.include_router(users_router, prefix="/api")
     app.include_router(devices_router, prefix="/api")
+    app.include_router(dude_router, prefix="/api")
     app.include_router(device_groups_router, prefix="/api")
     app.include_router(device_tags_router, prefix="/api")
     app.include_router(metrics_router, prefix="/api")
@@ -300,6 +304,7 @@ async def test_app(service_engine, app_engine):
     app.include_router(config_editor_router, prefix="/api")
     app.include_router(templates_router, prefix="/api")
     app.include_router(vpn_router, prefix="/api")
+    app.include_router(targets_router, prefix="/api")
 
     from app.middleware.rate_limit import setup_rate_limiting
 

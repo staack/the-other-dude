@@ -42,6 +42,7 @@ async def snmp_discover(
     auth_passphrase: Optional[str] = None,
     priv_protocol: Optional[str] = None,
     priv_passphrase: Optional[str] = None,
+    site_ping: bool = False,
 ) -> dict[str, Any]:
     """Send an SNMP discovery probe to a device via the Go poller.
 
@@ -70,6 +71,9 @@ async def snmp_discover(
         "snmp_port": snmp_port,
         "snmp_version": snmp_version,
     }
+
+    if site_ping:
+        payload["site_ping"] = True
 
     # v1/v2c credentials
     if community is not None:

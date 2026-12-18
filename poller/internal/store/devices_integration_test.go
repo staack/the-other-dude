@@ -190,3 +190,30 @@ func TestDeviceStore_UpdateSSHHostKey_PinsOnce_Integration(t *testing.T) {
 	require.NotNil(t, dev.SSHHostKeyFingerprint)
 	assert.Equal(t, "SHA256:first", *dev.SSHHostKeyFingerprint)
 }
+
+func TestMonitoringAliasOwnership(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs PostgreSQL")
+	}
+	conn, stop := testutil.SetupPostgres(t)
+	defer stop()
+	ctx := context.Background()
+	ds, err := store.NewDeviceStore(ctx, conn)
+	require.NoError(t, err)
+	defer ds.Close()
+	tenant := "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+	guest := "bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee"
+	addr := "10.10.1.254"
+	device := store.Device{TenantID: tenant, IPAddress: addr, EncryptedCredentials: []byte("fixture")}
+	id := testutil.InsertTestDevice(t, conn, device)
+	device.TenantID = guest
+	foreign := testutil.InsertTestDevice(t, conn, device)
+	_, err = ds.Pool().Exec(ctx, "INSERT INTO vpn_targets(alias,device_id,tenant_id) VALUES($1,$2,$3)", addr, id, tenant)
+	require.NoError(t, err)
+	rows, err := ds.FetchDevices(ctx)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, id, rows[0].ID)
+	_, err = ds.GetDevice(ctx, foreign)
+	require.Error(t, err)
+}

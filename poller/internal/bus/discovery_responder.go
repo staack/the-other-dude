@@ -11,9 +11,12 @@
 package bus
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/netip"
+	"os/exec"
 	"time"
 
 	"github.com/gosnmp/gosnmp"
@@ -33,6 +36,7 @@ const discoveryProbeTimeout = 5 * time.Second
 // DiscoveryRequest is the JSON payload sent by the backend to probe a device.
 // Credentials come directly in the request (the device is not yet stored).
 type DiscoveryRequest struct {
+	SitePing      bool   `json:"site_ping,omitempty"`
 	IPAddress     string `json:"ip_address"`
 	SNMPPort      int    `json:"snmp_port"`
 	SNMPVersion   string `json:"snmp_version"`
@@ -47,6 +51,7 @@ type DiscoveryRequest struct {
 
 // DiscoveryResponse is returned to the backend with discovery results or an error.
 type DiscoveryResponse struct {
+	Ping        *bool  `json:"ping,omitempty"`
 	SysObjectID string `json:"sys_object_id,omitempty"`
 	SysDescr    string `json:"sys_descr,omitempty"`
 	SysName     string `json:"sys_name,omitempty"`
@@ -107,6 +112,19 @@ func (r *DiscoveryResponder) handleRequest(msg *nats.Msg) {
 		return
 	}
 
+	var ping *bool
+	if req.SitePing {
+		addr, err := netip.ParseAddr(req.IPAddress)
+		if err != nil || !netip.MustParsePrefix("10.10.0.0/16").Contains(addr) {
+			r.respond(msg, DiscoveryResponse{Error: "invalid tunnel address"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		ok := exec.CommandContext(ctx, "ping", "-c", "1", "-W", "1", addr.String()).Run() == nil
+		ping = &ok
+	}
+
 	// Default port.
 	if req.SNMPPort == 0 {
 		req.SNMPPort = 161
@@ -151,11 +169,11 @@ func (r *DiscoveryResponder) handleRequest(msg *nats.Msg) {
 	select {
 	case err := <-connDone:
 		if err != nil {
-			r.respond(msg, DiscoveryResponse{Error: fmt.Sprintf("snmp probe failed: %s", err)})
+			r.respond(msg, DiscoveryResponse{Ping: ping, Error: fmt.Sprintf("snmp probe failed: %s", err)})
 			return
 		}
 	case <-time.After(discoveryProbeTimeout):
-		r.respond(msg, DiscoveryResponse{Error: "snmp probe failed: connection timeout"})
+		r.respond(msg, DiscoveryResponse{Ping: ping, Error: "snmp probe failed: connection timeout"})
 		return
 	}
 	defer g.Conn.Close()
@@ -175,17 +193,17 @@ func (r *DiscoveryResponder) handleRequest(msg *nats.Msg) {
 	select {
 	case result = <-getDone:
 	case <-time.After(discoveryProbeTimeout):
-		r.respond(msg, DiscoveryResponse{Error: "snmp probe failed: get timeout"})
+		r.respond(msg, DiscoveryResponse{Ping: ping, Error: "snmp probe failed: get timeout"})
 		return
 	}
 
 	if result.err != nil {
-		r.respond(msg, DiscoveryResponse{Error: fmt.Sprintf("snmp probe failed: %s", result.err)})
+		r.respond(msg, DiscoveryResponse{Ping: ping, Error: fmt.Sprintf("snmp probe failed: %s", result.err)})
 		return
 	}
 
 	// Parse PDU results.
-	resp := DiscoveryResponse{}
+	resp := DiscoveryResponse{Ping: ping}
 	for _, pdu := range result.pkt.Variables {
 		switch pdu.Name {
 		case "." + oidSysObjectID:

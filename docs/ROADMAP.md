@@ -4,7 +4,8 @@ The [9.15 development guide](9.15/README.md) describes what works on this branch
 
 | Area | Working on 9.15 | Remaining work |
 | --- | --- | --- |
-| The Dude | CSV preview, license projection, conflict checks and selection in Bulk Add | Database samples, maps, probe translation, durable import tracking and rollback |
+| The Dude | CSV and database device previews, stored maps, probe and notification review, disabled metric rules | Additional export versions, protocol checks, channel translation, import history and rollback |
+| VPN monitoring | Per-device WireGuard routes, overlapping LAN addresses, SNMP discovery, ping, Dude assignment and upstream notification suppression | Broader credential support and gateway automation |
 | RKS | Optional per-run staging, verified read-back, upstream dependency review and search | Persistent mappings and comparison with PostgreSQL staging |
 | Terminal | SSH key-only login, refreshing totals, device metrics and optional alert actions | Permission-aware System Health and guided import review |
 | Capacity | Device and interface estimates, adjustable targets and history charts | Fleet-wide outlook and validation against longer field histories |
@@ -39,3 +40,8 @@ Use a dedicated SSH gateway with public-key authentication. Keep TOD API credent
 ## Capacity forecasting
 
 Use storage, bandwidth and device utilization history to estimate when operating limits may be reached. Report sample coverage and uncertainty, and suppress predictions when observations are sparse or interrupted.
+
+
+## 9.16 — Standalone remote polling agent
+
+Support sites that cannot establish WireGuard or need local collection during WAN outages. Start with an outbound HTTPS connection, single-use enrollment and revocable per-site credentials. Restrict assignments to approved targets and read-only operations. Keep SNMP secrets local where possible. Add bounded buffering, replay deduplication, health reporting, outage grouping and explicit assignment from imported Dude layouts. Keep WireGuard available for sites that already have a compatible router.

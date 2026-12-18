@@ -642,6 +642,28 @@ async def _get_offline_rule(tenant_id: str) -> dict | None:
         return None
 
 
+async def _vpn_parent_firing(device_id, tenant_id):
+    """Keep the child's alert history, suppress duplicate pages only during a confirmed parent incident."""
+    try:
+        async with AdminAsyncSessionLocal() as session:
+            return bool(
+                await session.scalar(
+                    text("""
+                SELECT 1 FROM vpn_targets t
+                JOIN vpn_peers p ON p.id=t.peer_id AND p.tenant_id=t.tenant_id
+                JOIN devices d ON d.id=t.device_id AND d.tenant_id=t.tenant_id
+                JOIN alert_events e ON e.device_id=p.device_id AND e.tenant_id=t.tenant_id
+                WHERE t.device_id=:device AND t.tenant_id=:tenant AND d.upstream_id=p.device_id
+                  AND e.metric='offline' AND e.status='firing' AND e.resolved_at IS NULL LIMIT 1
+            """),
+                    {"device": device_id, "tenant": tenant_id},
+                )
+            )
+    except Exception:
+        logger.warning("VPN parent lookup failed, retaining individual notifications")
+        return False
+
+
 async def evaluate_offline(device_id: str, tenant_id: str) -> None:
     """Create a critical alert when a device goes offline.
 
@@ -692,7 +714,7 @@ async def evaluate_offline(device_id: str, tenant_id: str) -> None:
     else:
         channels = await _get_channels_for_tenant(tenant_id)
 
-    if channels:
+    if channels and not await _vpn_parent_firing(device_id, tenant_id):
         if settings.GROUP_OFFLINE_NOTIFICATIONS:
             from app.services.outage_notifications import enqueue
 
@@ -748,5 +770,5 @@ async def evaluate_online(device_id: str, tenant_id: str) -> None:
     else:
         channels = await _get_channels_for_tenant(tenant_id)
 
-    if channels:
+    if channels and not await _vpn_parent_firing(device_id, tenant_id):
         asyncio.create_task(_dispatch_async(resolved_event, channels, hostname))

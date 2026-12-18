@@ -1,2 +1,7 @@
 FROM lscr.io/linuxserver/wireguard:latest@sha256:cec2e8d6ea0502079f8f175e5bfe07f4d89511cd036a3536fe2a5e3d117df4cb
 RUN apk upgrade --no-cache
+COPY --chmod=755 tod-wg /etc/s6-overlay/s6-rc.d/svc-tod-wg/run
+RUN echo longrun > /etc/s6-overlay/s6-rc.d/svc-tod-wg/type && \
+    mkdir -p /etc/s6-overlay/s6-rc.d/svc-tod-wg/dependencies.d && \
+    touch /etc/s6-overlay/s6-rc.d/svc-tod-wg/dependencies.d/init-wireguard-confs \
+          /etc/s6-overlay/s6-rc.d/user/contents.d/svc-tod-wg
