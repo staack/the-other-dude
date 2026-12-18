@@ -15,6 +15,9 @@ import (
 //
 // This supports SNMP v1, v2c, and all three v3 security levels.
 func BuildSNMPClient(dev store.Device, cred *vault.SNMPCredential, cfg SNMPConfig) (*gosnmp.GoSNMP, error) {
+	if dev.SNMPPort < 1 || dev.SNMPPort > 65535 {
+		return nil, fmt.Errorf("invalid SNMP port")
+	}
 	g := &gosnmp.GoSNMP{
 		Target:         dev.IPAddress,
 		Port:           uint16(dev.SNMPPort),

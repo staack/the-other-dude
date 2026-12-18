@@ -13,7 +13,11 @@ import (
 func TestCreateSessionRejectsDuplicateID(t *testing.T) {
 	fake := &fakeStatus{}
 	m := newTestManager(t, time.Second, "sleep 30", fake, nil)
-	t.Cleanup(func() { m.TerminateSession("dup") })
+	t.Cleanup(func() {
+		if err := m.TerminateSession("dup"); err != nil {
+			t.Error(err)
+		}
+	})
 
 	first, err := m.CreateSession(CreateRequest{SessionID: "dup", TunnelHost: "127.0.0.1", TunnelPort: 1, Username: "u", Password: "p"})
 	if err != nil {

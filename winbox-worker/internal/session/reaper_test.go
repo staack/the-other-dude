@@ -53,8 +53,12 @@ func TestProcStatMissingAndGarbage(t *testing.T) {
 		t.Fatal("expected error for missing stat")
 	}
 	d := filepath.Join(procRoot, "98")
-	os.MkdirAll(d, 0755)
-	os.WriteFile(filepath.Join(d, "stat"), []byte("garbage with no parens\n"), 0644)
+	if err := os.MkdirAll(d, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d, "stat"), []byte("garbage with no parens\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
 	if _, _, err := procStat(procRoot, 98); err == nil {
 		t.Fatal("expected error for unparseable stat")
 	}
@@ -69,8 +73,12 @@ func TestZombieOrphansSelectsOnlyUnmanagedZombieChildren(t *testing.T) {
 	writeStat(t, procRoot, 104, "xpra", 'Z', self) // managed by os/exec: skipped
 	registerManaged(104)
 	defer unregisterManaged(104)
-	os.MkdirAll(filepath.Join(procRoot, "notapid"), 0755) // non-numeric: skipped
-	os.MkdirAll(filepath.Join(procRoot, "105"), 0755)     // no stat file: skipped
+	if err := os.MkdirAll(filepath.Join(procRoot, "notapid"), 0755); err != nil {
+		t.Fatal(err)
+	} // non-numeric: skipped
+	if err := os.MkdirAll(filepath.Join(procRoot, "105"), 0755); err != nil {
+		t.Fatal(err)
+	} // no stat file: skipped
 
 	got := zombieOrphans(procRoot, self)
 	if len(got) != 1 || got[0] != 101 {
@@ -125,7 +133,9 @@ func TestOrphanReaperReapsOnSigchld(t *testing.T) {
 	go runOrphanReaper(ctx, procRoot, 50*time.Millisecond)
 
 	waitFor(t, 5*time.Second, "orphan reaper to collect the zombie", func() bool {
-		syscall.Kill(os.Getpid(), syscall.SIGCHLD) // nudge, in case the child's own SIGCHLD predated Notify
+		if err := syscall.Kill(os.Getpid(), syscall.SIGCHLD); err != nil {
+			t.Fatal(err)
+		} // nudge, in case the child's own SIGCHLD predated Notify
 		return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
 	})
 }

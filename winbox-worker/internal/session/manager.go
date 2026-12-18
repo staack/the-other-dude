@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -147,7 +148,7 @@ func (m *Manager) CreateSession(req CreateRequest) (*CreateResponse, error) {
 
 	tmpDir, err := CreateSessionTmpDir(workerID)
 	if err != nil {
-		m.terminateSession(workerID, "tmpdir creation failed")
+		m.cleanupSession(workerID, "tmpdir creation failed")
 		return nil, fmt.Errorf("create tmpdir: %w", err)
 	}
 	sess.mu.Lock()
@@ -174,7 +175,7 @@ func (m *Manager) CreateSession(req CreateRequest) (*CreateResponse, error) {
 	req.Password = ""
 
 	if err != nil {
-		m.terminateSession(workerID, "xpra start failed")
+		m.cleanupSession(workerID, "xpra start failed")
 		return nil, fmt.Errorf("xpra start: %w", err)
 	}
 
@@ -196,14 +197,14 @@ func (m *Manager) CreateSession(req CreateRequest) (*CreateResponse, error) {
 	select {
 	case err := <-readyCh:
 		if err != nil {
-			m.terminateSession(workerID, "xpra not ready")
+			m.cleanupSession(workerID, "xpra not ready")
 			return nil, fmt.Errorf("xpra ready: %w", err)
 		}
 	case <-proc.Done():
 		// Child died during startup; fail fast instead of dialing a dead
 		// port for the full timeout. The watcher goroutine handles cleanup;
 		// terminate here too (idempotent) so the failure path is not racy.
-		m.terminateSession(workerID, "xpra exited during startup")
+		m.cleanupSession(workerID, "xpra exited during startup")
 		return nil, fmt.Errorf("xpra exited during startup: %v", proc.ExitErr())
 	}
 
@@ -229,6 +230,13 @@ func (m *Manager) CreateSession(req CreateRequest) (*CreateResponse, error) {
 
 func (m *Manager) TerminateSession(workerID string) error {
 	return m.terminateSession(workerID, "requested")
+}
+
+// Timers and failure callbacks cannot return an error to an HTTP caller.
+func (m *Manager) cleanupSession(id, reason string) {
+	if err := m.terminateSession(id, reason); err != nil {
+		slog.Warn("worker session cleanup incomplete", "id", id, "err", err)
+	}
 }
 
 func (m *Manager) terminateSession(workerID string, reason string) error {
@@ -268,8 +276,9 @@ func (m *Manager) terminateSession(workerID string, reason string) error {
 			"ever_connected", everConnected)
 	}
 
+	var cleanupErr error
 	if proc != nil {
-		KillXpraSession(proc)
+		cleanupErr = KillXpraSession(proc)
 	}
 
 	// Xvfb sits in its OWN process group (xpra detaches it), so the group
@@ -280,7 +289,7 @@ func (m *Manager) terminateSession(workerID string, reason string) error {
 
 	if tmpDir != "" {
 		if err := CleanupTmpDir(tmpDir); err != nil {
-			slog.Warn("tmpdir cleanup failed", "id", workerID, "err", err)
+			cleanupErr = errors.Join(cleanupErr, err)
 		}
 	}
 
@@ -296,7 +305,7 @@ func (m *Manager) terminateSession(workerID string, reason string) error {
 	m.terminations[reason]++
 	m.mu.Unlock()
 
-	return nil
+	return cleanupErr
 }
 
 // TerminationCounts returns a copy of the per-reason termination counters.
@@ -421,7 +430,7 @@ func (m *Manager) watchProcessExit(workerID string, proc *XpraProc) {
 	}
 
 	slog.Warn("xpra process exited on its own", "id", workerID, "pid", proc.Pid, "err", proc.ExitErr())
-	m.terminateSession(workerID, "process_exit")
+	m.cleanupSession(workerID, "process_exit")
 }
 
 // enterGrace transitions Active -> Grace and arms the 30s expiry timer.
@@ -494,7 +503,7 @@ func (m *Manager) expireGrace(id string, gen uint64) {
 		return
 	}
 	slog.Info("grace period expired with no client", "id", id)
-	m.terminateSession(id, "grace_expired")
+	m.cleanupSession(id, "grace_expired")
 }
 
 func (m *Manager) checkTimeouts() {
@@ -531,7 +540,7 @@ func (m *Manager) checkTimeouts() {
 
 		if now.Sub(createdAt) > maxLifetime {
 			slog.Info("session max lifetime exceeded", "id", id)
-			m.terminateSession(id, "max_lifetime")
+			m.cleanupSession(id, "max_lifetime")
 			continue
 		}
 
@@ -541,7 +550,7 @@ func (m *Manager) checkTimeouts() {
 		// that goroutine is somehow delayed.
 		if proc != nil && proc.Exited() {
 			slog.Info("xpra process dead", "id", id)
-			m.terminateSession(id, "worker_failure")
+			m.cleanupSession(id, "worker_failure")
 			continue
 		}
 
@@ -568,7 +577,7 @@ func (m *Manager) checkTimeouts() {
 				if now.Sub(createdAt) > m.cfg.FirstConnectTimeout {
 					slog.Info("no client ever connected", "id", id,
 						"timeout", m.cfg.FirstConnectTimeout.String())
-					m.terminateSession(id, "never_connected")
+					m.cleanupSession(id, "never_connected")
 				}
 				continue
 			}
@@ -579,7 +588,7 @@ func (m *Manager) checkTimeouts() {
 			} else if !graceStartedAt.IsZero() && now.Sub(graceStartedAt) >= m.cfg.GracePeriod {
 				// Backstop for a lost/deferred grace timer.
 				slog.Info("grace period expired with no client", "id", id)
-				m.terminateSession(id, "grace_expired")
+				m.cleanupSession(id, "grace_expired")
 			}
 
 		default: // clients attached
@@ -591,7 +600,7 @@ func (m *Manager) checkTimeouts() {
 			}
 			if st.IdleSeconds >= 0 && time.Duration(st.IdleSeconds)*time.Second > idleTimeout {
 				slog.Info("session idle timeout", "id", id, "idle_seconds", st.IdleSeconds)
-				m.terminateSession(id, "idle_timeout")
+				m.cleanupSession(id, "idle_timeout")
 			}
 		}
 	}
@@ -614,11 +623,16 @@ func (m *Manager) CleanupOrphans() {
 		}
 		path := filepath.Join(baseDir, entry.Name())
 		slog.Info("cleaning orphan session dir", "path", path)
-		os.RemoveAll(path)
+		if err := os.RemoveAll(path); err != nil {
+			slog.Warn("orphan directory cleanup failed", "error", err)
+			continue
+		}
 		count++
 	}
 
-	runManaged(exec.Command("xpra", "stop", "--all"))
+	if err := runManaged(exec.Command("xpra", "stop", "--all")); err != nil {
+		slog.Debug("xpra stop returned an error", "error", err)
+	}
 
 	m.displays.ResetAll()
 	m.wsPorts.ResetAll()

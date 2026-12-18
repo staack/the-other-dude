@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -79,7 +80,9 @@ func (p *XpraProc) ExitErr() error {
 func startPending(cmd *exec.Cmd, logFile *os.File) (*XpraProc, error) {
 	if err := cmd.Start(); err != nil {
 		if logFile != nil {
-			logFile.Close()
+			if err := logFile.Close(); err != nil {
+				slog.Debug("session resource close failed", "error", err)
+			}
 		}
 		return nil, err
 	}
@@ -95,7 +98,9 @@ func (p *XpraProc) beginReaping(cmd *exec.Cmd, logFile *os.File) {
 		p.waitErr = cmd.Wait()
 		unregisterManaged(p.Pid)
 		if logFile != nil {
-			logFile.Close()
+			if err := logFile.Close(); err != nil {
+				slog.Debug("session resource close failed", "error", err)
+			}
 		}
 		close(p.done)
 	}()
@@ -131,11 +136,15 @@ func startGroupAnchor(p *XpraProc) {
 	cmd.Stdin = r
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pgid: p.Pid}
 	anchor, err := startReaped(cmd, nil)
-	r.Close() // the child holds its own copy of the read end
+	if err := r.Close(); err != nil {
+		slog.Debug("session resource close failed", "error", err)
+	} // the child holds its own copy of the read end
 	if err != nil {
 		// A leader that died before the anchor could join its group lands
 		// here: setpgid into an empty group fails.
-		w.Close()
+		if err := w.Close(); err != nil {
+			slog.Debug("session resource close failed", "error", err)
+		}
 		slog.Warn("group anchor failed to start; post-reap group kill disabled",
 			"pid", p.Pid, "err", err)
 		return
@@ -151,7 +160,9 @@ func startGroupAnchor(p *XpraProc) {
 func (p *XpraProc) releaseAnchor() {
 	p.anchorOnce.Do(func() {
 		if p.anchorW != nil {
-			p.anchorW.Close()
+			if err := p.anchorW.Close(); err != nil {
+				slog.Debug("session resource close failed", "error", err)
+			}
 			slog.Debug("group anchor released", "leader_pid", p.Pid, "anchor_pid", p.anchor.Pid)
 		}
 	})
@@ -203,7 +214,12 @@ func killOrphanXvfb(lockDir, procRoot string, display int) {
 		return
 	}
 	slog.Info("killing leftover Xvfb", "display", display, "pid", pid)
-	syscall.Kill(pid, syscall.SIGTERM)
+	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
+		if err != syscall.ESRCH {
+			slog.Warn("Xvfb signal failed", "pid", pid, "error", err)
+		}
+		return
+	}
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		if syscall.Kill(pid, 0) != nil {
@@ -228,7 +244,12 @@ func killOrphanXvfb(lockDir, procRoot string, display int) {
 		return
 	}
 	slog.Warn("Xvfb ignored SIGTERM, escalating to SIGKILL", "display", display, "pid", pid)
-	syscall.Kill(pid, syscall.SIGKILL)
+	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+		if err != syscall.ESRCH {
+			slog.Warn("Xvfb signal failed", "pid", pid, "error", err)
+		}
+		return
+	}
 }
 
 // KillXvfbForDisplay is the production entry point for killOrphanXvfb.
@@ -253,8 +274,14 @@ func writeLauncher(cfg XpraConfig) (string, error) {
 	body := "#!/bin/sh\nrm -f -- \"$0\"\nexec " + shellQuote(cfg.WinBoxPath) + " " +
 		shellQuote(fmt.Sprintf("%s:%d", cfg.TunnelHost, cfg.TunnelPort)) + " " +
 		shellQuote(cfg.Username) + " " + shellQuote(cfg.Password) + "\n"
-	if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
-		return "", fmt.Errorf("write launcher: %w", err)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
+	if err != nil {
+		return "", fmt.Errorf("create launcher: %w", err)
+	}
+	_, writeErr := file.WriteString(body)
+	closeErr := file.Close()
+	if err := errors.Join(writeErr, closeErr); err != nil {
+		return "", fmt.Errorf("write launcher: %w", errors.Join(err, os.Remove(path)))
 	}
 	return path, nil
 }
@@ -302,7 +329,7 @@ func StartXpra(cfg XpraConfig) (*XpraProc, error) {
 	cmd := exec.Command("xpra", args...)
 	cmd.Dir = cfg.TmpDir
 
-	f, err := os.Create(logFile)
+	f, err := os.OpenFile(logFile, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("create xpra log: %w", err)
 	}
@@ -347,7 +374,9 @@ func WaitForXpraReady(ctx context.Context, bindAddr string, wsPort int, timeout 
 		case <-ticker.C:
 			conn, err := (&net.Dialer{Timeout: 200 * time.Millisecond}).DialContext(ctx, "tcp", addr)
 			if err == nil {
-				conn.Close()
+				if err := conn.Close(); err != nil {
+					slog.Debug("session resource close failed", "error", err)
+				}
 				return nil
 			}
 		}

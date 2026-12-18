@@ -223,24 +223,13 @@ func compileProfileData(raw []byte) (*CompiledProfile, error) {
 		}
 
 		for i, s := range groupJSON.Scalars {
-			pg.Scalars[i] = ScalarOID{
-				OID:         s.OID,
-				Name:        s.Name,
-				Type:        s.Type,
-				MapTo:       s.MapTo,
-				Transform:   s.Transform,
-				FallbackFor: s.FallbackFor,
-			}
+			pg.Scalars[i] = ScalarOID(s)
 		}
 
 		for i, t := range groupJSON.Tables {
 			cols := make([]ColumnOID, len(t.Columns))
 			for j, c := range t.Columns {
-				cols[j] = ColumnOID{
-					OID:  c.OID,
-					Name: c.Name,
-					Type: c.Type,
-				}
+				cols[j] = ColumnOID(c)
 			}
 			pg.Tables[i] = TableOID{
 				OID:        t.OID,

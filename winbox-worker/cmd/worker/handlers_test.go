@@ -30,7 +30,11 @@ func do(t *testing.T, srv *httptest.Server, method, path, token, body string) *h
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { resp.Body.Close() })
+	t.Cleanup(func() {
+		if err := resp.Body.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	return resp
 }
 

@@ -181,12 +181,16 @@ func main() {
 		cancel()
 
 		for _, s := range mgr.ListSessions() {
-			mgr.TerminateSession(s.WorkerSessionID)
+			if err := mgr.TerminateSession(s.WorkerSessionID); err != nil {
+				slog.Warn("session cleanup failed during shutdown", "err", err)
+			}
 		}
 
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer shutdownCancel()
-		srv.Shutdown(shutdownCtx)
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			slog.Error("worker shutdown failed", "err", err)
+		}
 	}()
 
 	slog.Info("winbox-worker starting", "addr", listenAddr, "max_sessions", cfg.MaxSessions)
@@ -199,7 +203,9 @@ func main() {
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	json.NewEncoder(w).Encode(v)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		slog.Debug("response write failed", "err", err)
+	}
 }
 
 // maxCreateBody bounds a create request; a real one is a few hundred bytes.

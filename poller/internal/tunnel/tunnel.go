@@ -75,11 +75,15 @@ func (t *Tunnel) handleConn(clientConn net.Conn) {
 	defer cancel()
 
 	go func() {
-		io.Copy(routerConn, newActivityReader(clientConn, &t.LastActive))
+		if _, err := io.Copy(routerConn, newActivityReader(clientConn, &t.LastActive)); err != nil && ctx.Err() == nil {
+			slog.Debug("tunnel copy ended", "id", t.ID, "error", err)
+		}
 		cancel()
 	}()
 	go func() {
-		io.Copy(clientConn, newActivityReader(routerConn, &t.LastActive))
+		if _, err := io.Copy(clientConn, newActivityReader(routerConn, &t.LastActive)); err != nil && ctx.Err() == nil {
+			slog.Debug("tunnel copy ended", "id", t.ID, "error", err)
+		}
 		cancel()
 	}()
 

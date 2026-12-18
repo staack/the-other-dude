@@ -37,11 +37,15 @@ func TestXvfbLockPidRejectsGarbageAndMissing(t *testing.T) {
 	if _, err := xvfbLockPid(dir, 100); err == nil {
 		t.Fatal("expected error for missing lock file")
 	}
-	os.WriteFile(filepath.Join(dir, ".X101-lock"), []byte("not-a-pid\n"), 0644)
+	if err := os.WriteFile(filepath.Join(dir, ".X101-lock"), []byte("not-a-pid\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := xvfbLockPid(dir, 101); err == nil {
 		t.Fatal("expected error for garbage lock file")
 	}
-	os.WriteFile(filepath.Join(dir, ".X102-lock"), []byte("0\n"), 0644)
+	if err := os.WriteFile(filepath.Join(dir, ".X102-lock"), []byte("0\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := xvfbLockPid(dir, 102); err == nil {
 		t.Fatal("expected error for pid 0")
 	}
@@ -55,7 +59,11 @@ func startVictim(t *testing.T) int {
 	if err != nil {
 		t.Fatalf("start victim: %v", err)
 	}
-	t.Cleanup(func() { syscall.Kill(p.Pid, syscall.SIGKILL) })
+	t.Cleanup(func() {
+		if err := syscall.Kill(p.Pid, syscall.SIGKILL); err != nil && err != syscall.ESRCH {
+			t.Error(err)
+		}
+	})
 	return p.Pid
 }
 
@@ -75,7 +83,9 @@ func writeFakeProc(t *testing.T, procRoot string, pid int, comm string) {
 func TestKillOrphanXvfbRefusesRecycledPid(t *testing.T) {
 	lockDir, procRoot := t.TempDir(), t.TempDir()
 	pid := startVictim(t)
-	os.WriteFile(filepath.Join(lockDir, ".X100-lock"), []byte(fmt.Sprintf("%10d\n", pid)), 0644)
+	if err := os.WriteFile(filepath.Join(lockDir, ".X100-lock"), []byte(fmt.Sprintf("%10d\n", pid)), 0644); err != nil {
+		t.Fatal(err)
+	}
 	// The lock names our pid, but /proc says the pid now belongs to
 	// something that is NOT Xvfb: a stale lock + recycled pid. Must not kill.
 	writeFakeProc(t, procRoot, pid, "innocent-bystander")
@@ -91,7 +101,9 @@ func TestKillOrphanXvfbRefusesRecycledPid(t *testing.T) {
 func TestKillOrphanXvfbKillsVerifiedXvfb(t *testing.T) {
 	lockDir, procRoot := t.TempDir(), t.TempDir()
 	pid := startVictim(t)
-	os.WriteFile(filepath.Join(lockDir, ".X100-lock"), []byte(fmt.Sprintf("%10d\n", pid)), 0644)
+	if err := os.WriteFile(filepath.Join(lockDir, ".X100-lock"), []byte(fmt.Sprintf("%10d\n", pid)), 0644); err != nil {
+		t.Fatal(err)
+	}
 	writeFakeProc(t, procRoot, pid, "Xvfb")
 
 	killOrphanXvfb(lockDir, procRoot, 100)
@@ -120,14 +132,20 @@ func TestKillOrphanXvfbStopsWaitingOnZombie(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { syscall.Kill(p.Pid, syscall.SIGKILL) })
+	t.Cleanup(func() {
+		if err := syscall.Kill(p.Pid, syscall.SIGKILL); err != nil && err != syscall.ESRCH {
+			t.Error(err)
+		}
+	})
 	pid := p.Pid
 	waitFor(t, 5*time.Second, "victim to install its TERM trap", func() bool {
 		_, err := os.Stat(ready)
 		return err == nil
 	})
 
-	os.WriteFile(filepath.Join(lockDir, ".X100-lock"), []byte(fmt.Sprintf("%10d\n", pid)), 0644)
+	if err := os.WriteFile(filepath.Join(lockDir, ".X100-lock"), []byte(fmt.Sprintf("%10d\n", pid)), 0644); err != nil {
+		t.Fatal(err)
+	}
 	writeFakeProc(t, procRoot, pid, "Xvfb")
 	writeStat(t, procRoot, pid, "Xvfb", 'Z', os.Getpid())
 
@@ -155,7 +173,9 @@ func TestXvfbSweepDecisionsEmitDebugLines(t *testing.T) {
 	}
 
 	pid := startVictim(t)
-	os.WriteFile(filepath.Join(lockDir, ".X101-lock"), []byte(fmt.Sprintf("%10d\n", pid)), 0644)
+	if err := os.WriteFile(filepath.Join(lockDir, ".X101-lock"), []byte(fmt.Sprintf("%10d\n", pid)), 0644); err != nil {
+		t.Fatal(err)
+	}
 	writeFakeProc(t, procRoot, pid, "innocent-bystander")
 	killOrphanXvfb(lockDir, procRoot, 101) // pid mismatch
 	if !strings.Contains(buf.String(), `"msg":"xvfb sweep: lock pid is not Xvfb, skipping"`) {

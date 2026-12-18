@@ -112,6 +112,10 @@ func (r *DiscoveryResponder) handleRequest(msg *nats.Msg) {
 		return
 	}
 
+	if req.SNMPPort < 0 || req.SNMPPort > 65535 {
+		r.respond(msg, DiscoveryResponse{Error: "invalid SNMP port"})
+		return
+	}
 	var ping *bool
 	if req.SitePing {
 		addr, err := netip.ParseAddr(req.IPAddress)

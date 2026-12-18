@@ -2,6 +2,7 @@ package snmp
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -13,7 +14,7 @@ import (
 
 // Well-known hrStorageType OID suffixes for filtering storage rows.
 const (
-	hrStorageRam       = "1.3.6.1.2.1.25.2.1.2"
+	hrStorageRAM       = "1.3.6.1.2.1.25.2.1.2"
 	hrStorageFixedDisk = "1.3.6.1.2.1.25.2.1.4"
 )
 
@@ -114,7 +115,7 @@ func mapHealthMetrics(
 			}
 
 			switch {
-			case strings.HasSuffix(storageType, hrStorageRam) || storageType == hrStorageRam:
+			case strings.HasSuffix(storageType, hrStorageRAM) || storageType == hrStorageRAM:
 				health.FreeMemory = strconv.FormatInt(freeBytes, 10)
 				health.TotalMemory = strconv.FormatInt(totalBytes, 10)
 			case strings.HasSuffix(storageType, hrStorageFixedDisk) || storageType == hrStorageFixedDisk:
@@ -250,12 +251,21 @@ func pduToUint64(pdu gosnmp.SnmpPDU) (uint64, int) {
 	case gosnmp.Counter32:
 		switch v := pdu.Value.(type) {
 		case uint:
+			if uint64(v) > math.MaxUint32 {
+				return 0, 0
+			}
 			return uint64(v), 32
 		case uint32:
 			return uint64(v), 32
 		case uint64:
+			if uint64(v) > math.MaxUint32 {
+				return 0, 0
+			}
 			return v, 32
 		case int:
+			if v < 0 || int64(v) > math.MaxUint32 {
+				return 0, 0
+			}
 			return uint64(v), 32
 		}
 	case gosnmp.Counter64:
@@ -312,12 +322,24 @@ func pduToInt(pdu gosnmp.SnmpPDU) int {
 	case int:
 		return v
 	case int64:
+		if v < math.MinInt || v > math.MaxInt {
+			return 0
+		}
 		return int(v)
 	case uint:
+		if uint64(v) > math.MaxInt {
+			return 0
+		}
 		return int(v)
 	case uint32:
+		if uint64(v) > math.MaxInt {
+			return 0
+		}
 		return int(v)
 	case uint64:
+		if uint64(v) > math.MaxInt {
+			return 0
+		}
 		return int(v)
 	}
 	return 0
@@ -331,10 +353,16 @@ func pduToInt64(pdu gosnmp.SnmpPDU) int64 {
 	case int64:
 		return v
 	case uint:
+		if uint64(v) > math.MaxInt64 {
+			return 0
+		}
 		return int64(v)
 	case uint32:
 		return int64(v)
 	case uint64:
+		if uint64(v) > math.MaxInt64 {
+			return 0
+		}
 		return int64(v)
 	}
 	return 0

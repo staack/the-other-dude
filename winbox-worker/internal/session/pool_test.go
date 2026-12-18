@@ -31,7 +31,9 @@ func TestPoolAvailable(t *testing.T) {
 	if p.Available() != 3 {
 		t.Fatalf("expected 3 available, got %d", p.Available())
 	}
-	p.Allocate()
+	if _, err := p.Allocate(); err != nil {
+		t.Fatal(err)
+	}
 	if p.Available() != 2 {
 		t.Fatalf("expected 2 available, got %d", p.Available())
 	}
@@ -39,8 +41,12 @@ func TestPoolAvailable(t *testing.T) {
 
 func TestPoolResetAll(t *testing.T) {
 	p := NewPool(100, 102)
-	p.Allocate()
-	p.Allocate()
+	if _, err := p.Allocate(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Allocate(); err != nil {
+		t.Fatal(err)
+	}
 	p.ResetAll()
 	if p.Available() != 3 {
 		t.Fatalf("expected 3 after reset, got %d", p.Available())

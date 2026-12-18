@@ -120,7 +120,11 @@ func TestGraceEntersOnZeroClients(t *testing.T) {
 	fake.set(1, 5)
 	m := newTestManager(t, 10*time.Second, "sleep 60", fake, nil)
 	id := mustCreate(t, m)
-	defer m.TerminateSession(id)
+	defer func() {
+		if err := m.TerminateSession(id); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	m.checkTimeouts()
 	if st, _ := sessionState(m, id); st != StateActive {
@@ -139,7 +143,11 @@ func TestGraceCancelledOnReconnect(t *testing.T) {
 	fake.set(1, 0)
 	m := newTestManager(t, 500*time.Millisecond, "sleep 60", fake, nil)
 	id := mustCreate(t, m)
-	defer m.TerminateSession(id)
+	defer func() {
+		if err := m.TerminateSession(id); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	m.checkTimeouts() // observe the connect
 	fake.set(0, -1)   // browser closed
@@ -194,7 +202,11 @@ func TestGraceExpiryRequeryCancelsIfClientReturned(t *testing.T) {
 	fake.set(1, 0)
 	m := newTestManager(t, 100*time.Millisecond, "sleep 60", fake, nil)
 	id := mustCreate(t, m)
-	defer m.TerminateSession(id)
+	defer func() {
+		if err := m.TerminateSession(id); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	m.checkTimeouts() // observe the connect
 	fake.set(0, -1)   // browser closed
@@ -364,7 +376,9 @@ func TestConcurrentLifecycleRaces(t *testing.T) {
 	go func() {
 		defer aux.Done()
 		for id := range ids {
-			m.TerminateSession(id)
+			if err := m.TerminateSession(id); err != nil {
+				t.Error(err)
+			}
 		}
 	}()
 
@@ -396,7 +410,11 @@ func TestNeverConnectedSessionDoesNotEnterGrace(t *testing.T) {
 	fake.set(0, -1) // no client has EVER attached
 	m := newTestManager(t, 100*time.Millisecond, "sleep 60", fake, nil)
 	id := mustCreate(t, m)
-	defer m.TerminateSession(id)
+	defer func() {
+		if err := m.TerminateSession(id); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	m.checkTimeouts()
 	if st, _ := sessionState(m, id); st != StateActive {
@@ -439,7 +457,11 @@ func TestConnectedThenDisconnectedEntersGraceNotNeverConnected(t *testing.T) {
 	m := newTestManager(t, 10*time.Second, "sleep 60", fake, nil)
 	m.cfg.FirstConnectTimeout = 50 * time.Millisecond
 	id := mustCreate(t, m)
-	defer m.TerminateSession(id)
+	defer func() {
+		if err := m.TerminateSession(id); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	m.checkTimeouts()                  // observes the connect
 	time.Sleep(100 * time.Millisecond) // first-connect deadline passes while connected
@@ -625,7 +647,11 @@ func TestSessionStatusReportsAgeAndEverConnected(t *testing.T) {
 	fake.set(1, 0)
 	m := newTestManager(t, 10*time.Second, "sleep 60", fake, nil)
 	id := mustCreate(t, m)
-	defer m.TerminateSession(id)
+	defer func() {
+		if err := m.TerminateSession(id); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	m.checkTimeouts() // observes the connect
 
@@ -695,7 +721,11 @@ func TestPollEmitsDebugStatusLine(t *testing.T) {
 	fake.set(1, 7)
 	m := newTestManager(t, 10*time.Second, "sleep 60", fake, nil)
 	id := mustCreate(t, m)
-	defer m.TerminateSession(id)
+	defer func() {
+		if err := m.TerminateSession(id); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	m.checkTimeouts()
 
