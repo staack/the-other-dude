@@ -63,7 +63,7 @@ jobs:
         run: |
           for service in openbao prometheus postgres redis wireguard mailpit; do
             docker build -f "infrastructure/dependencies/Dockerfile.$service" \
-              -t "tod-local/$service:9.15.1" infrastructure/dependencies
+              -t "tod-local/$service:9.15.2" infrastructure/dependencies
             if [[ "$service" == openbao || "$service" == prometheus ]]; then docker builder prune --all --force; fi
           done
           df -h /
@@ -99,7 +99,7 @@ jobs:
           done
           for service in postgres redis openbao prometheus wireguard mailpit; do
             trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
-              --exit-code 1 "tod-local/$service:9.15.1" || failed=1
+              --exit-code 1 "tod-local/$service:9.15.2" || failed=1
           done
           exit "$failed"
 

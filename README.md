@@ -10,7 +10,9 @@ the chaos of juggling WinBox sessions and SSH terminals across hundreds of route
 with a single, centralized web interface -- fleet visibility, configuration management,
 real-time monitoring, and role-based access control, all self-hosted on your infrastructure.
 
-## 9.15.1
+## 9.15.2
+
+This patch keeps raw service errors out of backup and firmware job reports, preserves package cleanup instructions and tightens database updates. See the [security review](docs/9.15/security-review.md) for details and remaining tradeoffs.
 
 [AI Agent Access](docs/API.md#ai-agent-access) explains how to issue a scoped key, enroll devices with a saved profile and revoke access. Check the [API key permissions](docs/9.15/api-key-routes.md) before upgrading existing integrations.
 
@@ -78,7 +80,7 @@ Web UI
 
 ---
 
-**Upgrading to 9.15.1?** Follow the [upgrade guide](docs/DEPLOYMENT.md#updating). Sites on 9.12.4 through 9.15.0 can keep their existing storage. Older releases require additional migration steps. Scheduled SSH backups skip SNMP devices while monitoring continues.
+**Upgrading to 9.15.2?** Follow the [upgrade guide](docs/DEPLOYMENT.md#updating). Sites on 9.12.4 through 9.15.1 can keep their existing storage. Older releases require additional migration steps. Scheduled SSH backups skip SNMP devices while monitoring continues.
 
 ## Quick Start
 
@@ -86,7 +88,7 @@ For a new install, use Git, Python 3.10+ and Docker with BuildKit and Compose v2
 
 ```bash
 # Clone and run the setup wizard
-git clone --branch v9.15.1 --depth 1 https://github.com/staack/the-other-dude.git && cd the-other-dude
+git clone --branch v9.15.2 --depth 1 https://github.com/staack/the-other-dude.git && cd the-other-dude
 python3 setup.py
 ```
 

@@ -6,7 +6,9 @@ Monitor routers, detect configuration drift, manage backups, and safely push con
 
 The Other Dude is a self-hosted, multi-tenant platform (one installation serves multiple organizations, each with fully isolated data) that gives you centralized visibility, configuration management, real-time monitoring, and role-based access control across your entire MikroTik fleet -- from a single pane of glass.
 
-## 9.15.1
+## 9.15.2
+
+This patch keeps raw service errors out of backup and firmware job reports, preserves package cleanup instructions and tightens database updates. See the [security review](9.15/security-review.md) for details and remaining tradeoffs.
 
 [AI Agent Access](API.md#ai-agent-access) explains how to issue a scoped key, enroll devices with a saved profile and revoke access. Check the [API key permissions](9.15/api-key-routes.md) before upgrading existing integrations.
 
@@ -161,7 +163,7 @@ New installations need Git, Python 3.10+ and Docker with BuildKit and Compose v2
 
 ```bash
 # Clone and run the setup wizard
-git clone --branch v9.15.1 --depth 1 https://github.com/staack/the-other-dude.git
+git clone --branch v9.15.2 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py
 ```
