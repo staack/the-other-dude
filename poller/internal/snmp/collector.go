@@ -59,8 +59,7 @@ func NewSNMPCollector(
 //  6. Publish DeviceStatusEvent with online status
 //
 // Each poll group collects independently -- a failure in one group does not
-// abort other groups. Returns poller.ErrDeviceOffline only when the device
-// is truly unreachable (connect failure or sysUptime.0 get failure).
+// abort other groups. UDP connect alone cannot establish reachability.
 func (c *SNMPCollector) Collect(ctx context.Context, dev store.Device, pub *bus.Publisher) error {
 	startTime := time.Now()
 
@@ -138,6 +137,12 @@ func (c *SNMPCollector) Collect(ctx context.Context, dev store.Device, pub *bus.
 	var customMetrics []bus.SNMPMetricEntry
 	var boardName, uptime string
 
+	// GoSNMP calls OnFinish only after matching a response to a request.
+	// Keep partial collections online even when another table times out.
+	var cycle pollCycle
+	g.OnSent = func(*gosnmp.GoSNMP) { cycle.sent = true }
+	g.OnFinish = func(*gosnmp.GoSNMP) { cycle.replied = true }
+
 	// Step 6: For each poll group, collect scalars and tables.
 	for groupName, group := range profile.PollGroups {
 		groupErr := c.collectPollGroup(ctx, g, dev, group, groupName,
@@ -150,6 +155,14 @@ func (c *SNMPCollector) Collect(ctx context.Context, dev store.Device, pub *bus.
 			)
 			// Continue with other groups -- partial collection is normal for SNMP.
 		}
+	}
+
+	if err := cycle.status(ctx); err != nil {
+		if err == poller.ErrDeviceOffline {
+			slog.Warn("no SNMP replies received", "device_id", dev.ID)
+			publishOfflineStatus(ctx, pub, dev)
+		}
+		return err
 	}
 
 	// Step 7: Publish standard metrics.
@@ -239,9 +252,8 @@ func (c *SNMPCollector) collectPollGroup(
 		}
 
 		cmdCtx, cancel := context.WithTimeout(ctx, c.cfg.CmdTimeout)
-		result, err := withTimeout(cmdCtx, func() (*gosnmp.SnmpPacket, error) {
-			return g.Get(oids)
-		})
+		g.Context = cmdCtx
+		result, err := g.Get(oids)
 		cancel()
 		if err != nil {
 			return fmt.Errorf("scalar GET: %w", err)
@@ -429,20 +441,17 @@ func walkTable(
 
 	cmdCtx, cancel := context.WithTimeout(ctx, cmdTimeout)
 	defer cancel()
+	g.Context = cmdCtx
 
 	if g.Version == gosnmp.Version1 {
 		// SNMPv1: use Walk (no BulkWalk support).
-		_, err := withTimeout(cmdCtx, func() (struct{}, error) {
-			return struct{}{}, g.Walk(table.OID, handler)
-		})
+		err := g.Walk(table.OID, handler)
 		if err != nil {
 			return nil, fmt.Errorf("walk %s: %w", table.Name, err)
 		}
 	} else {
 		// SNMPv2c/v3: use BulkWalk with timeout protection.
-		_, err := withTimeout(cmdCtx, func() (struct{}, error) {
-			return struct{}{}, g.BulkWalk(table.OID, handler)
-		})
+		err := g.BulkWalk(table.OID, handler)
 		if err != nil {
 			return nil, fmt.Errorf("bulkwalk %s: %w", table.Name, err)
 		}
@@ -451,26 +460,21 @@ func walkTable(
 	return rows, nil
 }
 
-// withTimeout runs fn in a goroutine and returns its result, or a timeout error
-// if ctx expires first. This wraps gosnmp calls that don't accept a context
-// parameter, enforcing per-command timeouts to prevent indefinite blocking.
-func withTimeout[T any](ctx context.Context, fn func() (T, error)) (T, error) {
-	type result struct {
-		val T
-		err error
+// Requests run synchronously under GoSNMP's context deadline. A timed-out
+// operation must not keep using the shared connection during the next group.
+type pollCycle struct{ sent, replied bool }
+
+func (c pollCycle) status(ctx context.Context) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
-	ch := make(chan result, 1)
-	go func() {
-		v, e := fn()
-		ch <- result{v, e}
-	}()
-	select {
-	case r := <-ch:
-		return r.val, r.err
-	case <-ctx.Done():
-		var zero T
-		return zero, fmt.Errorf("command timed out: %w", ctx.Err())
+	if c.replied {
+		return nil
 	}
+	if !c.sent {
+		return errors.New("SNMP profile sent no requests")
+	}
+	return poller.ErrDeviceOffline
 }
 
 // publishOfflineStatus publishes a DeviceStatusEvent with status="offline".
@@ -479,7 +483,7 @@ func publishOfflineStatus(ctx context.Context, pub *bus.Publisher, dev store.Dev
 		DeviceID: dev.ID,
 		TenantID: dev.TenantID,
 		Status:   "offline",
-		LastSeen: time.Now().UTC().Format(time.RFC3339),
+		// Retain the previous successful last_seen timestamp.
 	}
 	if pubErr := pub.PublishStatus(ctx, offlineEvent); pubErr != nil {
 		slog.Warn("failed to publish SNMP offline event", "device_id", dev.ID, "error", pubErr)

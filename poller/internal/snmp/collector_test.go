@@ -65,3 +65,14 @@ func TestSNMPCollectorNewCreatesInstance(t *testing.T) {
 	require.NotNil(t, collector)
 	assert.Equal(t, cfg.MaxRepetitions, collector.cfg.MaxRepetitions)
 }
+
+func TestPollCycleStatus(t *testing.T) {
+	ctx := context.Background()
+	require.ErrorIs(t, pollCycle{sent: true}.status(ctx), poller.ErrDeviceOffline)
+	require.NoError(t, pollCycle{sent: true, replied: true}.status(ctx))
+	require.Error(t, pollCycle{}.status(ctx))
+	require.NotErrorIs(t, pollCycle{}.status(ctx), poller.ErrDeviceOffline)
+	done, cancel := context.WithCancel(ctx)
+	cancel()
+	require.ErrorIs(t, pollCycle{sent: true}.status(done), context.Canceled)
+}
