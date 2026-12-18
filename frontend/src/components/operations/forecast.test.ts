@@ -63,3 +63,11 @@ describe('capacity forecasts', () => {
     ).toBe('At or above 90%')
   })
 })
+
+it('changes the planning target without changing observations', () => {
+  const data = series((d) => 50 + d)
+  expect(forecast(data, end, 80).status).toBe('~3d to 80%')
+  expect(forecast(data, end, 75).status).toBe('At or above 75%')
+  expect(forecast(data, end, 100).status).toBe('~23d to 100%')
+  expect(forecast(data, end, 80).daily).toHaveLength(28)
+})

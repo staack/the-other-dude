@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parsePreview, inventoryConflicts } from './dude'
+import { licenseProjection, parsePreview, inventoryConflicts } from './dude'
 
 const tenant = '00000000-0000-4000-8000-000000000001'
 const row = { hostname: 'Quarry AP', ip_address: '192.0.2.10' }
@@ -28,5 +28,25 @@ describe('Dude preview', () => {
     expect(
       inventoryConflicts([row, other], [{ hostname: 'quarry ap', ip_address: '192.0.2.1/32' }]),
     ).toEqual(new Set([row.ip_address, other.ip_address]))
+  })
+})
+
+describe('installation-wide license projection', () => {
+  const status = {
+    actual_devices: 249,
+    licensed_devices: 250,
+    unlimited: false,
+    key_invalid: false,
+  }
+  it('includes exactly 250 and warns above 250', () => {
+    expect(licenseProjection(status, 1).warning).toBe(false)
+    expect(licenseProjection(status, 2).text).toContain('Over limit by 1')
+  })
+  it('distinguishes unlimited, invalid and missing status', () => {
+    expect(
+      licenseProjection({ ...status, unlimited: true, licensed_devices: null }, 1000).warning,
+    ).toBe(false)
+    expect(licenseProjection({ ...status, key_invalid: true }, 0).warning).toBe(true)
+    expect(licenseProjection(null, 1).warning).toBe(true)
   })
 })

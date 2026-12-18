@@ -2,12 +2,12 @@
 
 The [9.15 development guide](9.15/README.md) describes what works on this branch and how to test it. The sections below describe the wider goals for 9.15.
 
-| Area | First implementation | Remaining work |
+| Area | Working on 9.15 | Remaining work |
 | --- | --- | --- |
-| The Dude | CSV preview, inventory checks and selection in Bulk Add | Database samples, maps, probe translation, license preview, durable import tracking and rollback |
-| RKS | Optional per-run staging, verified read-back and search | Relationship handling and comparison with PostgreSQL staging |
-| Terminal | SSH key-only login, device list, search and firing alerts | Fleet totals, richer details and permission-aware System Health |
-| Capacity | Device and interface estimates in Fleet Health | Validate estimates against longer field histories |
+| The Dude | CSV preview, license projection, conflict checks and selection in Bulk Add | Database samples, maps, probe translation, durable import tracking and rollback |
+| RKS | Optional per-run staging, verified read-back, upstream dependency review and search | Persistent mappings and comparison with PostgreSQL staging |
+| Terminal | SSH key-only login, refreshing totals, device metrics and optional alert actions | Permission-aware System Health and guided import review |
+| Capacity | Device and interface estimates, adjustable targets and history charts | Fleet-wide outlook and validation against longer field histories |
 
 ## Import from MikroTik The Dude
 
@@ -34,7 +34,7 @@ Use RKS to stage and search import data. Start with The Dude. A reader for each 
 
 Build a standalone Rust client for operators working in a terminal. Start with a keyboard-driven fleet overview, device search, active alerts and device details. Show System Health to system administrators. Support Beacon and Sonar color schemes.
 
-Use a dedicated SSH gateway with public-key authentication. Keep TOD API credentials on the gateway and restrict each login to one organization. Operators should be able to monitor a fleet without running RKS locally. Follow the read-only views with alert acknowledgement and a guided review of The Dude import previews.
+Use a dedicated SSH gateway with public-key authentication. Keep TOD API credentials on the gateway and restrict each login to one organization. Operators should be able to monitor a fleet without running RKS locally. Gate alert changes on explicit permissions and add guided review of The Dude import previews.
 
 ## Capacity forecasting
 

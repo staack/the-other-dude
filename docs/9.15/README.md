@@ -55,7 +55,15 @@ A workstation with just OpenSSH can use the same gateway.
 ssh -t -o BatchMode=yes -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o StrictHostKeyChecking=yes -i ~/.ssh/tod_alice tod-alice@monitor.example.org
 ```
 
-Use **1** for devices, **2** for firing events, **/** to search devices and **Enter** to apply. Arrow keys select rows and change pages. **r** reloads, **t** toggles Beacon and Sonar, and **q** quits. The client is read-only and refreshes on request. Firing events can include silenced alerts, so the count can differ from the unsilenced badge.
+Use **1** for devices, **2** for firing events, **/** to search devices and **Enter** to apply. Arrow keys select rows and change pages. **r** reloads, **t** toggles Beacon and Sonar, and **q** quits. Device totals cover the entire organization even during search. The selected row shows the last CPU and memory readings, uptime, model and last contact. Missing values appear as dashes. The gateway reads the organization fleet summary, so its API key needs **devices:read**. This scope check also applies to other API clients of the tenant fleet summary.
+
+Both views reload every 30 seconds. Add `--refresh-seconds 60` to the forced command to change the interval (10–3600 seconds). Search entry and confirmation prompts pause the timer. Firing events include silenced alerts, so the count can differ from the unsilenced badge.
+
+### Optional alert actions
+
+The default gateway is read-only. To allow an operator to act on firing alerts, grant that account’s TOD API key **alerts:write** in addition to both read scopes and append `--allow-alert-actions` to its administrator-controlled forced command. Leave this flag off for read-only accounts.
+
+Press **a** to acknowledge the selected alert or **s** to silence it for 60 minutes. Check the selected alert and press uppercase **Y** to confirm. Escape cancels. The command targets the selected event ID. If the outcome is uncertain, refresh before retrying. The API attributes acknowledgements to the user associated with the gateway key.
 
 ## Preview a device list from The Dude
 
@@ -80,10 +88,12 @@ Specify alternate headers with `--name Device --address IP`. For optional RKS st
 tod preview devices.csv --tenant "$ORG_ID" --rks /opt/rks/bin/rks --search Quarry > selected.json
 ```
 
-Each run creates a fresh temporary database and notes directory, inserts records keyed by IP within that batch, verifies every row and optionally filters by name or address. The temporary directory is removed on normal exit. No personal Brain or shared RKS service is needed. RKS search here uses structured records and excludes the wildcard characters `%` and `_`.
+If a sanitized CSV includes a dependency column, pass `--upstream Parent` to use the column named Parent. Each cell must be blank or contain one upstream IPv4 address in the same batch. Parent rows may follow children. The parser rejects loops, self-references and missing parents before staging. This is a dependency tree, separate from general map links. A filtered preview can reference a parent outside the selection. Bulk Add displays these hints for review and sends only names and IPs. Confirm dependencies separately in Fleet Health.
+
+Each RKS run creates a fresh temporary database and notes directory, inserts records keyed by IP within that batch, verifies every row and optionally filters by name or address. The temporary directory is removed on normal exit. No personal Brain or shared RKS service is needed. RKS search here uses structured records and excludes the wildcard characters `%` and `_`.
 
 1. Choose RouterOS or SNMP in **Add Device**, then **Add Multiple**. Use separate batches for different profiles or device types.
-2. Open the JSON preview. The browser checks its organization and compares names and addresses with existing devices. These checks are a snapshot. Review the provenance and every target before sharing credentials with a device.
+2. Open the JSON preview. The browser checks its organization and compares names and addresses with existing devices. The license estimate adds selected rows to the current **installation-wide** count. It assumes every selected device succeeds. Warnings for unavailable or invalid license information and projected overages are advisory. An unlimited license has no device ceiling. Hosted and managed services still require a commercial agreement at any count. These checks are a snapshot. Review the provenance and every target before sharing credentials with a device.
 3. Select eligible rows and an appropriate credential profile. No rows are preselected. **Add** submits the selection through the existing Bulk Add API and can initiate network contact and monitoring.
 4. Review per-device results. Successful additions persist if other rows fail. Reopen a preview to check inventory again before retrying. Remove source and preview files when finished.
 
@@ -93,9 +103,11 @@ Only device names and IPv4 addresses transfer. Database archives, scripts, passw
 
 In **Fleet Health → Capacity forecast**, organization administrators can select a device to see CPU, memory and disk utilization. For receive and transmit estimates, select an interface and enter its actual link capacity in decimal Mbps. Selecting a different interface clears the previous speed.
 
+Choose a planning threshold between 60% and 100% in five-point steps. The default is 90%. This view-only setting leaves alert rules untouched. The bars show daily averages, with gaps for missing days and a dashed threshold line.
+
 The model uses the last 28 days of complete six-hour UTC buckets. A day needs at least three buckets. Estimates require 80% bucket coverage, 23 usable days, an observation in the latest bucket, a usable day within the first two days and no two consecutive missing days. Coverage describes buckets, not individual polls.
 
-The forecast fits a straight line to daily means. It reports an existing 90% threshold breach, stable or declining usage, or an uncertain trend when the fit is weak. A rising trend with R² of at least 0.60 yields an approximate time to 90% utilization, capped at a 90-day outlook. Short spikes can be hidden by averaging. The estimate is a planning aid and triggers no automated actions.
+The forecast fits a straight line to daily means. It reports an existing threshold breach, stable or declining usage, or an uncertain trend when the fit is weak. A rising trend with R² of at least 0.60 yields an approximate time to the chosen utilization threshold, capped at a 90-day outlook. Short spikes can be hidden by averaging. The estimate is a planning aid and triggers no automated actions.
 
 ## Development checks
 

@@ -22,6 +22,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.middleware.rbac import require_scope
 from app.middleware.tenant_context import CurrentUser, get_current_user
 
 router = APIRouter(tags=["metrics"])
@@ -484,6 +485,7 @@ _FLEET_SUMMARY_SQL = """
 @router.get(
     "/tenants/{tenant_id}/fleet/summary",
     summary="Fleet summary for a tenant (latest metrics per device)",
+    dependencies=[require_scope("devices:read")],
 )
 async def fleet_summary(
     tenant_id: uuid.UUID,

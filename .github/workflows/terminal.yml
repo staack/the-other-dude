@@ -1,0 +1,28 @@
+name: Terminal checks
+
+on:
+  push:
+    branches: ['9.15', main]
+    paths: ['terminal/**', '.github/workflows/terminal.yml']
+  pull_request:
+    branches: [main]
+    paths: ['terminal/**', '.github/workflows/terminal.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  terminal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: terminal
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release

@@ -10,7 +10,7 @@ use reqwest::{blocking::Client, redirect::Policy, Url};
 use serde::Deserialize;
 use std::{
     io::{self, IsTerminal, Write},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use uuid::Uuid;
 
@@ -25,16 +25,30 @@ pub struct Options {
     /// Use Beacon colors on a light terminal (default Sonar).
     #[arg(long)]
     beacon: bool,
+    /// Enable confirmed acknowledgement and one-hour silence (requires alerts:write).
+    #[arg(long)]
+    allow_alert_actions: bool,
+    #[arg(long, default_value_t=30, value_parser=clap::value_parser!(u64).range(10..=3600))]
+    refresh_seconds: u64,
 }
 
 #[derive(Deserialize)]
 struct Page {
     items: Vec<Row>,
     total: usize,
+    #[serde(skip)]
+    totals: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct Row {
+    id: String,
+    tenant_id: String,
+    uptime_seconds: Option<u64>,
+    last_cpu_load: Option<i32>,
+    last_memory_used_pct: Option<i32>,
+    acknowledged_at: Option<String>,
+    silenced_until: Option<String>,
     #[serde(alias = "device_hostname")]
     hostname: Option<String>,
     ip_address: Option<String>,
@@ -45,21 +59,46 @@ struct Row {
     message: Option<String>,
 }
 
+fn inventory(rows: Vec<Row>, page: usize, filter: &str) -> Page {
+    let online = rows.iter().filter(|r| r.status == "online").count();
+    let offline = rows.iter().filter(|r| r.status == "offline").count();
+    let totals = Some(format!(
+        "Fleet {}   Online {online}   Offline {offline}   Other {}",
+        rows.len(),
+        rows.len() - online - offline
+    ));
+    let search = filter.to_lowercase();
+    let mut items: Vec<_> = rows
+        .into_iter()
+        .filter(|r| {
+            search.is_empty()
+                || [&r.hostname, &r.ip_address]
+                    .into_iter()
+                    .flatten()
+                    .any(|field| field.to_lowercase().contains(&search))
+        })
+        .collect();
+    let total = items.len();
+    items = items.into_iter().skip((page - 1) * 25).take(25).collect();
+    Page {
+        items,
+        total,
+        totals,
+    }
+}
+
 fn fetch(client: &Client, opts: &Options, alerts: bool, page: usize, filter: &str) -> Result<Page> {
     let path = if alerts {
-        "alerts?status=firing&per_page=25"
+        format!("alerts?status=firing&per_page=25&page={page}")
     } else {
-        "devices?page_size=25&sort_by=hostname&sort_order=asc"
+        "fleet/summary".into()
     };
     let url = opts
         .server
-        .join(&format!("/api/tenants/{}/{path}&page={page}", opts.tenant))?;
-    let token = crate::ssh::gateway_key(&opts.key_file)?;
-    let mut req = client.get(url).bearer_auth(token);
-    if !alerts && !filter.is_empty() {
-        req = req.query(&[("search", filter)]);
-    }
-    let response = req
+        .join(&format!("/api/tenants/{}/{path}", opts.tenant))?;
+    let response = client
+        .get(url)
+        .bearer_auth(crate::ssh::gateway_key(&opts.key_file)?)
         .send()
         .map_err(|_| anyhow::anyhow!("Cannot reach TOD. Check address and TLS."))?;
     ensure!(
@@ -67,7 +106,69 @@ fn fetch(client: &Client, opts: &Options, alerts: bool, page: usize, filter: &st
         "TOD returned HTTP {}",
         response.status()
     );
-    Ok(response.json()?)
+    let tenant = opts.tenant.to_string();
+    if alerts {
+        let data: Page = response.json()?;
+        ensure!(
+            data.items.iter().all(|r| r.tenant_id == tenant),
+            "Unexpected alert organization"
+        );
+        Ok(data)
+    } else {
+        let rows: Vec<Row> = response.json()?;
+        ensure!(
+            rows.iter().all(|r| r.tenant_id == tenant),
+            "Unexpected fleet organization"
+        );
+        Ok(inventory(rows, page, filter))
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Action {
+    Acknowledge,
+    Silence,
+}
+impl Action {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Acknowledge => "Acknowledge",
+            Self::Silence => "Silence for 60 min",
+        }
+    }
+    fn apply(self, client: &Client, opts: &Options, id: Uuid) -> Result<&'static str> {
+        ensure!(opts.allow_alert_actions, "Read-only gateway");
+        let path = match self {
+            Self::Acknowledge => "acknowledge",
+            Self::Silence => "silence",
+        };
+        let url = opts
+            .server
+            .join(&format!("/api/tenants/{}/alerts/{id}/{path}", opts.tenant))?;
+        let request = client
+            .post(url)
+            .bearer_auth(crate::ssh::gateway_key(&opts.key_file)?);
+        let request = match self {
+            Self::Acknowledge => request,
+            Self::Silence => request.json(&serde_json::json!({"duration_minutes":60})),
+        };
+        Ok(match request.send() {
+            Ok(r) if r.status().is_success() => "Alert updated",
+            Ok(r) if r.status().as_u16() == 403 => "Denied. Check alerts:write scope",
+            Ok(r) if r.status().is_client_error() => "Request rejected. Check current alert",
+            _ => "Update uncertain. Verify before retrying",
+        })
+    }
+}
+
+fn percent(v: Option<i32>) -> String {
+    v.map_or_else(|| "—".into(), |n| format!("{n}%"))
+}
+fn selection(data: &Page, previous: Option<&str>) -> usize {
+    data.items
+        .iter()
+        .position(|r| Some(r.id.as_str()) == previous)
+        .unwrap_or(0)
 }
 
 struct Screen;
@@ -110,13 +211,29 @@ pub fn run(opts: Options) -> Result<()> {
     let mut filter = String::new();
     let mut editing: Option<String> = None;
     let mut data = fetch(&client, &opts, alerts, page, &filter)?;
+    let interval = Duration::from_secs(opts.refresh_seconds);
+    let mut next = Instant::now() + interval;
+    let mut pending: Option<(Action, Uuid)> = None;
+    let mut notice = "";
     terminal::enable_raw_mode()?;
     let _screen = Screen;
     execute!(out, EnterAlternateScreen, Hide)?;
     loop {
+        let paused = pending.is_some() || editing.is_some();
+        if !paused && Instant::now() >= next {
+            let previous = data.items.get(selected).map(|r| r.id.clone());
+            let mut updated = fetch(&client, &opts, alerts, page, &filter)?;
+            if page > 1 && updated.items.is_empty() {
+                page = 1;
+                updated = fetch(&client, &opts, alerts, page, &filter)?;
+            }
+            selected = selection(&updated, previous.as_deref());
+            data = updated;
+            next = Instant::now() + interval;
+        }
         let (w, h) = terminal::size()?;
         let accent = if beacon { Color::DarkBlue } else { Color::Cyan };
-        let count = usize::from(h.saturating_sub(7)).max(1);
+        let count = usize::from(h.saturating_sub(9)).max(1);
         let start = (selected / count) * count;
         queue!(
             out,
@@ -146,6 +263,24 @@ pub fn run(opts: Options) -> Result<()> {
                 w
             ))
         )?;
+        let summary = data
+            .totals
+            .as_deref()
+            .unwrap_or(if opts.allow_alert_actions {
+                "A Acknowledge   S Silence 60m   Confirm with Y"
+            } else {
+                "Read-only · includes silenced events"
+            });
+        let refresh = if paused {
+            "Paused".into()
+        } else {
+            format!("Refresh {}s", opts.refresh_seconds)
+        };
+        queue!(
+            out,
+            MoveTo(0, 2),
+            Print(clean(&format!("{summary}   {refresh}"), w))
+        )?;
         for (i, row) in data.items.iter().enumerate().skip(start).take(count) {
             let name = row.hostname.as_deref().unwrap_or("Unknown");
             let state = row.severity.as_ref().unwrap_or(&row.status);
@@ -156,7 +291,7 @@ pub fn run(opts: Options) -> Result<()> {
             let marker = if i == selected { ">" } else { " " };
             queue!(
                 out,
-                MoveTo(0, 3 + (i - start) as u16),
+                MoveTo(0, 4 + (i - start) as u16),
                 Print(clean(&format!("{marker} {state:12} {value:16} {name}"), w)),
                 ResetColor
             )?;
@@ -170,22 +305,55 @@ pub fn run(opts: Options) -> Result<()> {
             ),
             None => "No results".into(),
         };
+        let metrics = match data.items.get(selected) {
+            Some(row) if alerts => format!(
+                "{} · Silence until {}",
+                if row.acknowledged_at.is_some() {
+                    "Acknowledged"
+                } else {
+                    "Unacknowledged"
+                },
+                row.silenced_until.as_deref().unwrap_or("—")
+            ),
+            Some(row) => format!(
+                "Last CPU {}   Memory {}   Uptime {}",
+                percent(row.last_cpu_load),
+                percent(row.last_memory_used_pct),
+                row.uptime_seconds.map_or_else(
+                    || "—".into(),
+                    |s| format!("{}d {}h {}m", s / 86400, s / 3600 % 24, s / 60 % 60)
+                )
+            ),
+            None => String::new(),
+        };
         let footer = editing
             .as_ref()
             .map(|s| format!("Find device: {s}_"))
             .unwrap_or_else(|| {
                 "1 Devices  2 Firing  / Find  ↑↓ Select  ←→ Page  R Reload  T Theme  Q Quit".into()
             });
+        let footer = if let Some((action, id)) = pending {
+            format!("{}? Y yes / Esc cancel · {id}", action.label())
+        } else {
+            footer
+        };
         queue!(
             out,
+            MoveTo(0, h.saturating_sub(4)),
+            Print(clean(&metrics, w)),
             MoveTo(0, h.saturating_sub(3)),
             Print(clean(&detail, w)),
+            MoveTo(0, h.saturating_sub(2)),
+            Print(clean(notice, w)),
             MoveTo(0, h.saturating_sub(1)),
             SetForegroundColor(accent),
             Print(clean(&footer, w)),
             ResetColor
         )?;
         out.flush()?;
+        if !paused && !event::poll(next.saturating_duration_since(Instant::now()))? {
+            continue;
+        }
         let Event::Key(key) = event::read()? else {
             continue;
         };
@@ -194,6 +362,14 @@ pub fn run(opts: Options) -> Result<()> {
         }
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
             break;
+        }
+        notice = "";
+        if let Some((action, id)) = pending.take() {
+            if key.code == KeyCode::Char('Y') {
+                notice = action.apply(&client, &opts, id)?;
+                next = Instant::now();
+            }
+            continue;
         }
         if let Some(s) = editing.as_mut() {
             match key.code {
@@ -242,12 +418,27 @@ pub fn run(opts: Options) -> Result<()> {
                 }
                 KeyCode::Left if page > 1 => page -= 1,
                 KeyCode::Right if page * 25 < data.total => page += 1,
-                KeyCode::Char('r') => (),
+                KeyCode::Char('a' | 's') if alerts && opts.allow_alert_actions => {
+                    if let Some(row) = data.items.get(selected) {
+                        let action = if key.code == KeyCode::Char('a') {
+                            Action::Acknowledge
+                        } else {
+                            Action::Silence
+                        };
+                        pending = Some((action, Uuid::parse_str(&row.id)?));
+                    }
+                    continue;
+                }
+                KeyCode::Char('r') => {
+                    next = Instant::now();
+                    continue;
+                }
                 _ => continue,
             }
         }
         selected = 0;
         data = fetch(&client, &opts, alerts, page, &filter)?;
+        next = Instant::now() + interval;
     }
     Ok(())
 }
@@ -255,6 +446,18 @@ pub fn run(opts: Options) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn whole_fleet_totals_and_stable_selection() {
+        let rows=(0..27).map(|i|serde_json::from_value(serde_json::json!({"id":i.to_string(),"tenant_id":"x","hostname":format!("AP{i}"),"status":if i==0{"offline"}else{"online"}})).unwrap()).collect();
+        let data = inventory(rows, 1, "ap2");
+        assert_eq!(data.total, 8);
+        assert_eq!(selection(&data, Some("21")), 2);
+        assert_eq!(selection(&data, Some("gone")), 0);
+        assert_eq!(
+            data.totals.unwrap(),
+            "Fleet 27   Online 26   Offline 1   Other 0"
+        );
+    }
     #[test]
     fn strips_terminal_controls() {
         assert_eq!(clean("AP\x1b[2J\r\n\u{009b}", 30), "AP[2J");

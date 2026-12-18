@@ -3,7 +3,7 @@ export const bucketMs = 6 * 3600 * 1000
 export const samples = 28 * 4
 export type Point = { bucket: string; value: number | null }
 
-export function forecast(points: Point[], end: number) {
+export function forecast(points: Point[], end: number, target = 90) {
   const slots = new Map<number, number>()
   for (const { bucket, value } of points) {
     const slot = (Date.parse(bucket) - end) / bucketMs + samples
@@ -26,7 +26,7 @@ export function forecast(points: Point[], end: number) {
     if (day.length >= 3) daily.push({ x: i, y: day.reduce((a, b) => a + b, 0) / day.length })
   }
   const latest = daily.at(-1)?.y
-  const info = { coverage, latest }
+  const info = { coverage, latest, daily }
   if (
     slots.size < 0.8 * samples ||
     daily.length < 23 ||
@@ -36,7 +36,7 @@ export function forecast(points: Point[], end: number) {
     !slots.has(samples - 1)
   )
     return { ...info, status: 'Insufficient coverage' }
-  if (latest !== undefined && latest >= 90) return { ...info, status: 'At or above 90%' }
+  if (latest !== undefined && latest >= target) return { ...info, status: `At or above ${target}%` }
   const meanX = daily.reduce((s, d) => s + d.x, 0) / daily.length
   const meanY = daily.reduce((s, d) => s + d.y, 0) / daily.length
   const variance = daily.reduce((s, d) => s + (d.x - meanX) ** 2, 0)
@@ -47,8 +47,8 @@ export function forecast(points: Point[], end: number) {
   if (spread < 0.000001) return { ...info, status: 'Stable' }
   if (fit < 0.6) return { ...info, status: 'Uncertain trend' }
   if (slope <= 0) return { ...info, status: 'Declining' }
-  const days = Math.ceil((90 - meanY) / slope + meanX - 27)
+  const days = Math.ceil((target - meanY) / slope + meanX - 27)
   const status =
-    days <= 0 ? 'Review recent trend' : days > 90 ? 'Beyond 90 days' : `~${days}d to 90%`
+    days <= 0 ? 'Review recent trend' : days > 90 ? 'Beyond 90 days' : `~${days}d to ${target}%`
   return { ...info, status, fit }
 }

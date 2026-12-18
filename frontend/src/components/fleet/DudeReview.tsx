@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { devicesApi } from '@/lib/api'
-import { parsePreview, inventoryConflicts, type Candidate } from './dude'
+import { getLicenseStatus, type LicenseStatus } from '@/lib/settingsApi'
+import { licenseProjection, parsePreview, inventoryConflicts, type Candidate } from './dude'
 
 export function DudeReview({
   tenant,
@@ -16,6 +17,8 @@ export function DudeReview({
   const [selected, setSelected] = useState(new Set<string>())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [license, setLicense] = useState<LicenseStatus | null>(null)
+  const projection = licenseProjection(license, selected.size)
   async function load(file: File) {
     setBusy(true)
     setError('')
@@ -30,6 +33,7 @@ export function DudeReview({
         if (existing.length >= result.total) break
         if (!result.items.length) throw new Error()
       }
+      setLicense(await getLicenseStatus().catch(() => null))
       setBlocked(inventoryConflicts(batch, existing))
       setRows(batch)
     } catch {
@@ -41,9 +45,15 @@ export function DudeReview({
       setBusy(false)
     }
   }
+  const names = new Map(rows.map((d) => [d.ip_address, d.hostname]))
   function choose(next: Set<string>) {
     setSelected(next)
-    onSelect(rows.filter((d) => next.has(d.ip_address)))
+    // Upstream hints are for review only. Never forward unapproved relationships.
+    onSelect(
+      rows
+        .filter((d) => next.has(d.ip_address))
+        .map(({ hostname, ip_address }) => ({ hostname, ip_address })),
+    )
   }
   return (
     <fieldset
@@ -69,6 +79,15 @@ export function DudeReview({
         <>
           <p>
             {selected.size} selected · {blocked.size} existing names or addresses excluded
+          </p>
+          <p
+            aria-live="polite"
+            className={projection.warning ? 'text-warning' : 'text-text-secondary'}
+          >
+            {projection.text}
+          </p>
+          <p>
+            Hosted or managed service providers need a commercial agreement at any device count.
           </p>
           <p>
             Verify every target before adding. TOD will use the chosen profile to contact devices.
@@ -97,6 +116,12 @@ export function DudeReview({
               Remove preview
             </button>
           </div>
+          {rows.some((d) => d.upstream_ip) && (
+            <p>
+              Upstream hints are for review only. Set confirmed dependencies in Fleet Health after
+              adding devices.
+            </p>
+          )}
           <div className="max-h-48 overflow-auto">
             {rows.map((row) => (
               <label key={row.ip_address} className="flex items-center gap-2 p-1">
@@ -113,6 +138,12 @@ export function DudeReview({
                 />
                 <span className="font-mono">{row.ip_address}</span>
                 <span className="break-all">{row.hostname}</span>
+                {row.upstream_ip && (
+                  <span className="break-all text-text-secondary">
+                    Upstream · {names.get(row.upstream_ip) ?? row.upstream_ip}
+                    {!selected.has(row.upstream_ip) && ' (outside selection)'}
+                  </span>
+                )}
                 {blocked.has(row.ip_address) && ' · Conflict'}
               </label>
             ))}

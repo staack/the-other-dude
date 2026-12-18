@@ -15,6 +15,7 @@ export function Capacity({
   devices: Device[]
   asOf: string
 }) {
+  const [target, setTarget] = useState(90)
   const [open, setOpen] = useState(false)
   const [id, setId] = useState('')
   return (
@@ -26,22 +27,38 @@ export function Capacity({
       {open && (
         <>
           <p className="my-3 text-xs text-text-secondary">
-            Estimate when daily averages will reach 90% using the last 28 days. Coverage measures
-            available six-hour buckets. Gaps and erratic trends can prevent estimates.
+            Estimate when daily averages will reach {target}% using the last 28 days. Coverage
+            measures available six-hour buckets. Gaps and erratic trends can prevent estimates.
           </p>
-          <label className="flex flex-wrap items-center gap-2 text-sm">
-            Device
-            <select className={input} value={id} onChange={(e) => setId(e.target.value)}>
-              <option value="">Choose a device</option>
-              {devices.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.hostname}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex flex-wrap items-center gap-2 text-sm">
+              Device
+              <select className={input} value={id} onChange={(e) => setId(e.target.value)}>
+                <option value="">Choose a device</option>
+                {devices.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.hostname}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              Planning threshold
+              <select
+                className={input}
+                value={target}
+                onChange={(e) => setTarget(Number(e.target.value))}
+              >
+                {[60, 65, 70, 75, 80, 85, 90, 95, 100].map((v) => (
+                  <option key={v} value={v}>
+                    {v}%
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           {devices.some((d) => d.id === id) && (
-            <Trends key={id} tenant={tenant} id={id} asOf={asOf} />
+            <Trends target={target} key={id} tenant={tenant} id={id} asOf={asOf} />
           )}
         </>
       )}
@@ -49,7 +66,17 @@ export function Capacity({
   )
 }
 
-function Trends({ tenant, id, asOf }: { tenant: string; id: string; asOf: string }) {
+function Trends({
+  target,
+  tenant,
+  id,
+  asOf,
+}: {
+  target: number
+  tenant: string
+  id: string
+  asOf: string
+}) {
   const [iface, setIface] = useState('')
   const [speed, setSpeed] = useState('')
   const end = Math.floor(Date.parse(asOf) / bucketMs) * bucketMs
@@ -134,13 +161,14 @@ function Trends({ tenant, id, asOf }: { tenant: string; id: string; asOf: string
       {(list.isError || traffic.isError) && <p role="alert">Interface history unavailable.</p>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {series.map(([label, points]) => {
-          const result = forecast(points, end)
+          const result = forecast(points, end, target)
           return (
             <div key={label} className="border-l-2 border-accent pl-3 py-1">
               <p className="text-xs text-text-secondary">
                 {label} · {result.coverage}% coverage
               </p>
               <strong className="block my-1">{result.status}</strong>
+              <History label={label} daily={result.daily} target={target} />
               <span className="text-xs text-text-muted">
                 {result.latest !== undefined
                   ? `Last daily mean ${result.latest.toFixed(1)}%`
@@ -154,9 +182,47 @@ function Trends({ tenant, id, asOf }: { tenant: string; id: string; asOf: string
         })}
       </div>
       <p className="mt-3 text-xs text-text-muted">
-        Through {new Date(end).toLocaleString()}. Linear estimates assume recent usage trends
-        continue. R² measures trend fit, not the probability of reaching the threshold.
+        Bars show daily averages from oldest to newest. Blank days lack coverage. The dashed line
+        marks {target}%. Through {new Date(end).toLocaleString()}. Linear estimates assume recent
+        usage trends continue. R² measures trend fit, not the probability of reaching the threshold.
       </p>
     </>
+  )
+}
+
+function History({
+  daily,
+  target,
+  label,
+}: {
+  daily: { x: number; y: number }[]
+  target: number
+  label: string
+}) {
+  if (!daily.length) return null
+  const scale = Math.max(100, ...daily.map((d) => d.y))
+  const y = (v: number) => 48 - (46 * v) / scale
+  return (
+    <svg
+      role="img"
+      aria-label={`${label}, 28 days, ${daily.length} daily averages, target ${target}%`}
+      viewBox="0 0 224 50"
+      preserveAspectRatio="none"
+      className="my-2 h-14 w-full"
+    >
+      {daily.map((d) => (
+        <rect
+          key={d.x}
+          x={d.x * 8 + 1}
+          width="6"
+          y={y(d.y)}
+          height={Math.max(0.6, 48 - y(d.y))}
+          className={d.y >= target ? 'fill-warning' : 'fill-accent'}
+        >
+          <title>{`Day ${d.x + 1} · ${d.y.toFixed(1)}%`}</title>
+        </rect>
+      ))}
+      <path d={`M0 ${y(target)} H224`} stroke="currentColor" strokeDasharray="3 3" fill="none" />
+    </svg>
   )
 }

@@ -48,7 +48,8 @@ pub(super) fn verify(
             "table.create",
             json!({"name":"devices","fields":[
             {"name":"hostname","field_type":"text","required":true},
-            {"name":"ip_address","field_type":"text","required":true}]}),
+            {"name":"ip_address","field_type":"text","required":true},
+            {"name":"upstream_ip","field_type":"text","required":false}]}),
         )?;
         for d in &devices {
             call(
