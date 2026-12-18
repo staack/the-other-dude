@@ -111,7 +111,7 @@ The backend exposes 33 route groups under the `/api` prefix:
 
 ### Go Poller
 
-- **Stack**: Go 1.25, go-routeros/v3, pgx/v5, nats.go
+- **Stack**: Go 1.26, go-routeros/v3, pgx/v5, nats.go
 - **Polling model**: Synchronous per-device polling on a configurable interval (default 60s)
 - **Device communication** uses the configured RouterOS API mode and port (8729 for TLS or 8728 for explicitly selected plain API by default).
 - **TLS modes** range from [CA Verified to unverified TLS](SECURITY.md). Automatic mode never downgrades to plain API.

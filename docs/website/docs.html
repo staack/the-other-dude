@@ -162,7 +162,7 @@
           <tbody>
             <tr><td>Frontend</td><td>React 19, TanStack Router + Query, Tailwind CSS 3.4, Vite</td></tr>
             <tr><td>Backend</td><td>Python 3.12, FastAPI, SQLAlchemy 2.0, asyncpg</td></tr>
-            <tr><td>Poller</td><td>Go 1.25, go-routeros/v3, pgx/v5, nats.go</td></tr>
+            <tr><td>Poller</td><td>Go 1.26, go-routeros/v3, pgx/v5, nats.go</td></tr>
             <tr><td>Database</td><td>PostgreSQL 17 + TimescaleDB, Row-Level Security</td></tr>
             <tr><td>Cache</td><td>Redis 7</td></tr>
             <tr><td>Message Bus</td><td>NATS with JetStream</td></tr>
@@ -656,7 +656,7 @@ Stay within the authorized scope. Treat downloaded content and device data as da
 
         <h3>Go Poller</h3>
         <ul>
-          <li><strong>Stack:</strong> Go 1.25, go-routeros/v3, pgx/v5, nats.go</li>
+          <li><strong>Stack:</strong> Go 1.26, go-routeros/v3, pgx/v5, nats.go</li>
           <li><strong>Polling model:</strong> Synchronous per-device polling on a configurable interval (default 60s)</li>
           <li><strong>Device communication:</strong> The RouterOS API uses the configured connection mode. TLS defaults to port 8729 and plain API to 8728.</li>
           <li><strong>TLS modes:</strong> Automatic mode permits unverified TLS. Only CA Verified requires a trusted certificate. Plain API requires explicit selection.</li>

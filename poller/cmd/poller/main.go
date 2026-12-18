@@ -251,8 +251,9 @@ func main() {
 	defer sshServer.Shutdown()
 
 	httpServer := &http.Server{
-		Addr:    ":" + cfg.SSHRelayPort,
-		Handler: sshServer.Handler(),
+		Addr:              ":" + cfg.SSHRelayPort,
+		Handler:           sshServer.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
 		slog.Info("SSH relay HTTP server starting", "port", cfg.SSHRelayPort)

@@ -11,18 +11,21 @@ import (
 	routeros "github.com/go-routeros/routeros/v3"
 )
 
-// buildTLSConfig creates a TLS config using the portal CA cert for verification.
-// Falls back to InsecureSkipVerify if caCertPEM is empty or invalid.
+// buildTLSConfig returns nil when a verified connection cannot be configured.
+// Only auto and explicit insecure mode may opt out of identity verification.
 func buildTLSConfig(caCertPEM []byte) *tls.Config {
-	if len(caCertPEM) == 0 {
-		return &tls.Config{InsecureSkipVerify: true} //nolint:gosec // no CA cert available
-	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(caCertPEM) {
-		slog.Warn("failed to parse CA cert PEM, falling back to insecure TLS")
-		return &tls.Config{InsecureSkipVerify: true} //nolint:gosec // invalid CA cert
+		return nil
 	}
-	return &tls.Config{RootCAs: pool}
+	return &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+}
+
+func unverifiedTLSConfig() *tls.Config {
+	return &tls.Config{
+		MinVersion:         tls.VersionTLS12,
+		InsecureSkipVerify: true, //nolint:gosec // Explicit insecure mode or documented auto fallback.
+	}
 }
 
 // ConnectDevice establishes a connection to a RouterOS device.
@@ -53,7 +56,7 @@ func ConnectDevice(ip string, sslPort, plainPort int, username, password string,
 
 	case "insecure":
 		// Skip CA verification, go straight to InsecureSkipVerify
-		insecureTLS := &tls.Config{InsecureSkipVerify: true} //nolint:gosec // insecure mode requested
+		insecureTLS := unverifiedTLSConfig()
 		slog.Debug("connecting to RouterOS device (insecure TLS)", "address", sslAddr)
 		client, err := routeros.DialTLSTimeout(sslAddr, username, password, insecureTLS, timeout)
 		if err != nil {
@@ -65,7 +68,7 @@ func ConnectDevice(ip string, sslPort, plainPort int, username, password string,
 	case "portal_ca":
 		// Strict CA-verified TLS only
 		verifiedTLS := buildTLSConfig(caCertPEM)
-		if verifiedTLS.RootCAs == nil {
+		if verifiedTLS == nil {
 			return nil, fmt.Errorf("portal_ca mode requires a valid CA cert but none available for %s", sslAddr)
 		}
 		slog.Debug("connecting to RouterOS device (CA-verified TLS)", "address", sslAddr)
@@ -82,7 +85,9 @@ func ConnectDevice(ip string, sslPort, plainPort int, username, password string,
 		// Tier 1: CA-verified TLS (if CA cert available)
 		if len(caCertPEM) > 0 {
 			verifiedTLS := buildTLSConfig(caCertPEM)
-			if verifiedTLS.RootCAs != nil { // only try if PEM parsed OK
+			if verifiedTLS == nil {
+				slog.Warn("invalid CA certificate in auto mode, trying unverified TLS", "address", sslAddr)
+			} else {
 				slog.Debug("connecting to RouterOS device (CA-verified TLS)", "address", sslAddr)
 				client, err := routeros.DialTLSTimeout(sslAddr, username, password, verifiedTLS, timeout)
 				if err == nil {
@@ -94,7 +99,7 @@ func ConnectDevice(ip string, sslPort, plainPort int, username, password string,
 		}
 
 		// Tier 2: InsecureSkipVerify TLS (fallback)
-		insecureTLS := &tls.Config{InsecureSkipVerify: true} //nolint:gosec // fallback for unprovisioned devices
+		insecureTLS := unverifiedTLSConfig()
 		slog.Debug("connecting to RouterOS device (insecure TLS)", "address", sslAddr)
 		client, err := routeros.DialTLSTimeout(sslAddr, username, password, insecureTLS, timeout)
 		if err != nil {

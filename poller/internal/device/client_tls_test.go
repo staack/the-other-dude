@@ -1,0 +1,28 @@
+package device
+
+import (
+	"crypto/tls"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestRouterTLSModes(t *testing.T) {
+	for _, pem := range [][]byte{nil, []byte("bad PEM")} {
+		if buildTLSConfig(pem) != nil {
+			t.Fatal("missing CA produced a TLS config")
+		}
+		_, err := ConnectDevice("127.0.0.1", 0, 0, "", "", time.Second, pem, "portal_ca")
+		if err == nil || !strings.Contains(err.Error(), "requires a valid CA") {
+			t.Fatalf("expected strict CA rejection, got %v", err)
+		}
+	}
+	verified := buildTLSConfig(selfSignedCAPEM(t))
+	if verified == nil || verified.RootCAs == nil || verified.InsecureSkipVerify || verified.MinVersion != tls.VersionTLS12 {
+		t.Fatal("invalid verified TLS policy")
+	}
+	fallback := unverifiedTLSConfig()
+	if !fallback.InsecureSkipVerify || fallback.MinVersion != tls.VersionTLS12 {
+		t.Fatal("invalid unverified TLS policy")
+	}
+}

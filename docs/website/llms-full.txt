@@ -32,7 +32,7 @@ TOD is a self-hosted, multi-tenant platform that gives you centralized visibilit
 
  | Backend | Python 3.12, FastAPI, SQLAlchemy 2.0, asyncpg
 
- | Poller | Go 1.25, go-routeros/v3, pgx/v5, nats.go
+ | Poller | Go 1.26, go-routeros/v3, pgx/v5, nats.go
 
  | Database | PostgreSQL 17 + TimescaleDB, Row-Level Security
 
@@ -459,7 +459,7 @@ The backend exposes route groups under the /api prefix:
 
 ### Go Poller
 
-- Stack: Go 1.25, go-routeros/v3, pgx/v5, nats.go
+- Stack: Go 1.26, go-routeros/v3, pgx/v5, nats.go
 
 - Polling model: Synchronous per-device polling on a configurable interval (default 60s)
 
