@@ -387,3 +387,14 @@ async def test_changed_inventory_aborts_before_upload(monkeypatch, upgrade_mocks
     await upgrade.start_upgrade("job")
     upgrade_mocks.sftp.open.assert_not_called()
     assert "inventory changed" in upgrade._update_job.call_args.kwargs["error_message"]
+
+
+async def test_reject_cache_symlinks_and_off_origin_downloads(downloads, tmp_path):
+    external = tmp_path / "external"
+    external.mkdir()
+    (downloads.root / "7.15").symlink_to(external, target_is_directory=True)
+    with pytest.raises(ValueError):
+        await firmware.download_firmware("arm64", "stable", "7.15")
+    with pytest.raises(ValueError):
+        await firmware._download_to_cache("https://example.invalid/other", external / "x")
+    assert not downloads.requests and not list(external.iterdir())

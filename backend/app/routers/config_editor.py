@@ -208,8 +208,8 @@ async def add_entry(
             device_id=device_id,
             details={"path": body.path, "properties": body.properties},
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     return result
 
@@ -266,8 +266,8 @@ async def set_entry(
             device_id=device_id,
             details={"path": body.path, "entry_id": body.entry_id, "properties": body.properties},
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     return result
 
@@ -322,8 +322,8 @@ async def remove_entry(
             device_id=device_id,
             details={"path": body.path, "entry_id": body.entry_id},
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     return result
 
@@ -377,7 +377,7 @@ async def execute_command(
             device_id=device_id,
             details={"command": body.command},
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     return result

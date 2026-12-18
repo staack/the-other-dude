@@ -14,6 +14,16 @@ import os
 import structlog
 
 
+def _console_fields(_logger, _method, fields):
+    """Keep user-controlled text on one console line. JSON already escapes controls."""
+    for key, value in fields.items():
+        if isinstance(value, str):
+            fields[key] = "".join(
+                char if char.isprintable() else ascii(char)[1:-1] for char in value
+            )
+    return fields
+
+
 def configure_logging() -> None:
     """Configure structlog for the FastAPI application.
 
@@ -56,6 +66,7 @@ def configure_logging() -> None:
     formatter = structlog.stdlib.ProcessorFormatter(
         processors=[
             structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+            *([_console_fields] if is_dev else []),
             renderer,
         ],
     )

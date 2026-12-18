@@ -321,8 +321,8 @@ async def srp_verify_endpoint(
                 ip_address=request.client.host if request.client else None,
             )
             await audit_db.commit()
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     return SRPVerifyResponse(
         access_token=access_token,
@@ -420,8 +420,8 @@ async def login(
                     ip_address=request.client.host if request.client else None,
                 )
                 await audit_db.commit()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
         return TokenResponse(
             access_token=access_token,
@@ -539,8 +539,8 @@ async def logout(
                 ip_address=request.client.host if request.client else None,
             )
             await audit_db.commit()
-    except Exception:
-        pass  # Fire-and-forget: never fail logout
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     response.delete_cookie(
         key=ACCESS_TOKEN_COOKIE,
@@ -655,8 +655,8 @@ async def change_password(
                 ip_address=request.client.host if request.client else None,
             )
             await audit_db.commit()
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     return MessageResponse(message="Password changed successfully. Please sign in again.")
 
@@ -798,8 +798,8 @@ async def export_my_data(
                 ip_address=request.client.host if request.client else None,
             )
             await audit_db.commit()
-    except Exception:
-        pass  # Fire-and-forget: never fail the export
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     return JSONResponse(
         content=data,
@@ -910,8 +910,8 @@ async def register_srp(
                 ip_address=request.client.host if request.client else None,
             )
             await audit_db.commit()
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Key access audit failed (%s)", type(exc).__name__)
 
     return MessageResponse(message="SRP credentials registered successfully")
 
@@ -1116,7 +1116,7 @@ async def reset_password(
                 ip_address=request.client.host if request.client else None,
             )
             await audit_db.commit()
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     return MessageResponse(message="Password has been reset successfully.")

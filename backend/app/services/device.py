@@ -708,6 +708,10 @@ async def get_device(
     return _build_device_response(device)
 
 
+class CredentialUpdateError(RuntimeError):
+    """The requested change could not be applied to the encrypted profile."""
+
+
 async def update_device(
     db: AsyncSession,
     tenant_id: uuid.UUID,
@@ -811,8 +815,9 @@ async def update_device(
             )
             device.encrypted_credentials = None
             credentials_changed = True
-        except Exception:
-            pass  # Keep existing encrypted blob if decryption fails
+        except Exception as exc:
+            logger.error("Credential update failed (%s)", type(exc).__name__)
+            raise CredentialUpdateError("Could not update stored credentials") from None
 
     await db.flush()
     await db.refresh(device)
@@ -826,8 +831,8 @@ async def update_device(
                 f"device.credential_changed.{device_id}",
                 {"device_id": str(device_id), "tenant_id": str(tenant_id)},
             )
-        except Exception:
-            pass  # Never fail the update due to NATS issues
+        except Exception as exc:
+            logger.warning("Credential cache invalidation failed (%s)", type(exc).__name__)
 
     result2 = await db.execute(_device_with_relations().where(Device.id == device_id))
     device = result2.scalar_one()

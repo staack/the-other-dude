@@ -6,6 +6,7 @@ Global routes under /api/firmware/* for version listing and admin actions.
 """
 
 import asyncio
+import logging
 import uuid
 from datetime import datetime
 from typing import Any, Optional
@@ -15,11 +16,14 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+
 from app.database import get_db, set_tenant_context
 from app.middleware.rate_limit import limiter
 from app.middleware.rbac import require_scope
 from app.middleware.tenant_context import CurrentUser, get_current_user
 from app.services.audit_service import log_action
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["firmware"])
 
@@ -383,8 +387,8 @@ async def start_firmware_upgrade(
             device_id=uuid.UUID(body.device_id),
             details={"target_version": body.target_version, "channel": body.channel},
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     return {"status": "accepted", "job_id": job_id}
 

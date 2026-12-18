@@ -1067,7 +1067,7 @@ Browser         API            NATS          Poller         RouterOS
 
 ### Security
 
-- WinBox tunnels are only accessible from the poller’s host (bound to 0.0.0.0 within the container network).
+- Native WinBox uses the host in APP_BASE_URL. Restrict published tunnel ports to authorized clients on the management network.
 
 - The SSH token expires after 120 seconds or on first use. Redis consumes it atomically. An established SSH session has a separate idle timeout of 15 minutes by default.
 
@@ -1564,7 +1564,7 @@ TOD uses Pydantic Settings for configuration. All values can be set via environm
 
  | CORS_ORIGINS | http://localhost:3000,... | Comma-separated list of allowed CORS origins
 
- | APP_BASE_URL | http://localhost:3000 | Frontend base URL (used in password reset emails)
+ | APP_BASE_URL | http://localhost:3000 | Public URL for password resets and the native WinBox tunnel host. Use a hostname operators can reach.
 
 ### Authentication & JWT
 

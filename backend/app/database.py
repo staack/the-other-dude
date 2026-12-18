@@ -127,17 +127,14 @@ async def set_tenant_context(session: AsyncSession, tenant_id: Optional[str]) ->
     This MUST be called before any tenant-scoped query to activate RLS policies.
     Uses SET LOCAL so the context resets at transaction end.
     """
-    if tenant_id:
-        # Allow 'super_admin' as a special RLS context value for cross-tenant access.
-        # Otherwise validate tenant_id is a valid UUID to prevent SQL injection.
-        # SET LOCAL cannot use parameterized queries in PostgreSQL.
-        if tenant_id != "super_admin":
-            try:
-                uuid.UUID(tenant_id)
-            except ValueError:
-                raise ValueError(f"Invalid tenant_id format: {tenant_id!r}")
-        await session.execute(text(f"SET LOCAL app.current_tenant = '{tenant_id}'"))
-    else:
-        # For super_admin users: set empty string which will not match any tenant
-        # The super_admin uses the admin engine which bypasses RLS
-        await session.execute(text("SET LOCAL app.current_tenant = ''"))
+    value = tenant_id or ""
+    if value and value != "super_admin":
+        try:
+            value = str(uuid.UUID(str(value)))
+        except ValueError as exc:
+            raise ValueError("Invalid tenant_id format") from exc
+
+    # The third argument makes this transaction-local, just like SET LOCAL.
+    await session.execute(
+        text("SELECT set_config('app.current_tenant', :tenant, true)"), {"tenant": value}
+    )

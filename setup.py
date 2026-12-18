@@ -17,6 +17,7 @@ import argparse
 import base64
 import datetime
 import getpass
+import http.client
 import ipaddress
 import json
 import os
@@ -31,9 +32,7 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 
 # ── Constants ────────────────────────────────────────────────────────────────
 
@@ -133,7 +132,6 @@ def info(text: str) -> None:
 # ── Setup Telemetry ─────────────────────────────────────────────────────────
 
 _TELEMETRY_COLLECTOR = "https://telemetry.theotherdude.net"
-_TELEMETRY_TOKEN = "75e320cbd48e20e3234ab4e734f86e124a903a7278e643cf6d383708a8a7fe4b"
 
 
 def _collect_environment() -> dict:
@@ -146,7 +144,7 @@ def _collect_environment() -> dict:
     }
     # Docker version
     try:
-        r = subprocess.run(
+        r = _run_tool(
             ["docker", "version", "--format", "{{.Server.Version}}"],
             capture_output=True,
             text=True,
@@ -158,7 +156,7 @@ def _collect_environment() -> dict:
         pass
     # Compose version
     try:
-        r = subprocess.run(
+        r = _run_tool(
             ["docker", "compose", "version", "--short"],
             capture_output=True,
             text=True,
@@ -171,7 +169,7 @@ def _collect_environment() -> dict:
     # RAM (rounded to nearest GB)
     try:
         if sys.platform == "darwin":
-            r = subprocess.run(
+            r = _run_tool(
                 ["sysctl", "-n", "hw.memsize"],
                 capture_output=True,
                 text=True,
@@ -195,7 +193,7 @@ def _get_app_version() -> tuple[str, str]:
     version = "unknown"
     build_id = "unknown"
     try:
-        r = subprocess.run(
+        r = _run_tool(
             ["git", "describe", "--tags", "--always"],
             capture_output=True,
             text=True,
@@ -207,7 +205,7 @@ def _get_app_version() -> tuple[str, str]:
     except Exception:
         pass
     try:
-        r = subprocess.run(
+        r = _run_tool(
             ["git", "rev-parse", "--short", "HEAD"],
             capture_output=True,
             text=True,
@@ -235,6 +233,9 @@ class SetupTelemetry:
         self._build_id = "unknown"
 
     def enable(self) -> None:
+        if not os.environ.get("TOD_SETUP_TELEMETRY_TOKEN"):
+            info("Setup diagnostics skipped because no setup token is configured.")
+            return
         self.enabled = True
         self._environment = _collect_environment()
         self._app_version, self._build_id = _get_app_version()
@@ -266,7 +267,7 @@ class SetupTelemetry:
         if duration_ms is not None:
             event["duration_ms"] = duration_ms
         if error_message:
-            event["error"] = {"message": error_message[:500], "code": error_code or ""}
+            event["error"] = {"code": error_code or "cancelled"}
         if metrics:
             event["metrics"] = metrics
 
@@ -274,23 +275,41 @@ class SetupTelemetry:
 
     def _send(self, events: list[dict]) -> None:
         """POST events to the collector. Fire-and-forget."""
+        token = os.environ.get("TOD_SETUP_TELEMETRY_TOKEN")
+        if not token:
+            return
+        conn = http.client.HTTPSConnection("telemetry.theotherdude.net", timeout=10)
         try:
-            body = json.dumps({"events": events}).encode()
-            req = urllib.request.Request(
-                f"{_TELEMETRY_COLLECTOR}/api/v1/ingest",
-                data=body,
+            conn.request(
+                "POST",
+                "/api/v1/ingest",
+                body=json.dumps({"events": events}).encode(),
                 headers={
                     "Content-Type": "application/json",
-                    "Authorization": f"Bearer {_TELEMETRY_TOKEN}",
+                    "Authorization": f"Bearer {token}",
                 },
-                method="POST",
             )
-            urllib.request.urlopen(req, timeout=10)
-        except Exception:
-            pass  # Fire-and-forget — never affect setup
+            with conn.getresponse() as response:
+                if response.status >= 400:
+                    warn("Setup diagnostics delivery was declined.")
+        except (OSError, http.client.HTTPException, ValueError):
+            warn("Setup diagnostics could not be delivered.")
+        finally:
+            conn.close()
 
 
-# ── Input helpers ────────────────────────────────────────────────────────────
+def _run_tool(argv: list[str], **kwargs):
+    """Ignore relative PATH entries and restrict privileged tools to OS directories."""
+    tool = argv[0]
+    if tool not in {"docker", "git", "sysctl", "sudo"}:
+        raise ValueError("Unexpected installer command")
+    paths = [entry for entry in os.get_exec_path() if os.path.isabs(entry)]
+    if tool == "sudo":
+        paths = ["/usr/bin", "/bin"]
+    executable = shutil.which(tool, path=os.pathsep.join(paths))
+    if not executable or not os.path.isabs(executable):
+        raise FileNotFoundError(tool)
+    return subprocess.run([executable, *argv[1:]], shell=False, **kwargs)
 
 
 def ask(
@@ -403,7 +422,7 @@ def check_python_version() -> bool:
 
 def check_docker() -> bool:
     try:
-        result = subprocess.run(
+        result = _run_tool(
             ["docker", "info"],
             capture_output=True,
             text=True,
@@ -421,7 +440,7 @@ def check_docker() -> bool:
         return False
 
     try:
-        result = subprocess.run(
+        result = _run_tool(
             ["docker", "compose", "version"],
             capture_output=True,
             text=True,
@@ -443,7 +462,7 @@ def check_docker() -> bool:
 def check_ram() -> None:
     try:
         if sys.platform == "darwin":
-            result = subprocess.run(
+            result = _run_tool(
                 ["sysctl", "-n", "hw.memsize"],
                 capture_output=True,
                 text=True,
@@ -1272,7 +1291,12 @@ def write_init_sql_prod(config: dict) -> None:
     poll_pw = config["poller_user_password"]
     db = config["postgres_db"]
 
-    # Use dollar-quoting ($pw$...$pw$) to avoid SQL injection from passwords
+    # These two role passwords are generated with token_urlsafe, never supplied
+    # by the operator. Reject other formats before writing the bootstrap SQL.
+    if db != "tod" or not all(
+        re.fullmatch(r"[A-Za-z0-9_-]+", value) for value in (app_pw, poll_pw)
+    ):
+        raise ValueError("Invalid production bootstrap parameters")
     content = f"""\
 -- Production database init — generated by setup.py
 -- Passwords match those in .env.prod
@@ -1356,6 +1380,8 @@ def prepare_data_dirs() -> None:
     # Create all directories
     for d in DATA_DIRS + API_WRITABLE_DIRS:
         path = PROJECT_ROOT / d
+        if path.resolve() != PROJECT_ROOT.resolve() / d:
+            raise PermissionError("Refusing symlink in data directory")
         path.mkdir(parents=True, exist_ok=True)
 
     # Set ownership for API-writable dirs (appuser uid 1001)
@@ -1367,8 +1393,8 @@ def prepare_data_dirs() -> None:
         except PermissionError:
             # Try with sudo
             try:
-                subprocess.run(
-                    ["sudo", "chown", "-R", f"{APPUSER_UID}:{APPUSER_UID}", str(path)],
+                _run_tool(
+                    ["sudo", "chown", f"{APPUSER_UID}:{APPUSER_UID}", str(path)],
                     check=True,
                     timeout=10,
                 )
@@ -1378,6 +1404,8 @@ def prepare_data_dirs() -> None:
 
     for d in SHARED_WRITABLE_DIRS:
         path = PROJECT_ROOT / d
+        if path.resolve() != PROJECT_ROOT.resolve() / d:
+            raise PermissionError("Refusing symlink in data directory")
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
         if path.is_symlink():
             raise PermissionError(f"Refusing symlink for shared configuration: {path}")
@@ -1386,12 +1414,12 @@ def prepare_data_dirs() -> None:
             path.chmod(0o2770)
         except PermissionError:
             # Restrict the directory only. Preserve existing file modes.
-            subprocess.run(
+            _run_tool(
                 ["sudo", "chown", f"{WIREGUARD_UID}:{APPUSER_UID}", str(path)],
                 check=True,
                 timeout=10,
             )
-            subprocess.run(["sudo", "chmod", "2770", str(path)], check=True, timeout=10)
+            _run_tool(["sudo", "chmod", "2770", str(path)], check=True, timeout=10)
         ok(f"{d} (WireGuard owner and API group)")
 
     # Create/update WireGuard forwarding init script (always overwrite for isolation rules)
@@ -1434,7 +1462,7 @@ def run_compose(
 ) -> subprocess.CompletedProcess:
     """Run a docker compose command with the prod overlay."""
     cmd = COMPOSE_CMD + ["--env-file", str(ENV_PROD)] + list(args)
-    return subprocess.run(
+    return _run_tool(
         cmd,
         capture_output=capture,
         text=True,
@@ -1519,7 +1547,7 @@ def bootstrap_openbao(config: dict) -> bool:
     deadline = time.monotonic() + 60
     try:
         while time.monotonic() < deadline:
-            result = subprocess.run(
+            result = _run_tool(
                 [
                     "docker",
                     "inspect",
@@ -1652,7 +1680,7 @@ def health_check(config: dict) -> bool:
     while pending and time.time() < deadline:
         for container, label in list(pending.items()):
             try:
-                result = subprocess.run(
+                result = _run_tool(
                     [
                         "docker",
                         "inspect",
@@ -1930,7 +1958,7 @@ def main() -> int:
     try:
         for service in ("postgres", "redis", "openbao", "wireguard"):
             image = f"tod-local/{service}:{_read_version()}"
-            if subprocess.run(
+            if _run_tool(
                 ["docker", "image", "inspect", image], capture_output=True
             ).returncode:
                 info(f"Building {service} from the pinned dependency recipe")

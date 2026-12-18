@@ -161,8 +161,8 @@ async def create_device(
             details={"hostname": result.hostname, "ip_address": data.ip_address},
             ip_address=request.client.host if request.client else None,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
     return result
 
 
@@ -215,13 +215,18 @@ async def update_device(
         except Exception:
             logger.warning("Could not read the previous tls_mode for device %s", device_id)
 
-    result = await device_service.update_device(
-        db=db,
-        tenant_id=tenant_id,
-        device_id=device_id,
-        data=data,
-        encryption_key=settings.get_encryption_key_bytes(),
-    )
+    try:
+        result = await device_service.update_device(
+            db=db,
+            tenant_id=tenant_id,
+            device_id=device_id,
+            data=data,
+            encryption_key=settings.get_encryption_key_bytes(),
+        )
+    except device_service.CredentialUpdateError:
+        raise HTTPException(
+            status_code=503, detail="Credential update failed. No changes saved."
+        ) from None
     try:
         await log_action(
             db,
@@ -235,8 +240,8 @@ async def update_device(
             details={"changes": data.model_dump(exclude_unset=True)},
             ip_address=request.client.host if request.client else None,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     # A weakening of transport security gets its own action name so it can be
     # alerted on, rather than being one key inside a device_update payload.
@@ -295,8 +300,8 @@ async def delete_device(
             device_id=device_id,
             ip_address=request.client.host if request.client else None,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
     await device_service.delete_device(db=db, tenant_id=tenant_id, device_id=device_id)
 
 
@@ -354,8 +359,8 @@ async def scan_devices(
             },
             ip_address=request.client.host if request.client else None,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     return SubnetScanResponse(
         cidr=data.cidr,
@@ -438,8 +443,8 @@ async def bulk_add_devices(
                     },
                     ip_address=request.client.host if request.client else None,
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
             # Commit this device now rather than at the end of the request.
             # get_db commits once, at request end, so a batch that overruns
@@ -551,8 +556,8 @@ async def bulk_add_with_profile(
             },
             ip_address=request.client.host if request.client else None,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
     return result
 
 

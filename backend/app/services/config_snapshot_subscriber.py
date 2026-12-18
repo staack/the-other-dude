@@ -125,8 +125,8 @@ async def handle_config_snapshot(msg) -> None:
                     device_id=_uuid.UUID(device_id),
                     details={"sha256_hash": sha256_hash},
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Audit operation failed (%s)", type(exc).__name__)
             await msg.ack()
             return
 
@@ -198,8 +198,8 @@ async def handle_config_snapshot(msg) -> None:
                 device_id=_uuid.UUID(device_id),
                 details={"sha256_hash": sha256_hash},
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
         # --- Diff generation (best-effort) ---
         try:

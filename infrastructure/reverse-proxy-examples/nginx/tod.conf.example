@@ -1,8 +1,12 @@
 # nginx 1.26+ • include in http {}. Keep upstream CSP and frame policies.
 # Replace tod.example.com and YOUR_TOD_HOST. Use a full certificate chain.
-map $http_upgrade $tod_connection {
-    default upgrade;
-    '' close;
+map $http_upgrade $tod_websocket {
+    default "";
+    ~*^websocket$ websocket;
+}
+map $tod_websocket $tod_connection {
+    default close;
+    websocket upgrade;
 }
 log_format tod_path '$remote_addr [$time_local] $request_method $uri $status';
 
@@ -28,8 +32,9 @@ server {
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto https;
-    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Upgrade $tod_websocket;
     proxy_set_header Connection $tod_connection;
+    proxy_set_header HTTP2-Settings "";
     proxy_read_timeout 1h;
     proxy_send_timeout 1h;
 

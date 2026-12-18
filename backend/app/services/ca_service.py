@@ -79,8 +79,8 @@ async def generate_ca(
             "Delete the existing CA before creating a new one."
         )
 
-    # Generate RSA 2048 key pair
-    ca_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    # Generate RSA 3072 key pair
+    ca_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
 
     now = datetime.datetime.now(datetime.timezone.utc)
     expiry = now + datetime.timedelta(days=365 * validity_years)
@@ -203,8 +203,8 @@ async def sign_device_cert(
     # Load CA certificate for issuer info and AuthorityKeyIdentifier
     ca_cert = x509.load_pem_x509_certificate(ca.cert_pem.encode("utf-8"))
 
-    # Generate device RSA 2048 key
-    device_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    # Generate device RSA 3072 key
+    device_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
 
     now = datetime.datetime.now(datetime.timezone.utc)
     expiry = now + datetime.timedelta(days=validity_days)

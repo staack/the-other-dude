@@ -213,7 +213,8 @@ class SafeModeSession:
 
     async def _read_until(self, marker: str) -> str:
         """Read from the device until *marker* appears or the timeout expires."""
-        assert self._proc is not None
+        if self._proc is None:
+            raise SafeModeUnavailable("Safe mode process is unavailable")
         buf = ""
         try:
             while marker not in buf:

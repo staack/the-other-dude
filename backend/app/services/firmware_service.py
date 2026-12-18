@@ -32,14 +32,29 @@ _NPK_MAGIC = b"\x1e\xf1\xd0\xba"
 
 
 def _validate_package_target(architecture: str, version: str) -> None:
-    if architecture not in _V7_ARCHITECTURES or not re.fullmatch(
-        r"[67]\.\d+(?:\.\d+)*(?:(?:rc|beta)\d+)?", version
+    if (
+        len(version) > 48
+        or architecture not in _V7_ARCHITECTURES
+        or not re.fullmatch(r"[67]\.[0-9]+(?:\.[0-9]+)*(?:(?:rc|beta)[0-9]+)?", version)
     ):
         raise ValueError("Unsupported RouterOS architecture or version")
 
 
+def _cache_directory(version: str) -> Path:
+    root = Path(settings.FIRMWARE_CACHE_DIR).resolve()
+    cache = root / version
+    if cache.is_symlink() or cache.resolve().parent != root:
+        raise ValueError("Invalid firmware cache directory")
+    cache.mkdir(parents=True, exist_ok=True)
+    return cache
+
+
 def _valid_npk(path: Path) -> bool:
-    if not path.is_file() or not 8 <= path.stat().st_size <= _MAX_PACKAGE_BYTES:
+    if (
+        path.is_symlink()
+        or not path.is_file()
+        or not 8 <= path.stat().st_size <= _MAX_PACKAGE_BYTES
+    ):
         return False
     with path.open("rb") as package:
         header = package.read(8)
@@ -50,11 +65,19 @@ def _valid_npk(path: Path) -> bool:
 
 async def _download_to_cache(url: str, path: Path) -> None:
     """Publish only a complete download; interrupted jobs never poison shared cache."""
+    source = httpx.URL(url)
+    if (
+        source.scheme != "https"
+        or source.host != "download.mikrotik.com"
+        or source.port not in (None, 443)
+        or source.userinfo
+    ):
+        raise ValueError("Invalid firmware source")
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, suffix=".part") as output:
         temporary = Path(output.name)
         try:
-            async with httpx.AsyncClient(timeout=300.0, follow_redirects=True) as client:
-                async with client.stream("GET", url) as response:
+            async with httpx.AsyncClient(timeout=300.0, follow_redirects=False) as client:
+                async with client.stream("GET", source) as response:
                     response.raise_for_status()
                     size = 0
                     async for chunk in response.aiter_bytes(chunk_size=65536):
@@ -80,9 +103,10 @@ async def download_extra_packages(architecture: str, version: str, packages: set
     _validate_package_target(architecture, version)
     if not packages or any(not re.fullmatch(r"[a-z][a-z0-9-]*", p) for p in packages):
         raise ValueError("Invalid extra-package inventory")
-    cache = Path(settings.FIRMWARE_CACHE_DIR) / version
-    cache.mkdir(parents=True, exist_ok=True)
+    cache = _cache_directory(version)
     archive = cache / f"all_packages-{architecture}-{version}.zip"
+    if archive.is_symlink():
+        raise ValueError("Invalid firmware cache archive")
     if not archive.exists():
         await _download_to_cache(
             f"https://download.mikrotik.com/routeros/{version}/{archive.name}", archive
@@ -210,8 +234,7 @@ async def download_firmware(architecture: str, channel: str, version: str) -> st
     and size matches.
     """
     _validate_package_target(architecture, version)
-    cache_dir = Path(settings.FIRMWARE_CACHE_DIR) / version
-    cache_dir.mkdir(parents=True, exist_ok=True)
+    cache_dir = _cache_directory(version)
 
     filename = f"routeros-{version}-{architecture}.npk"
     local_path = cache_dir / filename

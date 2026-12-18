@@ -6,6 +6,7 @@ All communication uses the internal Docker network.
 """
 
 import logging
+import re
 from typing import Any, Optional
 
 import httpx
@@ -73,6 +74,13 @@ async def create_session(
     return resp.json()
 
 
+def _session_path(session_id: str) -> str:
+    # Same format as ValidSessionID in the worker.
+    if ".." in session_id or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}", session_id):
+        raise ValueError("Invalid worker session ID")
+    return "/sessions/" + session_id
+
+
 async def terminate_session(session_id: str) -> bool:
     """DELETE /sessions/{session_id} — idempotent (ignores 404).
 
@@ -81,7 +89,7 @@ async def terminate_session(session_id: str) -> bool:
     async with httpx.AsyncClient(
         base_url=WORKER_BASE_URL, headers=_headers(), timeout=_TIMEOUT
     ) as client:
-        resp = await client.delete(f"/sessions/{session_id}")
+        resp = await client.delete(_session_path(session_id))
 
     if resp.status_code == 404:
         return False
@@ -96,7 +104,7 @@ async def get_session(session_id: str) -> Optional[dict[str, Any]]:
     async with httpx.AsyncClient(
         base_url=WORKER_BASE_URL, headers=_headers(), timeout=_TIMEOUT
     ) as client:
-        resp = await client.get(f"/sessions/{session_id}")
+        resp = await client.get(_session_path(session_id))
 
     if resp.status_code == 404:
         return None

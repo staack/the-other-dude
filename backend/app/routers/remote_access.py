@@ -6,6 +6,7 @@ RBAC: operator+ required for all endpoints.
 """
 
 import json
+from urllib.parse import urlsplit
 import logging
 import secrets
 import time
@@ -155,6 +156,13 @@ async def open_winbox_session(
     """
     await _check_tenant_access(current_user, tenant_id, db)
     await _get_device(db, tenant_id, device_id)
+    # Native WinBox must use the administrator-configured public host.
+    # Forwarded HTTP headers do not define the destination of a TCP tunnel.
+    tunnel_host = urlsplit(settings.APP_BASE_URL).hostname
+    if not tunnel_host:
+        raise HTTPException(503, "Configure APP_BASE_URL for WinBox access")
+    uri_host = f"[{tunnel_host}]" if ":" in tunnel_host else tunnel_host
+
     source_ip = _source_ip(request)
 
     try:
@@ -169,8 +177,8 @@ async def open_winbox_session(
             details={"source_ip": source_ip},
             ip_address=source_ip,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     payload = json.dumps(
         {
@@ -209,19 +217,11 @@ async def open_winbox_session(
             detail="Invalid port allocation from tunnel service",
         )
 
-    # Derive the tunnel host from the request so remote clients get the server's
-    # address rather than 127.0.0.1 (which would point to the user's own machine).
-    tunnel_host = (
-        request.headers.get("x-forwarded-host") or request.headers.get("host") or "127.0.0.1"
-    )
-    # Strip port from host header (e.g. "10.101.0.175:8001" → "10.101.0.175")
-    tunnel_host = tunnel_host.split(":")[0]
-
     return WinboxSessionResponse(
         tunnel_id=tunnel_id,
         host=tunnel_host,
         port=port,
-        winbox_uri=f"winbox://{tunnel_host}:{port}",
+        winbox_uri=f"winbox://{uri_host}:{port}",
     )
 
 
@@ -274,8 +274,8 @@ async def open_ssh_session(
             details={"source_ip": source_ip, "cols": body.cols, "rows": body.rows},
             ip_address=source_ip,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     token = secrets.token_urlsafe(32)
     token_payload = json.dumps(
@@ -343,8 +343,8 @@ async def close_winbox_session(
             details={"tunnel_id": tunnel_id, "source_ip": source_ip},
             ip_address=source_ip,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     try:
         nc = await _get_nats()

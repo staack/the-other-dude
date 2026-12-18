@@ -230,8 +230,8 @@ async def create_ca(
             resource_id=str(ca.id),
             details={"common_name": body.common_name, "validity_years": body.validity_years},
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     logger.info("CA created", tenant_id=str(tenant_id), ca_id=str(ca.id))
     return CAResponse.model_validate(ca)
@@ -341,8 +341,8 @@ async def sign_cert(
             device_id=body.device_id,
             details={"hostname": device.hostname, "validity_days": body.validity_days},
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     logger.info("Device cert signed", device_id=str(body.device_id), cert_id=str(cert.id))
     return DeviceCertResponse.model_validate(cert)
@@ -426,8 +426,8 @@ async def deploy_cert(
                 device_id=cert.device_id,
                 details={"cert_name_on_device": result.get("cert_name_on_device")},
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
         logger.info(
             "Certificate deployed successfully",
@@ -585,8 +585,8 @@ async def bulk_deploy(
                 "failed": sum(1 for r in results if not r.success),
             },
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     return results
 
@@ -654,8 +654,8 @@ async def revoke_cert(
             resource_id=str(cert_id),
             device_id=cert.device_id,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     logger.info("Certificate revoked", cert_id=str(cert_id), device_id=str(cert.device_id))
     return DeviceCertResponse.model_validate(updated_cert)
@@ -755,8 +755,8 @@ async def rotate_cert(
                     "cert_name_on_device": result.get("cert_name_on_device"),
                 },
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
         logger.info(
             "Certificate rotated successfully",

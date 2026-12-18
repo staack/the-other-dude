@@ -159,3 +159,34 @@ def test_unattended_lan_address_needs_no_https_proxy(wizard):
     wizard.wizard_reverse_proxy(config, args)
     assert config["app_base_url"] == "http://192.0.2.1:3000"
     assert not config["proxy_configured"]
+
+
+def test_diagnostics_require_token_and_never_send_exception_text(wizard, monkeypatch):
+    connection = MagicMock()
+    monkeypatch.setattr(wizard.http.client, "HTTPSConnection", connection)
+    monkeypatch.delenv("TOD_SETUP_TELEMETRY_TOKEN", raising=False)
+    sender = wizard.SetupTelemetry()
+    sender.enable()
+    sender.step("wizard", "failure", error_message="sensitive text")
+    connection.assert_not_called()
+    monkeypatch.setenv("TOD_SETUP_TELEMETRY_TOKEN", "synthetic")
+    monkeypatch.setattr(wizard, "_collect_environment", lambda: {})
+    monkeypatch.setattr(wizard, "_get_app_version", lambda: ("test", "test"))
+    connection.return_value.getresponse.return_value.__enter__.return_value.status = 204
+    sender.enable()
+    sender.step("wizard", "failure", error_message="sensitive text", error_code="ValueError")
+    body = connection.return_value.request.call_args.kwargs["body"]
+    assert b"sensitive text" not in body and b"ValueError" in body
+
+
+def test_installer_rejects_symlink_before_chown(wizard, tmp_path, monkeypatch):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    path = wizard.PROJECT_ROOT / wizard.API_WRITABLE_DIRS[0]
+    path.parent.mkdir(exist_ok=True, parents=True)
+    path.symlink_to(outside, target_is_directory=True)
+    chown = MagicMock()
+    monkeypatch.setattr(wizard.os, "chown", chown)
+    with pytest.raises(PermissionError):
+        wizard.prepare_data_dirs()
+    chown.assert_not_called()

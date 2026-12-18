@@ -757,8 +757,8 @@ async def trigger_config_snapshot(
                 },
                 ip_address=request.client.host if request.client else None,
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Audit operation failed (%s)", type(exc).__name__)
         return {
             "status": "success",
             "sha256_hash": reply_data.get("sha256_hash"),

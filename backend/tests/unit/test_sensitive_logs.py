@@ -41,3 +41,27 @@ async def test_probe_failure_omits_exception_detail(caplog):
     assert await device._decrypt_profile_credentials(db, uuid4(), uuid4()) is None
     assert "ValueError" in caplog.text
     assert "sensitive profile contents" not in caplog.text
+
+
+def test_sensitive_fields_and_console_control_chars():
+    from app.logging_config import _console_fields
+    from app.services.audit_service import redact_config_details
+
+    event = _console_fields(None, None, {"event": "one\r\ntwo\x1b"})
+    assert event["event"] == r"one\r\ntwo\x1b"
+    change = redact_config_details(
+        "device_update", {"changes": {"password": "hidden", "hostname": "ok"}}
+    )
+    assert change["changes"] == {"password": "[redacted]", "hostname": "ok"}
+
+
+def test_worker_address_boundaries():
+    from app.services.winbox_remote import _session_path
+    from app.routers.winbox_remote import _valid_xpra_port
+
+    assert _session_path("test-id") == "/sessions/test-id"
+    for value in ("", "../other", "x?y", "a/b"):
+        with pytest.raises(ValueError):
+            _session_path(value)
+    assert _valid_xpra_port(10100) and _valid_xpra_port(10119)
+    assert not any(map(_valid_xpra_port, (None, "10100", 9090, 10120)))

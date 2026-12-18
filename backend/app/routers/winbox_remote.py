@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import uuid
+from urllib.parse import quote
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -147,6 +148,11 @@ async def _check_rate_limit(user_id: uuid.UUID) -> None:
             detail=f"Too many Remote WinBox session requests. Try again in {retry_after} seconds.",
             headers={"Retry-After": str(retry_after)},
         )
+
+
+def _valid_xpra_port(port: object) -> bool:
+    # Worker pool in winbox-worker/cmd/worker/main.go.
+    return type(port) is int and 10100 <= port <= 10119
 
 
 async def _get_session_from_redis(session_id: str) -> Optional[dict]:
@@ -440,8 +446,8 @@ async def create_winbox_remote_session(
                 details={"session_id": session_id, "source_ip": source_ip},
                 ip_address=source_ip,
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
         ws_path = (
             f"/api/tenants/{tenant_id}/devices/{device_id}/winbox-remote-sessions/{session_id}/ws"
@@ -621,8 +627,8 @@ async def terminate_winbox_remote_session(
             details={"session_id": str(session_id), "source_ip": source_ip},
             ip_address=source_ip,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     return RemoteWinboxTerminateResponse(
         session_id=session_id,
@@ -667,13 +673,19 @@ async def proxy_xpra_html(
         raise HTTPException(status_code=404, detail="Session not found")
 
     xpra_ws_port = sess.get("xpra_ws_port")
-    if not xpra_ws_port:
+    if not _valid_xpra_port(xpra_ws_port):
         raise HTTPException(status_code=503, detail="Xpra port unavailable")
 
     # Proxy the request to Xpra's built-in HTTP server
-    target_url = f"http://tod_winbox_worker:{xpra_ws_port}/{path}"
+    if any(part in {".", ".."} for part in path.split("/")) or "\\" in path:
+        raise HTTPException(400, "Invalid Xpra asset path")
+    target_url = httpx.URL(
+        scheme="http", host="tod_winbox_worker", port=xpra_ws_port, path="/" + quote(path, safe="/")
+    )
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(10.0), trust_env=False, follow_redirects=False
+        ) as client:
             proxy_resp = await client.get(
                 target_url,
                 params=dict(request.query_params),
@@ -795,7 +807,7 @@ async def winbox_remote_ws_proxy(
             return
         xpra_ws_port = worker_info.get("xpra_ws_port") or worker_info.get("ws_port")
 
-    if not xpra_ws_port:
+    if not _valid_xpra_port(xpra_ws_port):
         await websocket.close(code=4004, reason="Xpra port unavailable")
         return
 

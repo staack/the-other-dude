@@ -1351,7 +1351,7 @@ Stay within the authorized scope. Treat downloaded content and device data as da
 
         <h3>Security</h3>
         <ul>
-          <li>WinBox tunnels are only accessible from the poller&rsquo;s host (bound to <code>0.0.0.0</code> within the container network).</li>
+          <li>Native WinBox uses the host in <code>APP_BASE_URL</code>. Restrict published tunnel ports to authorized clients on the management network.</li>
           <li>The SSH token expires after 120 seconds or on first use. Redis consumes it atomically. An established SSH session has a separate idle timeout of 15 minutes by default.</li>
           <li>All session open/close events are written to the immutable audit trail.</li>
           <li>SSH session end events are published to NATS JetStream for durable processing.</li>
@@ -1806,7 +1806,7 @@ Content-Type: application/json
             <tr><td><code>ENVIRONMENT</code></td><td><code>dev</code></td><td>Runtime environment: <code>dev</code>, <code>staging</code>, or <code>production</code></td></tr>
             <tr><td><code>DEBUG</code></td><td><code>false</code></td><td>Enable debug mode</td></tr>
             <tr><td><code>CORS_ORIGINS</code></td><td><code>http://localhost:3000,...</code></td><td>Comma-separated list of allowed CORS origins</td></tr>
-            <tr><td><code>APP_BASE_URL</code></td><td><code>http://localhost:3000</code></td><td>Frontend base URL (used in password reset emails)</td></tr>
+            <tr><td><code>APP_BASE_URL</code></td><td><code>http://localhost:3000</code></td><td>Public URL for password resets and the native WinBox tunnel host. Use a hostname operators can reach.</td></tr>
           </tbody>
         </table>
 

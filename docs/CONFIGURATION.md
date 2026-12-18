@@ -14,7 +14,7 @@ TOD uses Pydantic Settings for configuration. All values can be set via environm
 | `ENVIRONMENT` | `dev` | Runtime environment: `dev`, `staging`, or `production` |
 | `DEBUG` | `false` | Enable debug mode |
 | `CORS_ORIGINS` | `http://localhost:3000,http://localhost:5173,http://localhost:8080` | Comma-separated list of allowed CORS origins |
-| `APP_BASE_URL` | `http://localhost:3000` | Frontend base URL (used in password reset emails) |
+| `APP_BASE_URL` | `http://localhost:3000` | Public frontend URL for password resets and the native WinBox tunnel host. Set it to a hostname operators can reach. |
 
 ### Authentication & JWT
 
@@ -131,6 +131,7 @@ Automatic extra-package downloads require no additional setting. The API needs a
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `TOD_SETUP_TELEMETRY_TOKEN` | unset | Optional installer-only ingestion token. Setup diagnostics require both consent and this environment variable. Runtime diagnostics are configured separately. |
 | `TELEMETRY_ENABLED` | `false` | Enable anonymous diagnostics. Set during `setup.py` or manually in `.env.prod`. |
 | `TELEMETRY_COLLECTOR_URL` | `https://telemetry.theotherdude.net` | Telemetry collector endpoint. Only used when `TELEMETRY_ENABLED=true`. |
 

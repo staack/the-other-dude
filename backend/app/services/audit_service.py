@@ -30,6 +30,19 @@ logger = structlog.get_logger("audit")
 
 def redact_config_details(action: str, details: dict[str, Any]) -> dict[str, Any]:
     """Keep audit field names without persisting or re-exporting RouterOS values."""
+    if action == "device_update" and isinstance(details.get("changes"), dict):
+        return {
+            **details,
+            "changes": {
+                key: "[redacted]"
+                if any(
+                    word in key.lower()
+                    for word in ("password", "private_key", "community", "secret", "passphrase")
+                )
+                else value
+                for key, value in details["changes"].items()
+            },
+        }
     if action == "config_execute" and "command" in details:
         return {**details, "command": "[redacted]"}
     if action in {"config_add", "config_set"} and "properties" in details:
@@ -114,10 +127,10 @@ async def log_action(
                 await audit_db.execute(text("SET LOCAL lock_timeout = '5s'"))
                 await insert(audit_db)
                 await audit_db.commit()
-    except Exception:
+    except Exception as exc:
         logger.warning(
             "audit_log_insert_failed",
             action=action,
             tenant_id=str(tenant_id),
-            exc_info=True,
+            error_type=type(exc).__name__,
         )

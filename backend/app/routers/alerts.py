@@ -386,8 +386,8 @@ async def create_alert_rule(
             resource_id=rule_id,
             details={"name": body.name, "metric": body.metric, "severity": body.severity},
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     return {
         "id": rule_id,
@@ -483,8 +483,8 @@ async def update_alert_rule(
             resource_id=str(rule_id),
             details={"name": body.name, "metric": body.metric, "severity": body.severity},
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
     return {
         "id": str(rule_id),
@@ -542,8 +542,8 @@ async def delete_alert_rule(
             resource_type="alert_rule",
             resource_id=str(rule_id),
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
 
 
 @router.patch(
