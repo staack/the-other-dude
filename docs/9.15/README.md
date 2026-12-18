@@ -161,6 +161,10 @@ To retire a mapping, remove its enrolled device through normal inventory control
 
 The 9.15 lab used one RouterOS 7.23.7 gateway and four downstream MikroTik routers. A separate poller container reached all four by ICMP and verified their SNMP system names, object IDs and uptime. Withdrawing one /32 stopped traffic to that alias. Restoring it recovered polling without restarting the peer. The test used disposable routing and NATS infrastructure. The database enrollment test used simulated discovery and credential encryption. No production devices were enrolled.
 
+A second test enrolled the four routers in a staging tenant using OpenBao and the built-in WireGuard tunnel. The poller collected interface metrics every 20 seconds. We blocked SNMP traffic for 70 seconds at a time, two routers per test. The other pair kept reporting. With the offline rule set to fire after one failed poll, Mailpit received one offline message and one recovery message per router. All four resumed polling automatically. The tunnel ran on a private lab network. This test did not measure public internet performance.
+
+An SNMP timeout across all requests used to advance **Last seen**. The poller now requires a reply. A partial response can keep a router online even when individual metrics are missing. If the router sends no replies, **Last seen** stays at the last successful poll.
+
 ## Forecast capacity
 
 In **Fleet Health → Capacity forecast**, organization administrators can select a device to see CPU, memory and disk utilization. For receive and transmit estimates, select an interface and enter its actual link capacity in decimal Mbps. Selecting a different interface clears the previous speed.
