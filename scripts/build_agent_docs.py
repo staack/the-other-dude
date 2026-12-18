@@ -43,7 +43,7 @@ TASKS = {
         "dude-import",
         [
             "Confirm the organization UUID and input file locally. Use a sanitized UTF-8 CSV of names and individual IPv4 addresses, or convert a supported database with scripts/dude_export.py --devices-only. Never transfer the raw export.",
-            "Build terminal tools per docs/9.15/README.md. Use a private directory and umask 077. Run tod preview devices.csv --tenant UUID > review.json. Optional RKS staging requires an approved local binary. Keep files private.",
+            "Build terminal tools per docs/9.15/README.md. Use a private directory and umask 077. Run tod preview devices.csv --tenant UUID > review.json. To filter by name or IP address, use an approved local copy of the optional RKS search tool. Keep files private.",
             "Open Add Device → Add Multiple and review exclusions, license estimate and upstream hints. Report counts. Do not enroll until the specific targets and credential profile are approved. Use separate batches per type and profile. Check partial results before retrying.",
         ],
     ),
