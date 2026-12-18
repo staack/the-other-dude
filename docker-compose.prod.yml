@@ -212,6 +212,11 @@ services:
   frontend:
     image: ghcr.io/staack/the-other-dude/frontend:${TOD_VERSION:-9.15.0}
     container_name: tod_frontend
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
     ports:
       - "3000:80"
     depends_on:

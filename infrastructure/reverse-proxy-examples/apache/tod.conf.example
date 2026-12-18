@@ -1,58 +1,31 @@
-# The Other Dude — Apache reverse proxy example
-#
-# Required modules:
-#   a2enmod proxy proxy_http proxy_wstunnel rewrite ssl headers
-#
-# This config assumes:
-#   - TOD frontend runs on FRONTEND_HOST:3000
-#   - TOD API runs on API_HOST:8001
-#
-# Replace tod.example.com and upstream addresses with your values.
-
+# Apache 2.4.47+ with ssl, headers, proxy, proxy_http and log_config.
+# Replace tod.example.com and YOUR_TOD_HOST. Use a full certificate chain.
 <VirtualHost *:80>
     ServerName tod.example.com
-    RewriteEngine On
-    RewriteRule ^(.*)$ https://%{HTTP_HOST}$1 [R=301,L]
+    CustomLog /dev/null "%U"
+    Redirect permanent / https://tod.example.com/
 </VirtualHost>
 
 <VirtualHost *:443>
     ServerName tod.example.com
-
     SSLEngine on
-    SSLCertificateFile    /etc/ssl/certs/tod.example.com.pem
+    SSLCertificateFile /etc/ssl/certs/tod.example.com.pem
     SSLCertificateKeyFile /etc/ssl/private/tod.example.com.key
+    CustomLog /var/log/tod-apache-access.log "%a %t %m %U %>s"
 
-    # ── Security headers ──────────────────────────────────────────────
-    Header always set X-Frame-Options "SAMEORIGIN"
-    Header always set X-Content-Type-Options "nosniff"
-    Header always set X-XSS-Protection "1; mode=block"
-    Header always set Referrer-Policy "strict-origin-when-cross-origin"
-
-    # Remote WinBox (xpra HTML5 client and its WebSocket) is served through the
-    # API under /api/tenants/.../winbox-remote-sessions/..., which checks the
-    # session cookie, tenant and session owner. No separate proxy route to the
-    # worker is needed or supported.
-
-    # ── API ───────────────────────────────────────────────────────────
-    # WebSocket upgrade for Remote WinBox session streams (must precede ProxyPass)
-    RewriteEngine On
-    RewriteCond %{HTTP:Upgrade} =websocket [NC]
-    RewriteRule ^/api/(.*)$ ws://YOUR_TOD_HOST:8001/api/$1 [P,L]
-
-    ProxyPass        /api/ http://YOUR_TOD_HOST:8001/api/
-    ProxyPassReverse /api/ http://YOUR_TOD_HOST:8001/api/
-
-    ProxyTimeout 300
+    ProxyRequests Off
+    ProxyPreserveHost On
+    ProxyTimeout 3600
+    RequestHeader unset X-Forwarded-For
+    RequestHeader unset X-Real-IP
     RequestHeader set X-Forwarded-Proto "https"
 
-    <Location /api/>
-        # Let the API set its own CSP
-        Header unset Content-Security-Policy
-    </Location>
-
-    # ── Frontend (SPA) ────────────────────────────────────────────────
+    # More specific paths must precede /. Preserve the upstream CSP.
+    # Remote WinBox uses /api/ while browser SSH uses the frontend relay.
+    ProxyPass        /api/ http://YOUR_TOD_HOST:8001/api/ upgrade=websocket
+    ProxyPassReverse /api/ http://YOUR_TOD_HOST:8001/api/
+    ProxyPass        /ws/ssh http://YOUR_TOD_HOST:3000/ws/ssh upgrade=websocket
+    ProxyPassReverse /ws/ssh http://YOUR_TOD_HOST:3000/ws/ssh
     ProxyPass        / http://YOUR_TOD_HOST:3000/
     ProxyPassReverse / http://YOUR_TOD_HOST:3000/
-
-    ProxyPreserveHost On
 </VirtualHost>

@@ -67,3 +67,4 @@ frontend/public/map-assets/
 # Database, key store and environment backup archives
 /backups/
 /scripts/init-postgres-staging.sql
+proxy-drafts/

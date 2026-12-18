@@ -1,55 +1,33 @@
-# The Other Dude — HAProxy reverse proxy example
-#
-# This config assumes:
-#   - TOD frontend runs on FRONTEND_HOST:3000
-#   - TOD API runs on API_HOST:8001
-#   - TLS is terminated by HAProxy
-#
-# Replace tod.example.com and upstream addresses with your values.
-#
-# IMPORTANT: Do NOT enable compression on the api backend — Remote WinBox
-# WebSocket binary frames pass through it and compression corrupts them.
-
+# Standalone HAProxy 3.2 example. Merge into existing listeners on shared hosts.
+# Replace tod.example.com and YOUR_TOD_HOST. PEM includes full chain and key.
 global
     log stdout format raw local0
-    maxconn 4096
 
 defaults
-    log     global
-    mode    http
-    option  httplog
+    mode http
+    log global
     timeout connect 10s
-    timeout client  300s
-    timeout server  300s
-    timeout tunnel  3600s
+    timeout client 300s
+    timeout server 300s
+    timeout tunnel 1h
+    timeout http-request 15s
 
-# ── Frontend ─────────────────────────────────────────────────────────
-
-frontend https
-    bind *:443 ssl crt /etc/ssl/certs/tod.example.com.pem
+frontend tod_https
     bind *:80
-    redirect scheme https code 301 if !{ ssl_fc }
-
-    # Security headers
-    http-response set-header X-Frame-Options "SAMEORIGIN"
-    http-response set-header X-Content-Type-Options "nosniff"
-    http-response set-header Referrer-Policy "strict-origin-when-cross-origin"
-
-    # Routing rules (order matters — first match wins)
-    acl is_api  path_beg /api/
-
-    use_backend api  if is_api
-    default_backend frontend
-
-# ── Backends ─────────────────────────────────────────────────────────
-
-backend api
-    option forwardfor
+    bind *:443 ssl crt /etc/ssl/certs/tod.example.com.pem
+    log-format "%ci:%cp [%t] %ft %b/%s %ST %HM %HP"
+    acl tod_host hdr(host) -i tod.example.com tod.example.com:443 tod.example.com:80
+    http-request deny unless tod_host
+    http-request redirect prefix https://tod.example.com code 308 unless { ssl_fc }
     http-request set-header X-Forwarded-Proto https
+    http-request set-header X-Forwarded-For %[src]
+    http-request set-header X-Real-IP %[src]
+    # Remote WinBox uses /api/. Browser SSH uses /ws/ssh via the frontend.
+    use_backend tod_api if { path_beg /api/ }
+    default_backend tod_frontend
+
+backend tod_api
     server api1 YOUR_TOD_HOST:8001 check
 
-backend frontend
-    option forwardfor
+backend tod_frontend
     server fe1 YOUR_TOD_HOST:3000 check
-
-# Remote WinBox is served through the API backend (/api/...); no xpra backend.

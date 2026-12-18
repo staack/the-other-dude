@@ -7,7 +7,7 @@ builds Docker images, starts the stack, and verifies service health.
 Usage:
     python3 setup.py                          # Interactive mode
     python3 setup.py --non-interactive \\
-        --postgres-password 'MyP@ss!' \\
+        --generate-postgres-password \\
         --domain tod.example.com \\
         --admin-email admin@example.com \\
         --no-telemetry --yes                  # Non-interactive mode
@@ -17,6 +17,7 @@ import argparse
 import base64
 import datetime
 import getpass
+import ipaddress
 import json
 import os
 import pathlib
@@ -353,10 +354,8 @@ def ask_yes_no(prompt: str, default: bool = False) -> bool:
 
 
 def mask_secret(value: str) -> str:
-    """Show first 8 chars of a secret, mask the rest."""
-    if len(value) <= 12:
-        return "*" * len(value)
-    return value[:8] + "..."
+    """Report only presence, including for unattended logs."""
+    return "(set)" if value else "(empty)"
 
 
 # ── Validators ───────────────────────────────────────────────────────────────
@@ -377,7 +376,16 @@ def validate_email(value: str) -> str | None:
 def validate_domain(value: str) -> str | None:
     # Strip protocol if provided
     cleaned = re.sub(r"^https?://", "", value).rstrip("/")
-    if not re.match(r"^[a-zA-Z0-9]([a-zA-Z0-9\-]*\.)+[a-zA-Z]{2,}$", cleaned):
+    labels = cleaned.split(".")
+    if (
+        len(cleaned) > 253
+        or len(labels) < 2
+        or not re.fullmatch(r"[A-Za-z]{2,63}", labels[-1])
+        or any(
+            not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", part)
+            for part in labels
+        )
+    ):
         return "Please enter a valid domain (e.g. tod.example.com)."
     return None
 
@@ -598,10 +606,18 @@ def wizard_database(config: dict, args: argparse.Namespace) -> None:
     print()
 
     if args.non_interactive:
-        if not args.postgres_password:
-            fail("--postgres-password is required in non-interactive mode.")
+        if getattr(args, "generate_postgres_password", False):
+            if ENV_PROD.exists():
+                fail(
+                    "Refusing to generate a new password for an existing installation."
+                )
+                raise SystemExit(1)
+            config["postgres_password"] = generate_db_password()
+        elif args.postgres_password:
+            config["postgres_password"] = args.postgres_password
+        else:
+            fail("Choose --generate-postgres-password or supply --postgres-password.")
             raise SystemExit(1)
-        config["postgres_password"] = args.postgres_password
     else:
         config["postgres_password"] = ask(
             "PostgreSQL superuser password",
@@ -632,7 +648,9 @@ def wizard_security(config: dict) -> None:
     ok("JWT signing key generated")
     ok("Credential encryption key generated")
     print()
-    warn("Save these somewhere safe — they cannot be recovered if lost:")
+    warn(
+        "Back up the protected .env.prod file after setup. Losing encryption keys can prevent recovery."
+    )
     info(f"JWT_SECRET_KEY={mask_secret(config['jwt_secret'])}")
     info(f"CREDENTIAL_ENCRYPTION_KEY={mask_secret(config['encryption_key'])}")
 
@@ -644,6 +662,9 @@ def wizard_admin(config: dict, args: argparse.Namespace) -> None:
 
     if args.non_interactive:
         config["admin_email"] = args.admin_email or "admin@the-other-dude.dev"
+        if error := validate_email(config["admin_email"]):
+            fail(error)
+            raise SystemExit(1)
     else:
         config["admin_email"] = ask(
             "Admin email",
@@ -659,8 +680,9 @@ def wizard_admin(config: dict, args: argparse.Namespace) -> None:
         else:
             config["admin_password"] = generate_admin_password()
             config["admin_password_generated"] = True
-            ok(f"Generated password: {bold(config['admin_password'])}")
-            warn("Save this now — it will not be shown again after setup.")
+            ok(
+                "Generated an admin password. After setup, retrieve FIRST_ADMIN_PASSWORD privately from .env.prod."
+            )
     else:
         print()
         info("Enter a password or press Enter to auto-generate one.")
@@ -682,8 +704,9 @@ def wizard_admin(config: dict, args: argparse.Namespace) -> None:
         else:
             config["admin_password"] = generate_admin_password()
             config["admin_password_generated"] = True
-            ok(f"Generated password: {bold(config['admin_password'])}")
-            warn("Save this now — it will not be shown again after setup.")
+            ok(
+                "Generated an admin password. After setup, retrieve FIRST_ADMIN_PASSWORD privately from .env.prod."
+            )
 
 
 def wizard_email(config: dict, args: argparse.Namespace) -> None:
@@ -738,6 +761,20 @@ def wizard_domain(config: dict, args: argparse.Namespace) -> None:
             fail("--domain is required in non-interactive mode.")
             raise SystemExit(1)
         raw = args.domain
+        if error := validate_domain(raw):
+            # Preserve unattended LAN installs using a literal address or local port.
+            host, sep, port = re.sub(r"^https?://", "", raw).rstrip("/").partition(":")
+            try:
+                ipaddress.IPv4Address(host)
+                local = True
+            except ValueError:
+                local = host == "localhost" or validate_domain(host) is None
+            valid_port = not sep or (
+                re.fullmatch(r"[0-9]{1,5}", port) and 0 < int(port) <= 65535
+            )
+            if not (args.no_https and local and valid_port):
+                fail(error)
+                raise SystemExit(1)
     else:
         raw = ask(
             "Production domain (e.g. tod.example.com)",
@@ -777,71 +814,27 @@ PROXY_CONFIGS = {
         "label": "Caddy",
         "binary": "caddy",
         "example": PROXY_EXAMPLES / "caddy" / "Caddyfile.example",
-        "targets": [
-            pathlib.Path("/etc/caddy/Caddyfile.d"),
-            pathlib.Path("/etc/caddy"),
-        ],
-        "filename": None,  # derived from domain
-        "placeholders": {
-            "tod.example.com": None,  # replaced with domain
-            "YOUR_TOD_HOST": None,  # replaced with host IP
-        },
     },
     "nginx": {
         "label": "nginx",
         "binary": "nginx",
         "example": PROXY_EXAMPLES / "nginx" / "tod.conf.example",
-        "targets": [
-            pathlib.Path("/etc/nginx/sites-available"),
-            pathlib.Path("/etc/nginx/conf.d"),
-        ],
-        "filename": None,
-        "placeholders": {
-            "tod.example.com": None,
-            "YOUR_TOD_HOST": None,
-        },
     },
     "apache": {
         "label": "Apache",
         "binary": "apache2",
         "alt_binary": "httpd",
         "example": PROXY_EXAMPLES / "apache" / "tod.conf.example",
-        "targets": [
-            pathlib.Path("/etc/apache2/sites-available"),
-            pathlib.Path("/etc/httpd/conf.d"),
-        ],
-        "filename": None,
-        "placeholders": {
-            "tod.example.com": None,
-            "YOUR_TOD_HOST": None,
-        },
     },
     "haproxy": {
         "label": "HAProxy",
         "binary": "haproxy",
         "example": PROXY_EXAMPLES / "haproxy" / "haproxy.cfg.example",
-        "targets": [
-            pathlib.Path("/etc/haproxy"),
-        ],
-        "filename": "haproxy.cfg",
-        "placeholders": {
-            "tod.example.com": None,
-            "YOUR_TOD_HOST": None,
-        },
     },
     "traefik": {
         "label": "Traefik",
         "binary": "traefik",
         "example": PROXY_EXAMPLES / "traefik" / "traefik-dynamic.yaml.example",
-        "targets": [
-            pathlib.Path("/etc/traefik/dynamic"),
-            pathlib.Path("/etc/traefik"),
-        ],
-        "filename": None,
-        "placeholders": {
-            "tod.example.com": None,
-            "YOUR_TOD_HOST": None,
-        },
     },
 }
 
@@ -857,64 +850,18 @@ def _detect_proxy(name: str, cfg: dict) -> bool:
     return False
 
 
-def _get_host_ip() -> str:
-    """Best-effort detection of the host's LAN IP."""
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
-        s.close()
-        return ip
-    except Exception:
-        return "127.0.0.1"
-
-
-def _write_system_file(path: pathlib.Path, content: str) -> bool:
-    """Write a file, using sudo tee if direct write fails with permission error."""
-    # Try direct write first
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content)
-        return True
-    except PermissionError:
-        pass
-
-    # Fall back to sudo
-    info(f"Need elevated permissions to write to {path.parent}")
-    if not ask_yes_no("Use sudo?", default=True):
-        warn("Skipped. You can copy the config manually later.")
-        return False
-
-    try:
-        # Ensure parent directory exists
-        subprocess.run(
-            ["sudo", "mkdir", "-p", str(path.parent)],
-            check=True,
-            timeout=30,
-        )
-        # Write via sudo tee
-        result = subprocess.run(
-            ["sudo", "tee", str(path)],
-            input=content,
-            text=True,
-            capture_output=True,
-            timeout=30,
-        )
-        if result.returncode != 0:
-            fail(f"sudo tee failed: {result.stderr.strip()}")
-            return False
-        return True
-    except subprocess.CalledProcessError as e:
-        fail(f"sudo failed: {e}")
-        return False
-    except Exception as e:
-        fail(f"Failed to write config: {e}")
-        return False
-
-
 def wizard_reverse_proxy(config: dict, args: argparse.Namespace) -> None:
     section("Reverse Proxy")
-    info("TOD needs a reverse proxy for HTTPS termination.")
+    config["proxy_configured"] = False
+    if config["app_base_url"].startswith("http://"):
+        if args.non_interactive and args.proxy not in (None, "skip"):
+            fail(
+                "An HTTPS proxy requires HTTPS. Remove --no-https or choose --proxy skip."
+            )
+            raise SystemExit(1)
+        info("HTTP selected. Skipping HTTPS proxy generation.")
+        return
+    info("Generate a draft for review. No server settings will be changed.")
     info("Example configs are included for Caddy, nginx, Apache, HAProxy, and Traefik.")
     print()
 
@@ -932,7 +879,7 @@ def wizard_reverse_proxy(config: dict, args: argparse.Namespace) -> None:
             raise SystemExit(1)
         selected = proxy_val
     else:
-        if not ask_yes_no("Configure a reverse proxy now?", default=True):
+        if not ask_yes_no("Generate a reverse proxy draft?", default=True):
             config["proxy_configured"] = False
             info(
                 "Skipped. Example configs are in infrastructure/reverse-proxy-examples/"
@@ -982,95 +929,35 @@ def wizard_reverse_proxy(config: dict, args: argparse.Namespace) -> None:
         selected = choices[idx]
     cfg = PROXY_CONFIGS[selected]
     domain = config["domain"]
-    host_ip = _get_host_ip()
-
-    # Read and customize the example config
-    if not cfg["example"].exists():
-        fail(f"Example config not found: {cfg['example']}")
-        config["proxy_configured"] = False
-        return
-
+    # Render outside watched directories. Installing a partial file can trigger
+    # a reload, and a standalone HAProxy example must never replace a live config.
     template = cfg["example"].read_text()
-
-    # Replace placeholders
-    output = template.replace("tod.example.com", domain)
-    output = output.replace("YOUR_TOD_HOST", host_ip)
-
-    # Determine output filename
-    if cfg["filename"]:
-        out_name = cfg["filename"]
-    else:
-        safe_domain = domain.replace(".", "-")
-        ext = cfg["example"].suffix.replace(".example", "") or ".conf"
-        if cfg["example"].name == "Caddyfile.example":
-            out_name = f"{safe_domain}.caddy"
-        else:
-            out_name = f"{safe_domain}{ext}"
-
-    # Find a writable target directory
-    target_dir = None
-    for candidate in cfg["targets"]:
-        if candidate.is_dir():
-            target_dir = candidate
-            break
-
-    print()
-    if target_dir:
-        out_path = target_dir / out_name
-        info(f"Will write: {out_path}")
-    else:
-        # Fall back to project directory
-        out_path = PROJECT_ROOT / out_name
-        info(f"No standard config directory found for {cfg['label']}.")
-        info(f"Will write to: {out_path}")
-
-    print()
-    info("Preview (first 20 lines):")
-    for line in output.splitlines()[:20]:
-        print(f"    {dim(line)}")
-    print(f"    {dim('...')}")
-    print()
-
-    custom_path = ask("Write config to", default=str(out_path))
-    out_path = pathlib.Path(custom_path)
-
-    if out_path.exists():
-        if not ask_yes_no(f"{out_path} already exists. Overwrite?", default=False):
-            info("Skipped writing proxy config.")
-            config["proxy_configured"] = False
-            return
-
-    written = _write_system_file(out_path, output)
-
-    if not written:
-        config["proxy_configured"] = False
-        return
-
-    ok(f"Wrote {cfg['label']} config to {out_path}")
-    config["proxy_configured"] = True
-    config["proxy_type"] = cfg["label"]
-    config["proxy_path"] = str(out_path)
-
-    # Post-install hints
-    print()
-    if selected == "caddy":
-        info("Reload Caddy:  sudo systemctl reload caddy")
-    elif selected == "nginx":
-        if "/sites-available/" in str(out_path):
-            sites_enabled = out_path.parent.parent / "sites-enabled" / out_path.name
-            info(f"Enable site:   sudo ln -s {out_path} {sites_enabled}")
-        info("Test config:   sudo nginx -t")
-        info("Reload nginx:  sudo systemctl reload nginx")
-    elif selected == "apache":
-        if "/sites-available/" in str(out_path):
-            info(f"Enable site:   sudo a2ensite {out_path.stem}")
-        info("Test config:   sudo apachectl configtest")
-        info("Reload Apache: sudo systemctl reload apache2")
-    elif selected == "haproxy":
-        info("Test config:   sudo haproxy -c -f /etc/haproxy/haproxy.cfg")
-        info("Reload:        sudo systemctl reload haproxy")
-    elif selected == "traefik":
-        info("Traefik watches for file changes — no reload needed.")
+    output = template.replace("tod.example.com", domain).replace(
+        "YOUR_TOD_HOST", "127.0.0.1"
+    )
+    suffix = cfg["example"].with_suffix("").suffix or ".caddy"
+    directory = PROJECT_ROOT / "proxy-drafts"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    if directory.is_symlink():
+        raise ValueError("Refusing a symlinked proxy draft directory")
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        dir=directory,
+        delete=False,
+        prefix=f"tod-{selected}-",
+        suffix=suffix,
+    ) as draft:
+        draft.write(output)
+    config.update(proxy_configured=True, proxy_type=cfg["label"], proxy_path=draft.name)
+    ok(f"Saved {cfg['label']} draft: {draft.name}")
+    info(
+        "Defaults assume a host-native proxy on the TOD machine. Check upstream addresses and TLS."
+    )
+    info(
+        "Review the draft, back up the live configuration, validate and reload separately."
+    )
+    info("See https://theotherdude.net/docs.html#web-server")
 
 
 def wizard_telemetry(
@@ -1200,7 +1087,7 @@ def show_summary(config: dict, args: argparse.Namespace) -> bool:
     print(f"  {bold('Reverse Proxy')}")
     if config.get("proxy_configured"):
         print(f"    Type                 = {config['proxy_type']}")
-        print(f"    Config               = {config['proxy_path']}")
+        print(f"    Draft (inactive)     = {config['proxy_path']}")
     else:
         print(f"    {dim('(not configured)')}")
     print()
@@ -1741,7 +1628,7 @@ def start_stack() -> bool:
         return False
 
 
-def health_check(config: dict) -> None:
+def health_check(config: dict) -> bool:
     """Poll service health for up to 60 seconds."""
     section("Health Check")
     info("Checking service health (up to 60s)...")
@@ -1795,24 +1682,32 @@ def health_check(config: dict) -> None:
 
     for container, label in pending.items():
         fail(f"{label}: not healthy")
-        info(f"  Check logs: docker compose logs {container.replace('tod_', '')}")
+        info(
+            f"  Check logs: docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod logs {container.removeprefix('tod_').replace('_', '-')}"
+        )
 
     # Final summary
     print()
     if not pending:
         banner("Setup Complete!")
-        print(f"  {bold('Access your instance:')}")
+        if config.get("proxy_configured"):
+            info("Activate and verify the HTTPS proxy draft before signing in.")
+        print(f"  {bold('Configured access:')}")
         print(f"    URL:      {green(config['app_base_url'])}")
         print(f"    Email:    {config['admin_email']}")
         if config.get("admin_password_generated"):
-            print(f"    Password: {bold(config['admin_password'])}")
+            print("    Password: FIRST_ADMIN_PASSWORD in the protected .env.prod file")
         else:
             print("    Password: (the password you entered)")
         print()
         info("Change the admin password after your first login.")
+        return True
     else:
         warn("Some services are not healthy. Check the logs above.")
-        info(f"  docker compose -f {COMPOSE_BASE} -f {COMPOSE_PROD} logs")
+        info(
+            f"  docker compose -f {COMPOSE_BASE} -f {COMPOSE_PROD} --env-file .env.prod logs"
+        )
+        return False
 
 
 # ── Main ─────────────────────────────────────────────────────────────────────
@@ -1849,7 +1744,13 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip all prompts, use defaults + provided flags",
     )
-    parser.add_argument(
+    database = parser.add_mutually_exclusive_group()
+    database.add_argument(
+        "--generate-postgres-password",
+        action="store_true",
+        help="Generate the database password locally on a fresh unattended install",
+    )
+    database.add_argument(
         "--postgres-password",
         type=str,
         default=None,
@@ -1904,7 +1805,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--proxy",
         type=str,
         default=None,
-        help="Reverse proxy type: caddy, nginx, apache, haproxy, traefik, skip",
+        help="Generate a proxy draft only: caddy, nginx, apache, haproxy, traefik, skip",
     )
     parser.add_argument(
         "--telemetry",
@@ -1939,6 +1840,12 @@ def main() -> int:
     # Parse CLI arguments
     parser = _build_parser()
     args = parser.parse_args()
+    if args.generate_postgres_password and (
+        not args.non_interactive or ENV_PROD.exists()
+    ):
+        parser.error(
+            "--generate-postgres-password requires a fresh non-interactive installation"
+        )
 
     # Graceful Ctrl+C
     env_written = False
@@ -2100,15 +2007,16 @@ def main() -> int:
 
     # Phase 7: Health
     t0 = time.monotonic()
-    health_check(config)
+    healthy = health_check(config)
     duration_ms = int((time.monotonic() - t0) * 1000)
-    telem.step("health_check", "success", duration_ms=duration_ms)
+    outcome = "success" if healthy else "failure"
+    telem.step("health_check", outcome, duration_ms=duration_ms)
 
     # Done
     total_ms = int((time.monotonic() - setup_start) * 1000)
-    telem.step("setup_total", "success", duration_ms=total_ms)
+    telem.step("setup_total", outcome, duration_ms=total_ms)
 
-    return 0
+    return 0 if healthy else 1
 
 
 if __name__ == "__main__":

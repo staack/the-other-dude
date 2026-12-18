@@ -16,7 +16,9 @@ cd the-other-dude
 python3 setup.py
 ```
 
-The setup wizard walks you through everything:
+On fresh installs, the wizard stores the generated admin password as `FIRST_ADMIN_PASSWORD` in the protected `.env.prod`. Retrieve it privately. Configure HTTPS before signing in. A proxy selection writes an inactive draft to `proxy-drafts/` with loopback upstreams. Review the [web server instructions](https://theotherdude.net/docs.html#web-server) and [copyable agent tasks](https://theotherdude.net/agents/).
+
+The wizard completes these steps on the application host.
 
 1. Generates production credentials and writes `.env.prod`.
 2. Builds missing local PostgreSQL, Redis, OpenBao and WireGuard images. The first build needs network access and can take several minutes. Smaller hosts can [preload verified builds](docs/DEPLOYMENT.md#dependency-images).

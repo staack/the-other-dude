@@ -88,14 +88,16 @@ git clone --branch v9.15.0 --depth 1 https://github.com/staack/the-other-dude.gi
 python3 setup.py
 ```
 
-The setup wizard handles everything interactively:
+On fresh installs, the wizard stores the generated admin password as `FIRST_ADMIN_PASSWORD` in the protected `.env.prod`. Retrieve it privately. Configure HTTPS before signing in. A proxy selection writes an inactive draft to `proxy-drafts/` with loopback upstreams. Review the [web server instructions](https://theotherdude.net/docs.html#web-server) and [copyable agent tasks](https://theotherdude.net/agents/).
+
+The setup wizard guides you through these steps.
 
 - Pre-flight checks (Docker, ports, RAM)
 - Database password configuration
 - Cryptographic key generation (JWT, encryption)
 - Admin account creation
 - SMTP configuration (optional)
-- Domain and reverse proxy setup (Caddy, nginx, Apache, HAProxy, Traefik)
+- Domain and optional reverse proxy draft (Caddy, nginx, Apache, HAProxy, Traefik)
 - Optional anonymous telemetry (opt-in, disabled by default)
 - OpenBao (KMS) bootstrap
 - Docker image builds
@@ -105,7 +107,7 @@ For CI/CD or headless servers, pass `--non-interactive` with the required flags:
 
 ```bash
 python3 setup.py --non-interactive \
-    --postgres-password "$TOD_INSTALL_DB_PASSWORD" \
+    --generate-postgres-password \
     --domain tod.example.com \
     --admin-email admin@example.com \
     --no-telemetry --yes

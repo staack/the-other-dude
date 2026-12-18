@@ -17,6 +17,7 @@ def wizard(tmp_path, monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(module, "ENV_PROD", tmp_path / ".env.prod")
     monkeypatch.setattr(module, "INIT_SQL_PROD", tmp_path / module.INIT_SQL_RELATIVE)
     return module
 
@@ -70,3 +71,91 @@ def test_wireguard_permissions_are_directory_only(wizard, monkeypatch, tmp_path)
     chown.assert_any_call(shared, 1000, 1001)
     assert stat.S_IMODE(shared.stat().st_mode) & 0o777 == 0o770
     assert stat.S_IMODE(private.stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize(
+    "proxy,suffix",
+    [
+        ("apache", ".conf"),
+        ("nginx", ".conf"),
+        ("traefik", ".yaml"),
+        ("haproxy", ".cfg"),
+        ("caddy", ".caddy"),
+    ],
+)
+def test_proxy_drafts_are_private_and_noninteractive(wizard, proxy, suffix, capsys):
+    args = wizard._build_parser().parse_args(
+        [
+            "--non-interactive",
+            "--domain",
+            "demo.example.org",
+            "--proxy",
+            proxy,
+            "--generate-postgres-password",
+        ]
+    )
+    config = {}
+    wizard.wizard_database(config, args)
+    wizard.wizard_admin(config, args)
+    wizard.wizard_domain(config, args)
+    wizard.wizard_reverse_proxy(config, args)
+    draft = Path(config["proxy_path"])
+    assert draft.parent == wizard.PROJECT_ROOT / "proxy-drafts"
+    assert draft.suffix == suffix
+    assert stat.S_IMODE(draft.stat().st_mode) == 0o600
+    content = draft.read_text()
+    assert "YOUR_TOD_HOST" not in content and "tod.example.com" not in content
+    assert "demo.example.org" in content and "127.0.0.1" in content
+    wizard.wizard_reverse_proxy(config, args)
+    assert Path(config["proxy_path"]) != draft and draft.read_text() == content
+    text = capsys.readouterr().out
+    for key in ["postgres_password", "app_user_password", "poller_user_password", "admin_password"]:
+        assert config[key][:8] not in text
+        assert config[key][:8] not in wizard.mask_secret(config[key])
+
+
+def test_unattended_setup_checks_domain_and_existing_installation(wizard):
+    args = wizard._build_parser().parse_args(
+        [
+            "--non-interactive",
+            "--generate-postgres-password",
+            "--domain",
+            "bad host",
+            "--proxy",
+            "nginx",
+        ]
+    )
+    with pytest.raises(SystemExit):
+        wizard.wizard_domain({}, args)
+    with pytest.raises(SystemExit):
+        wizard.wizard_reverse_proxy({"app_base_url": "http://demo.example.org"}, args)
+    wizard.ENV_PROD = wizard.PROJECT_ROOT / ".env.prod"
+    wizard.ENV_PROD.touch()
+    with pytest.raises(SystemExit):
+        wizard.wizard_database({}, args)
+
+
+def test_health_timeout_is_not_success(wizard, monkeypatch, capsys):
+    clock = MagicMock()
+    clock.time.side_effect = [0, 61]
+    monkeypatch.setattr(wizard, "time", clock)
+    assert wizard.health_check({}) is False
+    output = capsys.readouterr().out
+    assert "Setup Complete" not in output
+    assert "logs winbox-worker" in output
+
+
+def test_unattended_lan_address_needs_no_https_proxy(wizard):
+    args = wizard._build_parser().parse_args(
+        [
+            "--non-interactive",
+            "--no-https",
+            "--domain",
+            "192.0.2.1:3000",
+        ]
+    )
+    config = {}
+    wizard.wizard_domain(config, args)
+    wizard.wizard_reverse_proxy(config, args)
+    assert config["app_base_url"] == "http://192.0.2.1:3000"
+    assert not config["proxy_configured"]

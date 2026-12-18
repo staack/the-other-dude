@@ -63,7 +63,7 @@ The [operations workspace](USER-GUIDE.md#operations-workspace) adds Line map, Sh
 
 ### Security
 
-- **Zero-Knowledge Architecture** -- 1Password-style hybrid design. SRP-6a authentication — your password never leaves your browser. Two-secret key derivation ensures neither a stolen password nor a compromised database alone can expose your account.
+- **Zero-Knowledge Architecture** -- 1Password-style hybrid design. SRP-6a uses a proof. Legacy sign-in sends the password to TOD over HTTPS. Two-secret key derivation ensures neither a stolen password nor a compromised database alone can expose your account.
 - **Secret Key** -- A unique Secret Key (format `A3-XXXXXX`) generated at enrollment. Export it as an Emergency Kit PDF — you need it to log in from new devices.
 - **OpenBao KMS** -- Per-tenant envelope encryption via Transit secret engine.
 - **Internal Certificate Authority** -- Issue and deploy TLS certificates to RouterOS devices via SFTP. Automatic TLS fallback for devices that haven't yet been issued a certificate.
@@ -164,19 +164,21 @@ cd the-other-dude
 python3 setup.py
 ```
 
-The setup wizard configures your database, generates encryption keys, initializes the secret management service (OpenBao), sets up your reverse proxy, builds the Docker images, and starts everything. No manual `.env` editing required.
+On fresh installs, the wizard stores the generated admin password as `FIRST_ADMIN_PASSWORD` in the protected `.env.prod`. Retrieve it privately. Configure HTTPS before signing in. A proxy selection writes an inactive draft to `proxy-drafts/` with loopback upstreams. Review the [web server instructions](https://theotherdude.net/docs.html#web-server) and [copyable agent tasks](https://theotherdude.net/agents/).
+
+The setup wizard configures your database, generates encryption keys, initializes the secret management service (OpenBao), creates an optional reverse proxy draft, builds the Docker images, and starts everything. No manual `.env` editing required.
 
 For CI/CD pipelines or headless servers, the wizard supports non-interactive mode:
 
 ```bash
 python3 setup.py --non-interactive \
-    --postgres-password "$TOD_INSTALL_DB_PASSWORD" \
+    --generate-postgres-password \
     --domain tod.example.com \
     --admin-email admin@example.com \
     --no-telemetry --yes
 ```
 
-Available flags: `--non-interactive`, `--postgres-password`, `--admin-email`, `--admin-password`, `--domain`, `--smtp-host`, `--smtp-port`, `--smtp-user`, `--smtp-password`, `--smtp-from`, `--smtp-tls`, `--no-smtp-tls`, `--proxy caddy|nginx|apache|haproxy|traefik|skip`, `--telemetry`, `--no-telemetry`, `--yes`/`-y`. The wizard also handles EOFError gracefully when stdin is not a TTY.
+Available flags: `--non-interactive`, `--generate-postgres-password`, `--postgres-password`, `--admin-email`, `--admin-password`, `--domain`, `--smtp-host`, `--smtp-port`, `--smtp-user`, `--smtp-password`, `--smtp-from`, `--smtp-tls`, `--no-smtp-tls`, `--proxy caddy|nginx|apache|haproxy|traefik|skip`, `--telemetry`, `--no-telemetry`, `--yes`/`-y`. The wizard also handles EOFError gracefully when stdin is not a TTY.
 
 Three environment profiles are available:
 
@@ -232,3 +234,7 @@ Business Source License 1.1. Self-hosted production use is free through 250 mana
 ## Development plans
 
 [9.15 development guide](9.15/README.md) · [Roadmap](ROADMAP.md) · The Dude import, RKS integration, a terminal user interface (TUI) and capacity forecasting.
+
+## Maintaining agent instructions
+
+Edit the task definitions in `scripts/build_agent_docs.py`. The manual uses paired HTML comments to place each task. Run `python3 scripts/build_agent_docs.py` after changing the release version, tasks, guide articles, deployment instructions or manual. Commit the regenerated manual, task index, versioned text files and both text exports. Run `python3 scripts/build_agent_docs.py --check` to catch stale copies. Keep prior version directories available for existing installations. For proxy changes see the [isolated smoke test](../infrastructure/reverse-proxy-examples/README.md#verification).

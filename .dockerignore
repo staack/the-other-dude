@@ -20,3 +20,4 @@ backups/
 scripts/init-postgres-staging.sql
 
 terminal/target/
+proxy-drafts/
