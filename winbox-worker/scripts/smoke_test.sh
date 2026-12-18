@@ -142,7 +142,7 @@ if echo "$XPRA_CMDLINES" | grep -q "zq8-sentinel-pw"; then
   echo "error: the device password is visible in xpra's command line" >&2
   exit 1
 fi
-if ! echo "$XPRA_CMDLINES" | grep -q -- "--start-child=/tmp/winbox-sessions/smoke-test/launch.sh"; then
+if ! echo "$XPRA_CMDLINES" | grep -q -- "--start-child=/bin/sh /tmp/winbox-sessions/smoke-test/launch.sh"; then
   echo "error: xpra was not started through the session launcher" >&2
   exit 1
 fi

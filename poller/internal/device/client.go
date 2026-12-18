@@ -21,13 +21,6 @@ func buildTLSConfig(caCertPEM []byte) *tls.Config {
 	return &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 }
 
-func unverifiedTLSConfig() *tls.Config {
-	return &tls.Config{
-		MinVersion:         tls.VersionTLS12,
-		InsecureSkipVerify: true, //nolint:gosec // Explicit insecure mode or documented auto fallback.
-	}
-}
-
 // ConnectDevice establishes a connection to a RouterOS device.
 //
 // Connection strategy is governed by tlsMode:
@@ -54,17 +47,6 @@ func ConnectDevice(ip string, sslPort, plainPort int, username, password string,
 		slog.Debug("connected to RouterOS device (plain — explicit opt-in)", "address", plainAddr)
 		return client, nil
 
-	case "insecure":
-		// Skip CA verification, go straight to InsecureSkipVerify
-		insecureTLS := unverifiedTLSConfig()
-		slog.Debug("connecting to RouterOS device (insecure TLS)", "address", sslAddr)
-		client, err := routeros.DialTLSTimeout(sslAddr, username, password, insecureTLS, timeout)
-		if err != nil {
-			return nil, fmt.Errorf("insecure TLS connection to %s failed: %w", sslAddr, err)
-		}
-		slog.Debug("connected with insecure TLS", "address", sslAddr)
-		return client, nil
-
 	case "portal_ca":
 		// Strict CA-verified TLS only
 		verifiedTLS := buildTLSConfig(caCertPEM)
@@ -79,11 +61,13 @@ func ConnectDevice(ip string, sslPort, plainPort int, username, password string,
 		slog.Debug("connected with CA-verified TLS", "address", sslAddr)
 		return client, nil
 
-	default:
+	case "auto", "", "insecure":
+		// Empty means the legacy automatic default. Only the explicitly
+		// insecure mode skips the initial attempt with the supplied CA.
 		// "auto" mode: CA-verified -> InsecureSkipVerify -> STOP (no plain-text)
 
 		// Tier 1: CA-verified TLS (if CA cert available)
-		if len(caCertPEM) > 0 {
+		if tlsMode != "insecure" && len(caCertPEM) > 0 {
 			verifiedTLS := buildTLSConfig(caCertPEM)
 			if verifiedTLS == nil {
 				slog.Warn("invalid CA certificate in auto mode, trying unverified TLS", "address", sslAddr)
@@ -99,15 +83,22 @@ func ConnectDevice(ip string, sslPort, plainPort int, username, password string,
 		}
 
 		// Tier 2: InsecureSkipVerify TLS (fallback)
-		insecureTLS := unverifiedTLSConfig()
+		insecureTLS := &tls.Config{InsecureSkipVerify: true} //nolint:gosec // fallback for unprovisioned devices
+		insecureTLS.MinVersion = tls.VersionTLS12
 		slog.Debug("connecting to RouterOS device (insecure TLS)", "address", sslAddr)
 		client, err := routeros.DialTLSTimeout(sslAddr, username, password, insecureTLS, timeout)
 		if err != nil {
 			// NO plain-text fallback in auto mode — this is the key security change
+			if tlsMode == "insecure" {
+				return nil, fmt.Errorf("insecure TLS connection to %s failed: %w", sslAddr, err)
+			}
 			return nil, fmt.Errorf("TLS connection to %s failed (auto mode — no plain-text fallback): %w", sslAddr, err)
 		}
 		slog.Debug("connected with insecure TLS", "address", sslAddr)
 		return client, nil
+	default:
+		return nil, fmt.Errorf("unsupported RouterOS TLS mode")
+
 	}
 }
 

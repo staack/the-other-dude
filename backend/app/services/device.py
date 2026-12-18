@@ -232,8 +232,7 @@ async def _decrypt_profile_credentials(
         return username, password
     except Exception as exc:  # noqa: BLE001 -- probe is best-effort
         logger.warning(
-            "Could not resolve credential profile %s for probing: %s",
-            credential_profile_id,
+            "Could not resolve credential profile for probing (%s)",
             type(exc).__name__,
         )
         return None

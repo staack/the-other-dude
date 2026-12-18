@@ -333,9 +333,7 @@ async def create_winbox_remote_session(
         username = creds.get("username", "")
         password = creds.get("password", "")
     except Exception as exc:
-        logger.error(
-            "Failed to decrypt credentials for device %s: %s", device_id, type(exc).__name__
-        )
+        logger.error("WinBox credential decryption failed (%s)", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Unable to retrieve device credentials",
@@ -864,7 +862,7 @@ async def winbox_remote_ws_proxy(
                 task.cancel()
 
     except Exception as exc:
-        logger.warning("WebSocket proxy error for session %s: %s", session_id, type(exc).__name__)
+        logger.warning("WinBox WebSocket proxy error (%s)", type(exc).__name__)
     finally:
         try:
             await websocket.close()

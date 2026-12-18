@@ -235,7 +235,7 @@ func (m *Manager) TerminateSession(workerID string) error {
 // Timers and failure callbacks cannot return an error to an HTTP caller.
 func (m *Manager) cleanupSession(id, reason string) {
 	if err := m.terminateSession(id, reason); err != nil {
-		slog.Warn("worker session cleanup incomplete", "id", id, "err", err)
+		slog.Warn("worker session cleanup incomplete", "reason", reason, "error_type", fmt.Sprintf("%T", err))
 	}
 }
 

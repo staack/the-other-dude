@@ -51,7 +51,9 @@ class Upstream(BaseHTTPRequestHandler):
         self.send_header("X-Upstream", str(self.server.server_port))
         self.send_header("X-Path", self.path.replace("\r", "").replace("\n", ""))
         proto = self.headers.get("X-Forwarded-Proto", "")
-        self.send_header("X-Proto", proto if proto in ("http", "https", "wss") else "")
+        self.send_header(
+            "X-Proto", {"http": "http", "https": "https", "wss": "wss"}.get(proto, "")
+        )
         self.end_headers()
         if "/events/stream" in self.path:
             self.wfile.write(b"data: ready\n\n")

@@ -26,15 +26,15 @@ func TestXpraArgsCarryNoCredentials(t *testing.T) {
 	if strings.Contains(joined, "admin") || strings.Contains(joined, "s3cret") {
 		t.Fatalf("credentials present in xpra argv: %q", joined)
 	}
-	if !strings.Contains(joined, "--start-child="+launcher) {
+	if !strings.Contains(joined, "--start-child=/bin/sh "+launcher) {
 		t.Fatalf("launcher not used as start-child: %q", joined)
 	}
 	info, err := os.Stat(launcher)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o700 {
-		t.Fatalf("launcher mode %o, want 0700", info.Mode().Perm())
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("launcher mode %o, want 0600", info.Mode().Perm())
 	}
 }
 
@@ -54,7 +54,7 @@ func TestLauncherPassesCredentialsIntact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(launcher)
+	cmd := exec.Command("/bin/sh", launcher)
 	cmd.Env = append(os.Environ(), "WINBOX_ARGV_OUT="+out)
 	if outb, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("launcher failed: %v\n%s", err, outb)

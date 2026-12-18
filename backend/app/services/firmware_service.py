@@ -31,13 +31,21 @@ _MAX_PACKAGE_BYTES = 128 * 1024 * 1024
 _NPK_MAGIC = b"\x1e\xf1\xd0\xba"
 
 
-def _validate_package_target(architecture: str, version: str) -> None:
-    if (
-        len(version) > 48
-        or architecture not in _V7_ARCHITECTURES
-        or not re.fullmatch(r"[67]\.[0-9]+(?:\.[0-9]+)*(?:(?:rc|beta)[0-9]+)?", version)
-    ):
+def _validate_package_target(architecture: str, version: str) -> tuple[str, str]:
+    """Build cache components from known architectures and numeric version fields."""
+    arch = next((name for name in _V7_ARCHITECTURES if name == architecture), None)
+    if not arch or len(version) > 48:
         raise ValueError("Unsupported RouterOS architecture or version")
+    match = re.fullmatch(r"([67](?:\.[0-9]+)+)(?:(rc|beta)([0-9]+))?", version)
+    if not match:
+        raise ValueError("Unsupported RouterOS version")
+    release, stage, build = match.groups()
+    canonical = ".".join(str(int(number)) for number in release.split("."))
+    if stage:
+        canonical += ("rc" if stage == "rc" else "beta") + str(int(build))
+    if version != canonical:
+        raise ValueError("Noncanonical RouterOS version")
+    return arch, canonical
 
 
 def _cache_directory(version: str) -> Path:
@@ -100,7 +108,7 @@ async def download_extra_packages(architecture: str, version: str, packages: set
     Never extract arbitrary archive paths. Check every member before publishing any
     package, and let ZIP CRC checks reject truncated/corrupt payloads.
     """
-    _validate_package_target(architecture, version)
+    architecture, version = _validate_package_target(architecture, version)
     if not packages or any(not re.fullmatch(r"[a-z][a-z0-9-]*", p) for p in packages):
         raise ValueError("Invalid extra-package inventory")
     cache = _cache_directory(version)
@@ -233,7 +241,7 @@ async def download_firmware(architecture: str, channel: str, version: str) -> st
     Returns the local file path. Skips download if file already exists
     and size matches.
     """
-    _validate_package_target(architecture, version)
+    architecture, version = _validate_package_target(architecture, version)
     cache_dir = _cache_directory(version)
 
     filename = f"routeros-{version}-{architecture}.npk"

@@ -266,7 +266,7 @@ func shellQuote(s string) string {
 // execs WinBox with its arguments.  xpra is given the script path, so the
 // device credentials are not in xpra's argv (readable by every process in
 // the container) and are not subject to xpra's whitespace splitting.  The
-// script and its directory are 0700; both are removed with the session.
+// script is 0600 in a private 0700 directory. Only /bin/sh needs execute permission.
 func writeLauncher(cfg XpraConfig) (string, error) {
 	path := filepath.Join(cfg.TmpDir, "launch.sh")
 	// The script unlinks itself first: sh already holds it open, and every
@@ -274,14 +274,23 @@ func writeLauncher(cfg XpraConfig) (string, error) {
 	body := "#!/bin/sh\nrm -f -- \"$0\"\nexec " + shellQuote(cfg.WinBoxPath) + " " +
 		shellQuote(fmt.Sprintf("%s:%d", cfg.TunnelHost, cfg.TunnelPort)) + " " +
 		shellQuote(cfg.Username) + " " + shellQuote(cfg.Password) + "\n"
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
+	root, err := os.OpenRoot(cfg.TmpDir)
+	if err != nil {
+		return "", fmt.Errorf("open launcher directory: %w", err)
+	}
+	defer func() {
+		if err := root.Close(); err != nil {
+			slog.Debug("session directory close failed", "err", err)
+		}
+	}()
+	file, err := root.OpenFile("launch.sh", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return "", fmt.Errorf("create launcher: %w", err)
 	}
 	_, writeErr := file.WriteString(body)
 	closeErr := file.Close()
 	if err := errors.Join(writeErr, closeErr); err != nil {
-		return "", fmt.Errorf("write launcher: %w", errors.Join(err, os.Remove(path)))
+		return "", fmt.Errorf("write launcher: %w", errors.Join(err, root.Remove("launch.sh")))
 	}
 	return path, nil
 }
@@ -308,7 +317,7 @@ func xpraArgs(cfg XpraConfig, launcher string) []string {
 		"--opengl=off",
 		"--env=XPRA_CLIENT_CAN_SHUTDOWN=0",
 		"--xvfb=Xvfb +extension GLX +extension Composite -screen 0 1280x800x24+32 -dpi 96 -nolisten tcp -noreset -auth /home/worker/.Xauthority",
-		"--start-child=" + launcher,
+		"--start-child=/bin/sh " + launcher,
 		// When WinBox exits (quit, crash, segfault) the xpra server exits
 		// too. With --daemon=no that exit is our own child exiting, so the
 		// reaper goroutine sees it and session cleanup runs immediately.
@@ -324,12 +333,20 @@ func StartXpra(cfg XpraConfig) (*XpraProc, error) {
 	}
 	args := xpraArgs(cfg, launcher)
 
-	logFile := filepath.Join(cfg.TmpDir, "xpra.log")
+	root, err := os.OpenRoot(cfg.TmpDir)
+	if err != nil {
+		return nil, fmt.Errorf("open log directory: %w", err)
+	}
+	defer func() {
+		if err := root.Close(); err != nil {
+			slog.Debug("session directory close failed", "err", err)
+		}
+	}()
 
 	cmd := exec.Command("xpra", args...)
 	cmd.Dir = cfg.TmpDir
 
-	f, err := os.OpenFile(logFile, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	f, err := root.OpenFile("xpra.log", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("create xpra log: %w", err)
 	}

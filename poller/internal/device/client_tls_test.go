@@ -21,8 +21,8 @@ func TestRouterTLSModes(t *testing.T) {
 	if verified == nil || verified.RootCAs == nil || verified.InsecureSkipVerify || verified.MinVersion != tls.VersionTLS12 {
 		t.Fatal("invalid verified TLS policy")
 	}
-	fallback := unverifiedTLSConfig()
-	if !fallback.InsecureSkipVerify || fallback.MinVersion != tls.VersionTLS12 {
-		t.Fatal("invalid unverified TLS policy")
+	_, err := ConnectDevice("127.0.0.1", 0, 0, "", "", time.Second, nil, "unknown")
+	if err == nil || !strings.Contains(err.Error(), "unsupported RouterOS TLS mode") {
+		t.Fatalf("unknown TLS mode must fail before dialing: %v", err)
 	}
 }

@@ -398,3 +398,8 @@ async def test_reject_cache_symlinks_and_off_origin_downloads(downloads, tmp_pat
     with pytest.raises(ValueError):
         await firmware._download_to_cache("https://example.invalid/other", external / "x")
     assert not downloads.requests and not list(external.iterdir())
+
+
+@pytest.mark.parametrize("version", ["7.20.6", "6.49.18", "7.22rc1", "7.23beta3"])
+def test_cache_names_preserve_release_identifiers(version):
+    assert firmware._validate_package_target("arm64", version) == ("arm64", version)
