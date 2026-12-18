@@ -182,7 +182,7 @@ async def _open_tunnel(device_id: uuid.UUID, tenant_id: uuid.UUID, user_id: uuid
         nc = await _get_nats()
         msg = await nc.request("tunnel.open", payload, timeout=10)
     except Exception as exc:
-        logger.error("NATS tunnel.open failed: %s", exc)
+        logger.error("NATS tunnel.open failed: %s", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Tunnel service unavailable",
@@ -327,7 +327,9 @@ async def create_winbox_remote_session(
         username = creds.get("username", "")
         password = creds.get("password", "")
     except Exception as exc:
-        logger.error("Failed to decrypt credentials for device %s: %s", device_id, exc)
+        logger.error(
+            "Failed to decrypt credentials for device %s: %s", device_id, type(exc).__name__
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Unable to retrieve device credentials",
@@ -392,7 +394,7 @@ async def create_winbox_remote_session(
             # exactly the same way. Over-terminating costs one idempotent request
             # that 404s; under-terminating costs a slot and a live connection to a
             # customer's router for up to max_lifetime.
-            logger.error("Worker create did not respond for %s: %s", session_id, exc)
+            logger.error("Worker create did not respond for %s: %s", session_id, type(exc).__name__)
             await _rollback_worker_session(session_id)
             await _close_tunnel(tunnel_id, tenant_id, device_id)
             raise HTTPException(
@@ -461,7 +463,7 @@ async def create_winbox_remote_session(
         # Full rollback. The worker session goes first: it holds the connection
         # running through the tunnel, and the tunnel is only reapable once that
         # connection is gone.
-        logger.error("Unexpected error creating winbox remote session: %s", exc)
+        logger.error("Unexpected error creating winbox remote session: %s", type(exc).__name__)
         if worker_launched:
             await _rollback_worker_session(session_id)
         if tunnel_data and tunnel_data.get("tunnel_id"):
@@ -677,7 +679,7 @@ async def proxy_xpra_html(
                 params=dict(request.query_params),
             )
     except Exception as exc:
-        logger.error("Xpra HTTP proxy error: %s", exc)
+        logger.error("Xpra HTTP proxy error: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="Xpra server unreachable")
 
     # httpx hands back the decoded body, so only type and caching are forwarded.
@@ -850,7 +852,7 @@ async def winbox_remote_ws_proxy(
                 task.cancel()
 
     except Exception as exc:
-        logger.warning("WebSocket proxy error for session %s: %s", session_id, exc)
+        logger.warning("WebSocket proxy error for session %s: %s", session_id, type(exc).__name__)
     finally:
         try:
             await websocket.close()

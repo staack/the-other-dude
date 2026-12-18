@@ -219,7 +219,7 @@ async def migrate_tenant_credentials(db: AsyncSession, tenant_id: UUID) -> dict:
             )
             counts["devices"] += 1
         except Exception as e:
-            logger.error("Failed to migrate device %s credentials: %s", device.id, e)
+            logger.error("Failed to migrate device %s credentials: %s", device.id, type(e).__name__)
             counts["errors"] += 1
 
     # --- Migrate CA private keys ---
@@ -239,7 +239,7 @@ async def migrate_tenant_credentials(db: AsyncSession, tenant_id: UUID) -> dict:
             ca.encrypted_private_key_transit = await openbao.encrypt(tid, plaintext.encode("utf-8"))
             counts["cas"] += 1
         except Exception as e:
-            logger.error("Failed to migrate CA %s private key: %s", ca.id, e)
+            logger.error("Failed to migrate CA %s private key: %s", ca.id, type(e).__name__)
             counts["errors"] += 1
 
     # --- Migrate device cert private keys ---
@@ -261,7 +261,7 @@ async def migrate_tenant_credentials(db: AsyncSession, tenant_id: UUID) -> dict:
             )
             counts["certs"] += 1
         except Exception as e:
-            logger.error("Failed to migrate cert %s private key: %s", cert.id, e)
+            logger.error("Failed to migrate cert %s private key: %s", cert.id, type(e).__name__)
             counts["errors"] += 1
 
     # --- Migrate notification channel secrets ---
@@ -281,7 +281,7 @@ async def migrate_tenant_credentials(db: AsyncSession, tenant_id: UUID) -> dict:
             if migrated_any:
                 counts["channels"] += 1
         except Exception as e:
-            logger.error("Failed to migrate channel %s secrets: %s", ch.id, e)
+            logger.error("Failed to migrate channel %s secrets: %s", ch.id, type(e).__name__)
             counts["errors"] += 1
 
     await db.flush()
@@ -330,7 +330,7 @@ async def provision_existing_tenants(db: AsyncSession) -> dict:
             total["channels"] += counts["channels"]
             total["errors"] += counts["errors"]
         except Exception as e:
-            logger.error("Failed to provision/migrate tenant %s: %s", tenant.id, e)
+            logger.error("Failed to provision/migrate tenant %s: %s", tenant.id, type(e).__name__)
             total["errors"] += 1
 
     await db.commit()

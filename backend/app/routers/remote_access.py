@@ -124,7 +124,7 @@ def _winbox_remote_item_for_device(
     try:
         return RemoteWinboxSessionItem(**data)
     except Exception as exc:
-        logger.warning("skipping malformed winbox-remote record: %s", exc)
+        logger.warning("skipping malformed winbox-remote record: %s", type(exc).__name__)
         return None
 
 
@@ -185,7 +185,7 @@ async def open_winbox_session(
         nc = await _get_nats()
         msg = await nc.request("tunnel.open", payload, timeout=10)
     except Exception as exc:
-        logger.error("NATS tunnel.open failed: %s", exc)
+        logger.error("NATS tunnel.open failed: %s", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Tunnel service unavailable"
         )
@@ -294,7 +294,7 @@ async def open_ssh_session(
         rd = await _get_redis()
         await rd.setex(f"ssh:token:{token}", 120, token_payload)
     except Exception as exc:
-        logger.error("Redis setex failed for SSH token: %s", exc)
+        logger.error("Redis setex failed for SSH token: %s", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Session store unavailable"
         )
@@ -392,7 +392,7 @@ async def list_sessions(
         if isinstance(raw, list):
             tunnels = [TunnelStatusItem(**item) for item in raw]
     except Exception as exc:
-        logger.warning("tunnel.status.list NATS request failed: %s", exc)
+        logger.warning("tunnel.status.list NATS request failed: %s", type(exc).__name__)
         # Return empty list rather than error — poller may be unavailable
 
     # Query Redis for remote winbox (browser) sessions for this device.
@@ -415,7 +415,7 @@ async def list_sessions(
             if cursor == "0" or cursor == 0:
                 break
     except Exception as exc:
-        logger.warning("Redis winbox-remote scan failed: %s", exc)
+        logger.warning("Redis winbox-remote scan failed: %s", type(exc).__name__)
 
     return ActiveSessionsResponse(
         winbox_tunnels=tunnels,

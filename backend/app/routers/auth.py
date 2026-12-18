@@ -170,7 +170,7 @@ async def srp_init_endpoint(
     try:
         server_public, server_private = await srp_init(user.email, user.srp_verifier.hex())
     except ValueError as e:
-        logger.error("SRP init failed for %s: %s", user.email, e)
+        logger.error("SRP init failed (%s)", type(e).__name__)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Authentication initialization failed. Please try again.",
@@ -247,7 +247,7 @@ async def srp_verify_endpoint(
             srp_salt_hex=session["srp_salt_hex"],
         )
     except ValueError as e:
-        logger.error("SRP verify failed for %s: %s", session["email"], e)
+        logger.error("SRP verify failed (%s)", type(e).__name__)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Authentication verification failed. Please try again.",
@@ -1030,7 +1030,7 @@ async def forgot_password(
     try:
         await _send_reset_email(user.email, raw_token)
     except Exception as e:
-        logger.warning("Failed to send password reset email to %s: %s", user.email, e)
+        logger.warning("Password reset delivery failed (%s)", type(e).__name__)
 
     return MessageResponse(message=generic_msg)
 
