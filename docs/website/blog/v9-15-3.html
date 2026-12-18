@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#143cbd">
+  <script src="../appearance.js?v=915"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>The Other Dude 9.15.3 — The Other Dude Blog</title>
+  <meta name="description" content="WireGuard can retry a recent peer after a restart. System Health shows handshake age and recovery attempts.">
+  <meta name="keywords" content="MikroTik, fleet management, RouterOS, release notes, changelog, The Other Dude">
+  <meta name="author" content="Jason Staack">
+  <meta name="robots" content="index, follow">
+
+  <link rel="canonical" href="https://theotherdude.net/blog/v9-15-3.html">
+
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="The Other Dude 9.15.3 — The Other Dude">
+  <meta property="og:description" content="WireGuard can retry a recent peer after a restart. System Health shows handshake age and recovery attempts.">
+  <meta property="og:url" content="https://theotherdude.net/blog/v9-15-3.html">
+  <meta property="og:site_name" content="The Other Dude">
+  <meta property="article:published_time" content="2026-12-18">
+
+  <!-- Structured Data -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    "headline": "The Other Dude 9.15.3",
+    "description": "WireGuard can retry a recent peer after a restart. System Health shows handshake age and recovery attempts.",
+    "datePublished": "2026-12-18",
+    "author": {
+      "@type": "Person",
+      "name": "Jason Staack"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "name": "The Other Dude",
+      "url": "https://theotherdude.net"
+    },
+    "mainEntityOfPage": "https://theotherdude.net/blog/v9-15-3.html"
+  }
+  </script>
+
+  <!-- Fonts -->
+
+  <link rel="stylesheet" href="../style.css?v=915">
+  <style>
+    /* Warm Precision overrides */
+    :root {
+      --background: hsl(var(--tod-background));
+      --surface: hsl(var(--tod-panel));
+      --elevated: hsl(var(--tod-sidebar));
+      --border: hsl(var(--tod-text-primary) / 0.12);
+      --text-primary: hsl(var(--tod-text-primary));
+      --text-secondary: hsl(var(--tod-text-secondary));
+      --text-muted: hsl(var(--tod-text-muted));
+      --accent: hsl(var(--tod-accent));
+    }
+    body { background-color: hsl(var(--tod-background)); color: hsl(var(--tod-text-primary)); }
+    .site-nav { background: hsl(var(--tod-background)) !important; border-bottom: 1px solid hsl(var(--tod-text-primary) / 0.12); }
+    .site-nav .nav-logo span, .site-nav .nav-link, .site-nav .nav-cta { color: hsl(var(--tod-text-primary)) !important; }
+    .site-nav .nav-link:hover { color: hsl(var(--tod-accent)) !important; }
+    .dark { /* prevent dark mode */ }
+  </style>
+  <style>
+    .blog-post {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 80px 24px 120px;
+    }
+    .blog-post-meta {
+      color: var(--text-muted);
+      font-size: 14px;
+      margin-bottom: 8px;
+    }
+    .blog-post h1 {
+      font-family: "IBM Plex Sans", sans-serif;
+      font-weight: 700;
+      font-size: 2.5rem;
+      line-height: 1.2;
+      color: var(--text-primary);
+      margin-bottom: 40px;
+    }
+    .blog-post h2 {
+      font-family: "IBM Plex Sans", sans-serif;
+      font-weight: 600;
+      font-size: 1.4rem;
+      color: var(--text-primary);
+      margin-top: 48px;
+      margin-bottom: 16px;
+    }
+    .blog-post p {
+      color: var(--text-secondary);
+      font-size: 1.05rem;
+      line-height: 1.75;
+      margin-bottom: 20px;
+    }
+    .blog-post p strong {
+      color: var(--text-primary);
+    }
+    .blog-post a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .blog-post a:hover {
+      color: var(--text-primary);
+    }
+    .blog-post pre {
+      background: hsl(var(--tod-sidebar));
+      border: 1px solid hsl(var(--tod-text-primary) / 0.12);
+      border-radius: 4px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 0.85rem;
+      line-height: 1.6;
+      color: hsl(var(--tod-text-primary));
+      margin-bottom: 20px;
+    }
+    .blog-post :not(pre) > code {
+      background: hsl(var(--tod-text-primary) / 0.06);
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-size: 0.9em;
+    }
+    .blog-post ul {
+      color: var(--text-secondary);
+      font-size: 1.05rem;
+      line-height: 1.75;
+      margin: 0 0 20px 0;
+      padding-left: 22px;
+    }
+    .blog-post li { margin-bottom: 8px; }
+    .blog-post .back-link {
+      display: inline-block;
+      margin-bottom: 32px;
+      font-size: 14px;
+      text-decoration: none;
+      color: var(--text-muted);
+    }
+    .blog-post .back-link:hover {
+      color: var(--accent);
+    }
+    .blog-post .hero-image {
+      width: 100%;
+      max-width: 420px;
+      display: block;
+      margin: 0 auto 40px;
+      border-radius: 2px;
+      opacity: 0.8;
+      filter: sepia(10%) saturate(85%) brightness(1.02);
+      mix-blend-mode: multiply;
+    }
+    .blog-post ul {
+      color: var(--text-secondary);
+      font-size: 1.05rem;
+      line-height: 1.75;
+      margin-bottom: 20px;
+      padding-left: 24px;
+    }
+    .blog-post ul li {
+      margin-bottom: 6px;
+    }
+    .blog-post .blog-footer {
+      margin-top: 64px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+      font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+    .blog-post .blog-footer a {
+      color: var(--text-secondary);
+    }
+    @media (max-width: 480px) {
+      .blog-post h1 { font-size: 1.8rem; }
+      .blog-post { padding: 60px 20px 80px; }
+    }
+  </style>
+  <link rel="stylesheet" href="../site-theme.css?v=915">
+</head>
+<body>
+
+  <nav class="site-nav">
+    <div class="nav-inner container">
+      <a href="../index.html" class="nav-logo">
+        <svg class="nav-logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="32" height="32" aria-label="The Other Dude logo">
+          <path fill="none" stroke="currentColor" stroke-width="2.8" d="M20 2 38 20 20 38 2 20Z M20 9 31 20 20 31 9 20Z"/>
+          <path fill="currentColor" d="m20 13 2.7 4.3L27 20l-4.3 2.7L20 27l-2.7-4.3L13 20l4.3-2.7z"/>
+        </svg>
+        <span>The Other Dude</span>
+      </a>
+      <div class="nav-links">
+        <a href="../docs.html" class="nav-link">Docs</a>
+        <a href="index.html" class="nav-link">Blog</a>
+        <a href="https://github.com/staack/the-other-dude" class="nav-link" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </nav>
+
+  <main>
+    <article class="blog-post">
+      <a href="index.html" class="back-link">&larr; Back to Blog</a>
+      <div class="blog-post-meta">December 18, 2026 &middot; Jason Staack</div>
+      <h1>The Other Dude 9.15.3</h1>
+
+      <p>WireGuard can now retry a recent peer after a restart. System Health shows the last handshake and recovery attempts.</p>
+
+      <p>Recently seen downstream SNMP devices get a 90-second grace period before new offline alerts. Polling continues throughout.</p>
+
+      <p><a href="../docs.html#updating-tod">Upgrade checklist</a> &middot; <a href="https://github.com/staack/the-other-dude/releases/tag/v9.15.3">Release notes</a></p>
+    </article>
+  </main>
+
+
+  <footer class="site-footer">
+    <div class="footer-inner container">
+      <div class="footer-brand">
+        <span class="footer-logo">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="24" height="24" aria-hidden="true" style="vertical-align: middle; margin-right: 8px;">
+          <path fill="none" stroke="currentColor" stroke-width="2.8" d="M20 2 38 20 20 38 2 20Z M20 9 31 20 20 31 9 20Z"/>
+          <path fill="currentColor" d="m20 13 2.7 4.3L27 20l-4.3 2.7L20 27l-2.7-4.3L13 20l4.3-2.7z"/>
+        </svg>
+          The Other Dude
+        </span>
+        <span class="footer-copy">&copy; 2026 The Other Dude. All rights reserved.</span>
+      </div>
+      <nav class="footer-links">
+        <a href="../docs.html">Docs</a>
+        <a href="index.html">Blog</a>
+        <a href="https://github.com/staack/the-other-dude" rel="noopener">GitHub</a>
+        <a href="mailto:license@theotherdude.net">Licensing</a>
+      </nav>
+      <p style="margin-top:12px;font-size:0.75em;color:hsl(var(--tod-text-muted));text-align:center;">This site uses self-hosted, cookie-free analytics to measure page views and engagement. No personal data is collected or shared with third parties.</p>
+    </div>
+  </footer>
+
+<script>
+(function() {
+  var h = 'https://telemetry.theotherdude.net';
+  var p = location.pathname;
+  var t = document.title;
+  var r = document.referrer;
+
+  // Session page count via sessionStorage.
+  var sc = parseInt(sessionStorage.getItem('_tc_sc') || '0', 10) + 1;
+  sessionStorage.setItem('_tc_sc', sc);
+
+  // UTM params.
+  var sp = new URLSearchParams(location.search);
+  var us = sp.get('utm_source') || '';
+  var um = sp.get('utm_medium') || '';
+  var uc = sp.get('utm_campaign') || '';
+
+  // Pixel URL with all params.
+  var params = new URLSearchParams({
+    p: p, t: t, r: r,
+    sw: screen.width, sh: screen.height,
+    vw: innerWidth, vh: innerHeight,
+    tz: new Date().getTimezoneOffset(),
+    dpr: devicePixelRatio || 1,
+    touch: navigator.maxTouchPoints > 0 ? 1 : 0,
+    cd: screen.colorDepth,
+    plt: Math.round(performance.now()),
+    sc: sc
+  });
+  if (us) params.set('us', us);
+  if (um) params.set('um', um);
+  if (uc) params.set('uc', uc);
+
+  var ct = navigator.connection ? navigator.connection.effectiveType : '';
+  if (ct) params.set('ct', ct);
+
+  new Image().src = h + '/px?' + params.toString();
+
+  // Engagement tracking.
+  var startTime = performance.now();
+  var maxScroll = 0;
+
+  function getScrollDepth() {
+    var scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+    var docHeight = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
+    var winHeight = innerHeight;
+    if (docHeight <= winHeight) return 100;
+    var pct = Math.round((scrollTop + winHeight) / docHeight * 100);
+    return Math.min(pct, 100);
+  }
+
+  window.addEventListener('scroll', function() {
+    var d = getScrollDepth();
+    if (d > maxScroll) maxScroll = d;
+  }, {passive: true});
+
+  // Send beacon on page hide.
+  function sendBeacon() {
+    var top = Math.round(performance.now() - startTime);
+    var data = new URLSearchParams({p: p, top: top, sd: maxScroll});
+    navigator.sendBeacon(h + '/px/beacon', data);
+  }
+
+  document.addEventListener('visibilitychange', function() {
+    if (document.visibilityState === 'hidden') sendBeacon();
+  });
+  window.addEventListener('pagehide', sendBeacon);
+})();
+</script>
+</body>
+</html>

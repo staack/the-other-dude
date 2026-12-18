@@ -14,7 +14,7 @@
 
 services:
   postgres:
-    image: tod-local/postgres:9.15.2
+    image: tod-local/postgres:9.15.3
     pull_policy: never
     build:
       context: ./infrastructure/dependencies
@@ -44,7 +44,7 @@ services:
       - tod
 
   redis:
-    image: &redis-image tod-local/redis:9.15.2
+    image: &redis-image tod-local/redis:9.15.3
     pull_policy: never
     build:
       context: ./infrastructure/dependencies
@@ -107,7 +107,7 @@ services:
     networks: [tod]
 
   openbao:
-    image: tod-local/openbao:9.15.2
+    image: tod-local/openbao:9.15.3
     pull_policy: never
     build:
       context: ./infrastructure/dependencies
@@ -170,7 +170,7 @@ services:
       - tod
 
   wireguard:
-    image: tod-local/wireguard:9.15.2
+    image: tod-local/wireguard:9.15.3
     pull_policy: never
     build:
       context: ./infrastructure/dependencies
@@ -205,7 +205,7 @@ services:
       - tod
 
   mailpit:
-    image: tod-local/mailpit:9.15.2
+    image: tod-local/mailpit:9.15.3
     pull_policy: never
     build:
       context: ./infrastructure/dependencies

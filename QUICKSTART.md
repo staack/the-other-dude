@@ -11,7 +11,7 @@ For a new installation, follow the steps below. For an existing installation, [f
 ## Install
 
 ```bash
-git clone --branch v9.15.2 --depth 1 https://github.com/staack/the-other-dude.git
+git clone --branch v9.15.3 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py
 ```

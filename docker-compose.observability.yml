@@ -7,7 +7,7 @@ services:
       PROMETHEUS_URL: http://prometheus:9090
 
   prometheus:
-    image: tod-local/prometheus:9.15.2
+    image: tod-local/prometheus:9.15.3
     pull_policy: never
     build:
       context: ./infrastructure/dependencies

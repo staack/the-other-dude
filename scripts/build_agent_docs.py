@@ -34,6 +34,7 @@ TASKS = {
             "Identify the actual version, Compose project, overrides, storage and installation path. Confirm the maintenance window, restore procedure and rollback point. Never run fresh setup on an existing site.",
             "Follow docs/DEPLOYMENT.md for the source version. Keep original images and configuration. Back up PostgreSQL, Git, OpenBao, keys and protected environment together. Verify integrity and isolated recovery before proceeding. Stop if recovery is uncertain.",
             f"Use verified v{VERSION} sources and matching image tags. Follow the storage migration for older releases. Stop old application writers. Run the documented migration job through schema 047 before starting the API and poller. Preserve volumes and identity.",
+            "For WireGuard sites, rebuild the matching WireGuard image and recreate the service with the updated Compose file. Preserve the configuration. Check the gateway handshake and fresh downstream samples in addition to alert status during the 90-second startup grace period.",
             "Compare versions, inventory, recent polls, backups, login availability and active alerts to the baseline. On failure stop changes and report the documented recovery path. Never attach an old API to an incompatible schema.",
         ],
     ),

@@ -30,7 +30,7 @@ TOD (The Other Dude) is a containerized fleet management platform for RouterOS d
 For a **new installation**, the setup wizard generates credentials, prepares local dependency images and initializes storage. Existing installations must follow [Updating](#updating) first. Budget time for the [local builds](#dependency-images) even with prebuilt application images.
 
 ```bash
-git clone --branch v9.15.2 --depth 1 https://github.com/staack/the-other-dude.git tod
+git clone --branch v9.15.3 --depth 1 https://github.com/staack/the-other-dude.git tod
 cd tod
 python3 setup.py
 ```
@@ -428,16 +428,16 @@ TOD requires working OpenBao Transit for every new Git-backed backup, including 
 
 Older Git history may contain plaintext if encryption previously failed. Upgrading does not rewrite it. Restrict access to the repository and its copies, encrypt their storage and review who had access. Rotate exposed credentials if needed. Rehearse recovery on an isolated router before depending on a backup.
 
-Upgrading from 9.15.1 requires no new settings or storage migration. Do not replay migration 002. Its identifier quoting change applies when the migration runs on a fresh database or during a downgrade.
+Upgrading from 9.15.2 requires no database changes. Use the updated Compose file and rebuild the WireGuard image. Keep the remote gateway’s 25-second keepalive enabled. The new recovery cache starts empty, so confirm a fresh handshake and new downstream samples after rollout.
 
-Before upgrading to 9.15.2, check that you have set `APP_BASE_URL` to the public frontend URL. Native WinBox uses its hostname for tunnel connections. The installer uses a built-in write-only token for optional diagnostics. No separate setup token is required.
+Before upgrading to 9.15.3, check that you have set `APP_BASE_URL` to the public frontend URL. Native WinBox uses its hostname for tunnel connections. The installer uses a built-in write-only token for optional diagnostics. No separate setup token is required.
 
-**From 9.12.4 through 9.15.1 with migrations complete**, back up the running installation and retain the old images and settings. Prepare the [matching dependency images](#dependency-images), update the source and Compose files, and check any image overrides. Keep the existing data volumes and credentials. Skip the storage migration and go directly to [application rollout](#application-rollout). The Compose migration service must complete through schema 047 before the API and poller start. After signing in, check Line map, Shift log and Scope for a known device. After rollout, check that the API and poller schedule only RouterOS devices and that SNMP metrics still arrive.
+**From 9.12.4 through 9.15.2 with migrations complete**, back up the running installation and retain the old images and settings. Prepare the [matching dependency images](#dependency-images), update the source and Compose files, and check any image overrides. Keep the existing data volumes and credentials. Skip the storage migration and go directly to [application rollout](#application-rollout). The Compose migration service must complete through schema 047 before the API and poller start. After signing in, check Line map, Shift log and Scope for a known device. After rollout, check that the API and poller schedule only RouterOS devices and that SNMP metrics still arrive.
 
 **From versions before 9.12.4**, complete the storage and credential changes before starting the API or poller.
 
 1. Before the outage, read the [storage migration](#existing-timescaledb-and-openbao-installations), [database roles](#database-roles-for-9124-upgrades) and [trust settings](#trust-settings-for-the-9124-security-patch). Prepare the dependency images and rehearse on copies.
-2. Back up using the running version. In the new checkout, protect a copy of the existing installation environment file and run `python3 scripts/upgrade_env.py .env.prod` **before any new Compose command**. Check all four database URLs and the two NATS passwords. Set `TOD_VERSION=9.15.2` in the deployment file. Keep the previous environment file unchanged for rollback.
+2. Back up using the running version. In the new checkout, protect a copy of the existing installation environment file and run `python3 scripts/upgrade_env.py .env.prod` **before any new Compose command**. Check all four database URLs and the two NATS passwords. Set `TOD_VERSION=9.15.3` in the deployment file. Keep the previous environment file unchanged for rollback.
 3. Migrate the storage copies during the outage. Set `TOD_OPENBAO_DATA_VOLUME` to the migrated destination before starting OpenBao. Confirm every data mount and the project name with `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod config --quiet` and a separate review of the resolved mounts in a private terminal.
 4. Check extension versions and run the migration service through revision 047. Verify a fresh restore and historical decryption before reopening access. If verification fails, stop the new stack and restore the old images, configuration and original data together.
 
@@ -445,7 +445,7 @@ Before upgrading to 9.15.2, check that you have set `APP_BASE_URL` to the public
 
 #### Dependency images
 
-Use the `v9.15.2` source and matching `9.15.2` application image tags together. Confirm the API reports the same version after rollout. The tag workflow checks nine locally built images and two upstream images for HIGH and CRITICAL findings, including advisories without a fix. It archives the four application images and only publishes those application images on a matching tag push. A manual release-workflow run performs verification only.
+Use the `v9.15.3` source and matching `9.15.3` application image tags together. Confirm the API reports the same version after rollout. The tag workflow checks nine locally built images and two upstream images for HIGH and CRITICAL findings, including advisories without a fix. It archives the four application images and only publishes those application images on a matching tag push. A manual release-workflow run performs verification only.
 
 The API uses Python 3.12 on Alpine 3.25 with locked musl wheels. Rebuild site-specific native extensions for that runtime. Newly generated RouterOS peer commands restrict the allowed address to the tenant subnet. Review existing router rules separately because the upgrade does not modify routers.
 
@@ -455,17 +455,17 @@ The installer builds PostgreSQL, Redis, OpenBao and WireGuard locally if absent,
 set -eu
 for service in postgres redis openbao wireguard; do
   docker build -f "infrastructure/dependencies/Dockerfile.$service" \
-    -t "tod-local/$service:9.15.2" infrastructure/dependencies
+    -t "tod-local/$service:9.15.3" infrastructure/dependencies
   trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
-    --exit-code 1 "tod-local/$service:9.15.2"
+    --exit-code 1 "tod-local/$service:9.15.3"
 done
 ```
 
 For the optional development mail sink, run `docker compose --profile mail-testing up -d --build mailpit` to apply Alpine package updates over the pinned Mailpit image. Use `mailpit:1025` from Compose and view test messages at `http://localhost:8026`. Keep the published test ports on a private network. Skip this service for normal upgrades.
 
-For the 9.15.3 branch, rebuild the WireGuard image and recreate its container with the updated Compose file. Deploy the matching API and frontend together. The new `wg_recovery` volume belongs only to WireGuard. It stores recent peer addresses and public identifiers, so restrict access. It contains no private keys and is disposable. A first deployment without cached addresses depends on the remote gateway initiating a handshake. Confirm recovery in [System Health](9.15/README.md#wireguard-recovery-in-9153) and check fresh samples before ending maintenance.
+For 9.15.3, rebuild the WireGuard image and recreate its container with the updated Compose file. Deploy the matching API and frontend together. The new `wg_recovery` volume belongs only to WireGuard. It stores recent peer addresses and public identifiers, so restrict access. It contains no private keys and is disposable. A first deployment without cached addresses depends on the remote gateway initiating a handshake. Confirm recovery in [System Health](9.15/README.md#wireguard-recovery-in-9153) and check fresh samples before ending maintenance.
 
-WireGuard now uses a local build of the pinned LinuxServer image with Alpine security updates for BusyBox. Build or preload `tod-local/wireguard:9.15.2` before upgrading. Keep your existing `docker-data/wireguard/` directory.
+WireGuard now uses a local build of the pinned LinuxServer image with Alpine security updates for BusyBox. Build or preload `tod-local/wireguard:9.15.3` before upgrading. Keep your existing `docker-data/wireguard/` directory.
 
 The TimescaleDB utilities and Prometheus 3.17.0 binaries use Go 1.27.5. Prometheus keeps its release web interface. The WinBox worker runs as a fixed, unprivileged user. Its runtime omits login and user-management utilities. Rebuild the image for updates.
 
@@ -488,7 +488,7 @@ Schedule an outage, stop application writers and retain the previous source, ima
   docker run --rm --network none --user 0:0 --entrypoint sh \
     -v "$LEGACY_CLONE:/legacy" -v "$NEW_RAFT_VOLUME:/openbao/data" \
     -v "$PWD/infrastructure/openbao/migrate-file.hcl:/migrate.hcl:ro" \
-    tod-local/openbao:9.15.2 \
+    tod-local/openbao:9.15.3 \
     -ec 'test -d /legacy/core; test -z "$(ls -A /openbao/data)"; bao operator migrate -config=/migrate.hcl; chown -R openbao:openbao /openbao/data'
 )
 ```
@@ -540,9 +540,9 @@ During the maintenance window, stop the old API and poller after backing up. Aft
 For prebuilt production images, use the same Compose and environment options as the installation. For the standard production layout, after the storage upgrades and recovery checks:
 
 ```bash
-TOD_VERSION=9.15.2 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod pull api frontend poller winbox-worker
-TOD_VERSION=9.15.2 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod run --rm migrate
-TOD_VERSION=9.15.2 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
+TOD_VERSION=9.15.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod pull api frontend poller winbox-worker
+TOD_VERSION=9.15.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod run --rm migrate
+TOD_VERSION=9.15.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
 ```
 
 If the environment file pins `TOD_VERSION`, update it to the matching tag for future commands. Recreate services with the updated Compose definition so the database limit is applied. Do not remove or reinitialize the database volume.
@@ -550,12 +550,12 @@ If the environment file pins `TOD_VERSION`, update it to the matching tag for fu
 For builds from source, update the release files first, then build the four application images one at a time with the source-build override:
 
 ```bash
-TOD_VERSION=9.15.2 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build api
-TOD_VERSION=9.15.2 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build poller
-TOD_VERSION=9.15.2 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build frontend
-TOD_VERSION=9.15.2 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build winbox-worker
-TOD_VERSION=9.15.2 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod run --rm migrate
-TOD_VERSION=9.15.2 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod up -d
+TOD_VERSION=9.15.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build api
+TOD_VERSION=9.15.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build poller
+TOD_VERSION=9.15.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build frontend
+TOD_VERSION=9.15.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod build winbox-worker
+TOD_VERSION=9.15.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod run --rm migrate
+TOD_VERSION=9.15.3 docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml --env-file .env.prod up -d
 ```
 
 When updating from before 9.12.0, `scripts/upgrade_env.py` adds the required `WINBOX_WORKER_TOKEN` to `.env.prod` if missing, backing the file up first. Use the same value in the API and worker. Remote WinBox uses `/api/`; custom reverse proxies must forward WebSocket upgrades there and no longer need a direct `/xpra/` route.
