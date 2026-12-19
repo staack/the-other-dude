@@ -137,8 +137,8 @@ async def generate_report_endpoint(
         logger.error("report_generation_failed", error=str(exc), report_type=body.type.value)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Report generation failed: {str(exc)}",
-        )
+            detail="Report generation failed.",
+        ) from None
 
     import io
 
