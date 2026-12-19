@@ -34,7 +34,7 @@ from app.schemas.winbox_remote import (
     LIVE_STATES as LIVE_WINBOX_REMOTE_STATES,
     RemoteWinboxSessionItem,
 )
-from app.routers.winbox_remote import REDIS_PREFIX as WINBOX_REMOTE_PREFIX
+from app.routers.winbox_remote import REDIS_PREFIX as WINBOX_REMOTE_PREFIX, _close_tunnel
 from app.middleware.rate_limit import limiter
 from app.services.audit_service import log_action
 from sqlalchemy import select
@@ -329,6 +329,8 @@ async def close_winbox_session(
     Requires operator role or above.
     """
     await _check_tenant_access(current_user, tenant_id, db)
+    if not await _close_tunnel(tunnel_id, tenant_id, device_id):
+        raise HTTPException(503, "Tunnel close unconfirmed. Retry termination.")
     source_ip = _source_ip(request)
 
     try:
@@ -345,16 +347,6 @@ async def close_winbox_session(
         )
     except Exception as exc:
         logger.warning("Audit operation failed (%s)", type(exc).__name__)
-
-    try:
-        nc = await _get_nats()
-        payload = json.dumps(
-            {"tunnel_id": tunnel_id, "device_id": str(device_id), "tenant_id": str(tenant_id)}
-        ).encode()
-        await nc.request("tunnel.close", payload, timeout=10)
-    except Exception:
-        # Idempotent — tunnel may already be closed or poller unavailable
-        pass
 
     return {"status": "closed"}
 

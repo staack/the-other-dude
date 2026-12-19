@@ -224,16 +224,23 @@ async def _open_tunnel(device_id: uuid.UUID, tenant_id: uuid.UUID, user_id: uuid
     return data
 
 
-async def _close_tunnel(tunnel_id: str, tenant_id: uuid.UUID, device_id: uuid.UUID) -> None:
-    """Close a tunnel via NATS — idempotent."""
+async def _close_tunnel(tunnel_id: str, tenant_id: uuid.UUID, device_id: uuid.UUID) -> bool:
+    """Confirm closure or absence for this tenant and device."""
     try:
         nc = await _get_nats()
         payload = json.dumps(
             {"tunnel_id": tunnel_id, "device_id": str(device_id), "tenant_id": str(tenant_id)}
         ).encode()
-        await nc.request("tunnel.close", payload, timeout=10)
-    except Exception:
-        pass  # Idempotent — tunnel may already be closed
+        msg = await nc.request("tunnel.close", payload, timeout=10)
+        reply = json.loads(msg.data)
+        if reply == {"error": "tunnel not found"}:
+            return True
+        if isinstance(reply, dict) and reply.get("ok") is True and "error" not in reply:
+            return True
+        logger.warning("Tunnel close rejected for %s", tunnel_id)
+    except Exception as exc:
+        logger.warning("Unconfirmed tunnel close for %s (%s)", tunnel_id, type(exc).__name__)
+    return False
 
 
 async def _rollback_worker_session(session_id: str) -> None:
@@ -639,8 +646,12 @@ async def terminate_winbox_remote_session(
     await worker_terminate_session(str(session_id))
 
     tunnel_id = sess.get("tunnel_id")
-    if tunnel_id:
-        await _close_tunnel(tunnel_id, tenant_id, device_id)
+    if tunnel_id and not await _close_tunnel(tunnel_id, tenant_id, device_id):
+        # Keep the scoped ID for a repeated DELETE without reopening the desktop.
+        sess.update(status=RemoteWinboxState.terminating.value, xpra_ws_port=None)
+        rd = await _get_redis()
+        await rd.set(f"{REDIS_PREFIX}{session_id}", json.dumps(sess), xx=True, keepttl=True)
+        raise HTTPException(503, "Tunnel close unconfirmed. Retry termination.")
 
     await _delete_session_from_redis(str(session_id))
 
