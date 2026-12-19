@@ -72,7 +72,7 @@ TOD includes a per-tenant Internal Certificate Authority for managing TLS certif
 - **TLS (skip certificate verification)** uses unverified TLS immediately and pins nothing. It sends the device's credentials to whatever answers on its address, so use it only where that is acceptable. Both TLS choices encrypt traffic and neither retries credentials over plain API.
 - **Plain API (unencrypted)** sends credentials and commands in cleartext. It requires an explicit choice, such as selecting Plain in the adoption wizard. A failed TLS probe can suggest Plain after a separate check with disposable credentials. It does not switch the device automatically.
 
-Accepting a new certificate or SSH host key (`POST /api/tenants/{tenant_id}/devices/{device_id}/accept-identity`) requires the operator role and a signed-in session. API keys are refused. Each acceptance is written to the audit log with the old and new fingerprints, as is each certificate pinned on first use by a poll.
+Accepting a new certificate or SSH host key (`POST /api/tenants/{tenant_id}/devices/{device_id}/accept-identity`) requires the operator role and a signed-in session. API keys are refused. An SSH host key is accepted by naming the fingerprint that was shown (`expected_ssh_fingerprint`): that key becomes the pin, the pin is never just cleared, and a different key that appears afterwards is refused again. Each acceptance is written to the audit log with the old and new fingerprints, as is each certificate pinned on first use by a poll.
 
 Check the saved mode on the device detail page. Choosing Plain-Text there requires confirmation. To stop using plain API, switch to a TLS mode. Use **CA Verified** (`portal_ca`) with a provisioned certificate to require verification. It fails if the CA is missing or verification fails.
 
@@ -94,7 +94,7 @@ TOD includes on-demand WinBox tunnels and browser-based SSH terminals for device
 
 The migration job holds the schema owner credential. Shared API jobs run as `tod_service`, and tenant queries use the row-filtered `app_user` role. API and poller processes have separate NATS identities and separate OpenBao Transit tokens. Keep the bootstrap credential and unseal key in protected storage.
 
-The poller and SSH relay use trust on first use and reject changed device fingerprints. Python API SSH jobs check an operator-maintained OpenSSH `known_hosts` file and reject unknown keys as well.
+Every SSH connection to a device uses one trust store: the host key pinned on first use and stored on the device row. The poller (config backups, the SSH relay, certificate deployment) and the Python API (manual backups, restore, rollback, template push, firmware upgrade) verify against it and refuse a changed key before authentication. The refused key's fingerprint is recorded and shown on the device page next to the pinned one. There is no `known_hosts` file.
 
 Before upgrading, review [SSH host trust, notification destinations and site route allocations](DEPLOYMENT.md#trust-settings-for-the-9124-security-patch). Test restores with a separately recorded archive digest and confirm that historical credentials and configuration bodies decrypt. See [backup and restore](DEPLOYMENT.md#backup-and-restore).
 

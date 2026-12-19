@@ -296,15 +296,18 @@ async def accept_device_identity(
 ) -> DeviceIdentityAcceptResponse:
     """Replace the identity pinned for a device on first use.
 
-    The poller pins the RouterOS API certificate (in "auto" TLS mode) and the
-    SSH host key the first time it connects, and afterwards refuses to send
+    TOD pins the RouterOS API certificate (in "auto" TLS mode) and the SSH
+    host key the first time it connects, and afterwards refuses to send
     credentials to a device that presents a different one. This is how an
     operator tells TOD that the change was intended.
 
     - ``tls_certificate``: the certificate the device presents now becomes the
       pin and polling resumes on the next cycle.
-    - ``ssh_host_key``: the pinned host key is cleared and the next SSH
-      connection pins the key it sees.
+    - ``ssh_host_key``: the host key the device presented when an SSH
+      connection to it was refused (``ssh_host_key_observed_fingerprint``)
+      becomes the pin, for the poller and for the API's own SSH jobs.
+      ``expected_ssh_fingerprint`` must name that key; a different key that
+      shows up afterwards is refused again.
 
     Requires operator role or above and a user session.
     """
@@ -317,6 +320,7 @@ async def accept_device_identity(
         tls_certificate=data.tls_certificate,
         ssh_host_key=data.ssh_host_key,
         expected_tls_fingerprint=data.expected_tls_fingerprint,
+        expected_ssh_fingerprint=data.expected_ssh_fingerprint,
     )
     # In the same transaction as the change: no accepted identity without its
     # audit entry being attempted first.

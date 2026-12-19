@@ -320,6 +320,9 @@ export interface DeviceResponse {
   tls_cert_changed_at?: string | null
   ssh_host_key_fingerprint?: string | null
   ssh_host_key_first_seen?: string | null
+  /** The SSH host key the device presented instead of the pinned one. */
+  ssh_host_key_observed_fingerprint?: string | null
+  ssh_host_key_changed_at?: string | null
   device_type: string // "routeros" | "snmp"
   snmp_port: number | null
   snmp_version: string | null
@@ -340,6 +343,8 @@ export interface DeviceIdentityAccept {
   ssh_host_key: boolean
   /** The observed fingerprint that was on screen when the operator confirmed. */
   expected_tls_fingerprint?: string | null
+  /** The refused host key that was on screen. Required with ssh_host_key. */
+  expected_ssh_fingerprint?: string | null
 }
 
 export interface DeviceIdentityAcceptResponse {

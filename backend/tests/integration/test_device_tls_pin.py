@@ -84,7 +84,9 @@ async def _mark_changed(admin_session, device_id):
             UPDATE devices SET status = 'offline', tls_pin_fingerprint = :old,
                 tls_pin_first_seen = NOW() - interval '30 days',
                 tls_observed_fingerprint = :new, tls_observed_cert_fingerprint = :cert,
-                tls_cert_changed_at = NOW(), ssh_host_key_fingerprint = 'SHA256:old'
+                tls_cert_changed_at = NOW(), ssh_host_key_fingerprint = 'SHA256:old',
+                ssh_host_key_observed_fingerprint = 'SHA256:new',
+                ssh_host_key_changed_at = NOW()
             WHERE id = :id
         """),
         {"old": OLD, "new": NEW, "cert": NEW_CERT, "id": device_id},
@@ -119,13 +121,18 @@ async def test_operator_accepts_and_the_audit_log_has_the_entry(
     resp = await client.post(
         base + "/accept-identity",
         headers=auth["headers"],
-        json={"tls_certificate": True, "ssh_host_key": True, "expected_tls_fingerprint": NEW},
+        json={
+            "tls_certificate": True,
+            "ssh_host_key": True,
+            "expected_tls_fingerprint": NEW,
+            "expected_ssh_fingerprint": "SHA256:new",
+        },
     )
     assert resp.status_code == 200, resp.text
     assert resp.json() == {
         "device_id": str(device.id),
         "tls_certificate": {"old": OLD, "new": NEW},
-        "ssh_host_key": {"old": "SHA256:old", "new": None},
+        "ssh_host_key": {"old": "SHA256:old", "new": "SHA256:new"},
     }
 
     row = (
@@ -139,7 +146,8 @@ async def test_operator_accepts_and_the_audit_log_has_the_entry(
             {"id": device.id},
         )
     ).one()
-    assert tuple(row) == (NEW, None, None, None, None)
+    # Both identities are pinned to what was shown; neither is left open.
+    assert tuple(row) == (NEW, None, None, None, "SHA256:new")
 
     audit = (
         await admin_session.execute(

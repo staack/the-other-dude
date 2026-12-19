@@ -450,6 +450,8 @@ def _build_device_response(device: Device) -> DeviceResponse:
         tls_cert_changed_at=device.tls_cert_changed_at,
         ssh_host_key_fingerprint=device.ssh_host_key_fingerprint,
         ssh_host_key_first_seen=device.ssh_host_key_first_seen,
+        ssh_host_key_observed_fingerprint=device.ssh_host_key_observed_fingerprint,
+        ssh_host_key_changed_at=device.ssh_host_key_changed_at,
         device_type=device.device_type,
         snmp_port=device.snmp_port,
         snmp_version=device.snmp_version,
@@ -794,6 +796,7 @@ async def accept_device_identity(
     tls_certificate: bool,
     ssh_host_key: bool,
     expected_tls_fingerprint: Optional[str] = None,
+    expected_ssh_fingerprint: Optional[str] = None,
 ) -> dict[str, Optional[dict[str, Optional[str]]]]:
     """Replace the pinned identity of a device after an operator has checked it.
 
@@ -802,8 +805,12 @@ async def accept_device_identity(
     pin. With nothing recorded the pin is cleared, and the next connection
     pins on first use again.
 
-    SSH host key: the pin is cleared; the poller pins the key it sees on its
-    next SSH connection. It has no record of a refused host key to adopt.
+    SSH host key: the key that was refused and recorded
+    (``ssh_host_key_observed_fingerprint``) becomes the pin, and only if it is
+    the one the operator was shown (``expected_ssh_fingerprint``). The pin is
+    never cleared: with nothing on record there is nothing to accept, because
+    clearing would trust whatever answers next. The poller and the API verify
+    against this one pin, so both accept the key from their next connection.
 
     Returns the old and new fingerprint for each identity that was touched.
     The caller commits and writes the audit entry.
@@ -824,28 +831,55 @@ async def accept_device_identity(
         "ssh_host_key": None,
     }
 
-    if tls_certificate:
-        observed = device.tls_observed_fingerprint
-        if expected_tls_fingerprint is not None and expected_tls_fingerprint != observed:
+    # Check everything before changing anything: a request that accepts both
+    # identities must not replace one pin and then be refused for the other.
+    tls_observed = device.tls_observed_fingerprint
+    ssh_observed = device.ssh_host_key_observed_fingerprint
+    if tls_certificate and (
+        expected_tls_fingerprint is not None and expected_tls_fingerprint != tls_observed
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "The device is no longer presenting the certificate you were shown. "
+                "Reload the device page and compare the fingerprint again."
+            ),
+        )
+    if ssh_host_key:
+        if not ssh_observed:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(
-                    "The device is no longer presenting the certificate you were shown. "
+                    "No changed SSH host key is on record for this device, so there is "
+                    "nothing to accept. A changed key is recorded when an SSH connection "
+                    "to the device (a backup, for example) is refused because of it."
+                ),
+            )
+        if not expected_ssh_fingerprint or expected_ssh_fingerprint != ssh_observed:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "The device is no longer presenting the SSH host key you were shown. "
                     "Reload the device page and compare the fingerprint again."
                 ),
             )
-        changed["tls_certificate"] = {"old": device.tls_pin_fingerprint, "new": observed}
-        device.tls_pin_fingerprint = observed
-        device.tls_pin_first_seen = datetime.now(timezone.utc) if observed else None
+
+    now = datetime.now(timezone.utc)
+    if tls_certificate:
+        changed["tls_certificate"] = {"old": device.tls_pin_fingerprint, "new": tls_observed}
+        device.tls_pin_fingerprint = tls_observed
+        device.tls_pin_first_seen = now if tls_observed else None
         device.tls_observed_fingerprint = None
         device.tls_observed_cert_fingerprint = None
         device.tls_cert_changed_at = None
 
     if ssh_host_key:
-        changed["ssh_host_key"] = {"old": device.ssh_host_key_fingerprint, "new": None}
-        device.ssh_host_key_fingerprint = None
-        device.ssh_host_key_first_seen = None
+        changed["ssh_host_key"] = {"old": device.ssh_host_key_fingerprint, "new": ssh_observed}
+        device.ssh_host_key_fingerprint = ssh_observed
+        device.ssh_host_key_first_seen = now
         device.ssh_host_key_last_verified = None
+        device.ssh_host_key_observed_fingerprint = None
+        device.ssh_host_key_changed_at = None
 
     await db.flush()
     return changed

@@ -230,7 +230,7 @@ Select PDF for a printable report or CSV for a spreadsheet, then use the downloa
 
 **Remember this device** saves a password-encrypted copy of the Secret Key in this browser. It defaults off on new devices. Sign in once on each previously enrolled browser to update older saved keys. Use **Settings → Password & Security → Forget this device** to remove a saved key. Keep your Emergency Kit offline.
 
-For automated SSH jobs, ask the operator to verify the router host key before the first connection and again after a replacement. A changed key stops the job.
+TOD pins each router's SSH host key the first time it connects, and backups, restores, pushes, upgrades and the terminal all check it. A changed key stops the job before any login is sent, and the device page shows **SSH host key changed** with the fingerprint the router presented next to the pinned one. If the key was regenerated on purpose, compare that fingerprint with the router and choose **Accept new host key** (operator role); TOD then pins exactly that key. If nobody changed it, do not accept: something else may be answering on the router's address.
 
 ### Zero-Knowledge Architecture
 

@@ -1,5 +1,6 @@
 /**
- * DeviceIdentityPanel -- the changed-certificate state and the accept actions.
+ * DeviceIdentityPanel -- the changed-certificate and changed-host-key states
+ * and the accept actions.
  *
  * Accepting a new identity tells TOD to send a router's credentials to a new
  * key, so the tests pin down what the operator is shown before confirming and
@@ -29,6 +30,7 @@ const PINNED = 'aa'.repeat(32)
 const OBSERVED = 'bb'.repeat(32)
 const OBSERVED_CERT = 'cc'.repeat(32)
 const SSH = 'SHA256:5K3fOrK0examplehostkey'
+const SSH_NEW = 'SHA256:k81TZ4zLexamplechangedkey'
 
 function device(overrides: Partial<DeviceResponse> = {}): DeviceResponse {
   return {
@@ -75,6 +77,12 @@ const changed = () =>
     tls_cert_changed_at: '2026-12-19T07:00:00Z',
   })
 
+const hostKeyChanged = () =>
+  device({
+    ssh_host_key_observed_fingerprint: SSH_NEW,
+    ssh_host_key_changed_at: '2026-12-19T10:00:00Z',
+  })
+
 describe('DeviceIdentityPanel', () => {
   beforeEach(() => {
     mockAccept.mockReset()
@@ -100,6 +108,34 @@ describe('DeviceIdentityPanel', () => {
     expect(screen.getByText(SSH)).toBeInTheDocument()
     expect(screen.queryByTestId('certificate-changed')).not.toBeInTheDocument()
     expect(screen.queryByTestId('button-accept-certificate')).not.toBeInTheDocument()
+    // Nothing was refused, so there is no key to accept: the action that
+    // used to clear the pin for whatever answered next is gone.
+    expect(screen.queryByTestId('host-key-changed')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('button-accept-host-key')).not.toBeInTheDocument()
+  })
+
+  it('shows a changed SSH host key next to the pinned one', () => {
+    render(<DeviceIdentityPanel tenantId="t-1" device={hostKeyChanged()} canAccept />)
+
+    const alert = screen.getByTestId('host-key-changed')
+    expect(alert).toHaveTextContent(/ssh host key changed/i)
+    expect(alert).toHaveTextContent(/refused before any login is sent/i)
+    expect(alert).toHaveTextContent(SSH_NEW)
+    expect(alert).toHaveTextContent(SSH)
+    // The certificate is fine: the device keeps polling and says so.
+    expect(screen.queryByTestId('certificate-changed')).not.toBeInTheDocument()
+    expect(screen.getByTestId('device-identity')).toHaveTextContent(PINNED)
+  })
+
+  it('shows a changed host key for a device that has no certificate pin', () => {
+    render(
+      <DeviceIdentityPanel
+        tenantId="t-1"
+        device={{ ...hostKeyChanged(), tls_pin_fingerprint: null }}
+        canAccept
+      />,
+    )
+    expect(screen.getByTestId('host-key-changed')).toHaveTextContent(SSH_NEW)
   })
 
   it('shows a changed certificate with all three fingerprints', () => {
@@ -119,7 +155,8 @@ describe('DeviceIdentityPanel', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument()
     expect(screen.queryByTestId('button-accept-certificate')).not.toBeInTheDocument()
 
-    render(<DeviceIdentityPanel tenantId="t-1" device={device()} canAccept={false} />)
+    render(<DeviceIdentityPanel tenantId="t-1" device={hostKeyChanged()} canAccept={false} />)
+    expect(screen.getByTestId('host-key-changed')).toHaveTextContent(SSH_NEW)
     expect(screen.queryByTestId('button-accept-host-key')).not.toBeInTheDocument()
   })
 
@@ -150,18 +187,56 @@ describe('DeviceIdentityPanel', () => {
     expect(mockAccept).not.toHaveBeenCalled()
   })
 
-  it('accepts a new SSH host key without touching the certificate pin', async () => {
+  it('accepts exactly the SSH host key that was shown, after confirmation', async () => {
     const user = userEvent.setup()
-    render(<DeviceIdentityPanel tenantId="t-1" device={device()} canAccept />)
+    render(<DeviceIdentityPanel tenantId="t-1" device={hostKeyChanged()} canAccept />)
 
     await user.click(screen.getByTestId('button-accept-host-key'))
-    expect(screen.getByRole('dialog')).toHaveTextContent(SSH)
+    expect(mockAccept).not.toHaveBeenCalled()
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent(SSH_NEW)
+    expect(dialog).toHaveTextContent(SSH)
     await user.click(screen.getByTestId('button-confirm-accept-identity'))
 
     await waitFor(() => expect(mockAccept).toHaveBeenCalledTimes(1))
+    // The certificate pin is left alone, and the request names the key.
     expect(mockAccept).toHaveBeenCalledWith('t-1', 'dev-1', {
       tls_certificate: false,
       ssh_host_key: true,
+      expected_ssh_fingerprint: SSH_NEW,
+    })
+  })
+
+  it('cancelling the host key confirmation sends nothing', async () => {
+    const user = userEvent.setup()
+    render(<DeviceIdentityPanel tenantId="t-1" device={hostKeyChanged()} canAccept />)
+
+    await user.click(screen.getByTestId('button-accept-host-key'))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(mockAccept).not.toHaveBeenCalled()
+  })
+
+  it('offers both accepts separately when certificate and host key changed', async () => {
+    const user = userEvent.setup()
+    render(
+      <DeviceIdentityPanel
+        tenantId="t-1"
+        device={{ ...changed(), ...hostKeyChanged(), status: 'offline' }}
+        canAccept
+      />,
+    )
+
+    expect(screen.getByTestId('certificate-changed')).toBeInTheDocument()
+    expect(screen.getByTestId('host-key-changed')).toBeInTheDocument()
+
+    await user.click(screen.getByTestId('button-accept-host-key'))
+    await user.click(screen.getByTestId('button-confirm-accept-identity'))
+    await waitFor(() => expect(mockAccept).toHaveBeenCalledTimes(1))
+    expect(mockAccept.mock.calls[0][2]).toEqual({
+      tls_certificate: false,
+      ssh_host_key: true,
+      expected_ssh_fingerprint: SSH_NEW,
     })
   })
 })

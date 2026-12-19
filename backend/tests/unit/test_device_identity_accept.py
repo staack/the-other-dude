@@ -1,7 +1,7 @@
 """Accepting a device's new identity (TOD-SEC-001).
 
-The poller pins a router's RouterOS API certificate and SSH host key on first
-use and refuses to send credentials to a different one. The accept endpoint is
+TOD pins a router's RouterOS API certificate and SSH host key on first use
+and refuses to send credentials to a different one. The accept endpoint is
 the only way to replace a pin, so who may call it matters as much as what it
 does: an operator of the owning organization, signed in, never an API key.
 """
@@ -31,6 +31,7 @@ OLD = "aa" * 32
 NEW = "bb" * 32
 NEW_CERT = "cc" * 32
 SSH = "SHA256:5K3fOrK0examplehostkeyfingerprint"
+SSH_NEW = "SHA256:k81TZ4zLexamplechangedhostkeyprint"
 
 
 def _path(tenant_id, device_id=None):
@@ -181,16 +182,23 @@ def test_accept_writes_an_audit_entry_with_old_and_new_fingerprints(client, acce
     user = _sign_in("operator", tenant_id)
     accept.service.return_value = {
         "tls_certificate": {"old": OLD, "new": NEW},
-        "ssh_host_key": {"old": SSH, "new": None},
+        "ssh_host_key": {"old": SSH, "new": SSH_NEW},
     }
 
     response = client.post(
         _path(tenant_id, device_id),
-        json={"tls_certificate": True, "ssh_host_key": True, "expected_tls_fingerprint": NEW},
+        json={
+            "tls_certificate": True,
+            "ssh_host_key": True,
+            "expected_tls_fingerprint": NEW,
+            "expected_ssh_fingerprint": SSH_NEW,
+        },
     )
 
     assert response.status_code == 200, response.text
+    assert response.json()["ssh_host_key"] == {"old": SSH, "new": SSH_NEW}
     assert accept.service.await_args.kwargs["expected_tls_fingerprint"] == NEW
+    assert accept.service.await_args.kwargs["expected_ssh_fingerprint"] == SSH_NEW
     accept.audit.assert_awaited_once()
     call = accept.audit.await_args
     assert call.args[1] == tenant_id
@@ -202,7 +210,7 @@ def test_accept_writes_an_audit_entry_with_old_and_new_fingerprints(client, acce
     assert call.kwargs["transactional"] is True
     assert call.kwargs["details"] == {
         "tls_certificate": {"old_fingerprint": OLD, "new_fingerprint": NEW},
-        "ssh_host_key": {"old_fingerprint": SSH, "new_fingerprint": None},
+        "ssh_host_key": {"old_fingerprint": SSH, "new_fingerprint": SSH_NEW},
     }
     client.db.commit.assert_awaited()
     accept.resolve.assert_awaited_once_with(str(device_id))
@@ -213,16 +221,37 @@ def test_host_key_only_leaves_the_certificate_alert_alone(client, accept):
     _sign_in("operator", tenant_id)
     accept.service.return_value = {
         "tls_certificate": None,
-        "ssh_host_key": {"old": SSH, "new": None},
+        "ssh_host_key": {"old": SSH, "new": SSH_NEW},
     }
 
-    response = client.post(_path(tenant_id), json={"tls_certificate": False, "ssh_host_key": True})
+    response = client.post(
+        _path(tenant_id),
+        json={"tls_certificate": False, "ssh_host_key": True, "expected_ssh_fingerprint": SSH_NEW},
+    )
 
     assert response.status_code == 200, response.text
     assert accept.audit.await_args.kwargs["details"] == {
-        "ssh_host_key": {"old_fingerprint": SSH, "new_fingerprint": None}
+        "ssh_host_key": {"old_fingerprint": SSH, "new_fingerprint": SSH_NEW}
     }
     accept.resolve.assert_not_awaited()
+
+
+def test_a_host_key_cannot_be_accepted_without_naming_it(client, accept):
+    """ "Accept whatever is there" is the hole this closes: the request has to
+    carry the fingerprint the operator compared."""
+    tenant_id = uuid.uuid4()
+    _sign_in("operator", tenant_id)
+
+    for body in (
+        {"tls_certificate": False, "ssh_host_key": True},
+        {"tls_certificate": False, "ssh_host_key": True, "expected_ssh_fingerprint": ""},
+        {"tls_certificate": True, "ssh_host_key": True, "expected_tls_fingerprint": NEW},
+    ):
+        response = client.post(_path(tenant_id), json=body)
+        assert response.status_code == 422, (body, response.text)
+
+    accept.service.assert_not_awaited()
+    accept.audit.assert_not_awaited()
 
 
 def test_nothing_selected_is_a_validation_error(client, accept):
@@ -264,6 +293,8 @@ def _device(**overrides):
         ssh_host_key_fingerprint=SSH,
         ssh_host_key_first_seen=datetime(2026, 1, 1, tzinfo=timezone.utc),
         ssh_host_key_last_verified=datetime(2026, 12, 1, tzinfo=timezone.utc),
+        ssh_host_key_observed_fingerprint=SSH_NEW,
+        ssh_host_key_changed_at=datetime(2026, 12, 19, tzinfo=timezone.utc),
     )
     values.update(overrides)
     return Device(**values)
@@ -304,12 +335,14 @@ async def test_a_certificate_other_than_the_one_shown_is_not_accepted():
             tls_certificate=True,
             ssh_host_key=True,
             expected_tls_fingerprint=NEW,
+            expected_ssh_fingerprint=SSH_NEW,
         )
 
     assert exc.value.status_code == 409
     assert device.tls_pin_fingerprint == OLD
     assert device.tls_cert_changed_at is not None
     assert device.ssh_host_key_fingerprint == SSH
+    assert device.ssh_host_key_observed_fingerprint == SSH_NEW
 
 
 async def test_without_an_observed_certificate_the_pin_is_cleared():
@@ -326,19 +359,72 @@ async def test_without_an_observed_certificate_the_pin_is_cleared():
     assert device.tls_pin_first_seen is None
 
 
-async def test_accepting_the_host_key_clears_the_ssh_pin_only():
+async def test_accepting_the_host_key_pins_the_key_that_was_shown():
     device = _device()
 
     changed = await device_service.accept_device_identity(
-        _db_returning(device), device.tenant_id, device.id, tls_certificate=False, ssh_host_key=True
+        _db_returning(device),
+        device.tenant_id,
+        device.id,
+        tls_certificate=False,
+        ssh_host_key=True,
+        expected_ssh_fingerprint=SSH_NEW,
     )
 
-    assert changed == {"tls_certificate": None, "ssh_host_key": {"old": SSH, "new": None}}
-    assert device.ssh_host_key_fingerprint is None
-    assert device.ssh_host_key_first_seen is None
+    assert changed == {"tls_certificate": None, "ssh_host_key": {"old": SSH, "new": SSH_NEW}}
+    # Pinned, not cleared: the next connection is checked against this key
+    # instead of trusting whatever it sees.
+    assert device.ssh_host_key_fingerprint == SSH_NEW
+    assert device.ssh_host_key_first_seen is not None
+    assert device.ssh_host_key_first_seen.year == datetime.now(timezone.utc).year
     assert device.ssh_host_key_last_verified is None
+    assert device.ssh_host_key_observed_fingerprint is None
+    assert device.ssh_host_key_changed_at is None
     assert device.tls_pin_fingerprint == OLD
     assert device.tls_cert_changed_at is not None
+
+
+async def test_a_host_key_other_than_the_one_shown_is_not_accepted():
+    """The device presented yet another key after the page was loaded."""
+    device = _device(ssh_host_key_observed_fingerprint="SHA256:athirdkeynobodylookedat")
+
+    for tls_certificate in (False, True):
+        with pytest.raises(HTTPException) as exc:
+            await device_service.accept_device_identity(
+                _db_returning(device),
+                device.tenant_id,
+                device.id,
+                tls_certificate=tls_certificate,
+                ssh_host_key=True,
+                expected_tls_fingerprint=NEW,
+                expected_ssh_fingerprint=SSH_NEW,
+            )
+        assert exc.value.status_code == 409
+
+    assert device.ssh_host_key_fingerprint == SSH
+    assert device.ssh_host_key_observed_fingerprint == "SHA256:athirdkeynobodylookedat"
+    # Refused as a whole: the certificate half of the request changed nothing.
+    assert device.tls_pin_fingerprint == OLD
+    assert device.tls_observed_fingerprint == NEW
+
+
+async def test_without_a_recorded_host_key_there_is_nothing_to_accept():
+    """The pin is never cleared: that would trust whatever answers next."""
+    device = _device(ssh_host_key_observed_fingerprint=None, ssh_host_key_changed_at=None)
+
+    for expected in (SSH_NEW, SSH, None):
+        with pytest.raises(HTTPException) as exc:
+            await device_service.accept_device_identity(
+                _db_returning(device),
+                device.tenant_id,
+                device.id,
+                tls_certificate=False,
+                ssh_host_key=True,
+                expected_ssh_fingerprint=expected,
+            )
+        assert exc.value.status_code == 409
+
+    assert device.ssh_host_key_fingerprint == SSH
 
 
 async def test_unknown_device_is_not_found_and_the_query_is_tenant_scoped():

@@ -169,6 +169,11 @@ class DeviceResponse(BaseModel):
     tls_cert_changed_at: Optional[datetime] = None
     ssh_host_key_fingerprint: Optional[str] = None
     ssh_host_key_first_seen: Optional[datetime] = None
+    # Set while the device presents an SSH host key other than the pinned
+    # one: the fingerprint it presented ("SHA256:<base64>") and since when.
+    # SSH to the device is refused until that key is accepted.
+    ssh_host_key_observed_fingerprint: Optional[str] = None
+    ssh_host_key_changed_at: Optional[datetime] = None
     # SNMP / device-type fields
     device_type: str = "routeros"
     snmp_port: Optional[int] = None
@@ -198,17 +203,28 @@ class DeviceIdentityAccept(BaseModel):
     # When given, the request is refused if the device has presented yet
     # another certificate since, so nobody accepts a key they did not see.
     expected_tls_fingerprint: Optional[str] = None
+    # The refused host key the operator was shown
+    # (ssh_host_key_observed_fingerprint). Required with ssh_host_key: that
+    # key, and no other, becomes the pin.
+    expected_ssh_fingerprint: Optional[str] = None
 
     @model_validator(mode="after")
     def _something_to_accept(self) -> "DeviceIdentityAccept":
         if not (self.tls_certificate or self.ssh_host_key):
             raise ValueError("Select the TLS certificate, the SSH host key, or both.")
+        if self.ssh_host_key and not (self.expected_ssh_fingerprint or "").strip():
+            raise ValueError(
+                "expected_ssh_fingerprint is required to accept an SSH host key: "
+                "send the fingerprint the device page shows."
+            )
         return self
 
 
 class DeviceIdentityFingerprints(BaseModel):
-    """Old and new pin of one identity. `new` is null when the pin was cleared
-    and will be recorded again on the next connection."""
+    """Old and new pin of one identity. For the TLS certificate `new` is null
+    when no changed certificate was on record: the pin was cleared and will be
+    recorded again on the next connection. For the SSH host key `new` is
+    always the key that was accepted."""
 
     old: Optional[str] = None
     new: Optional[str] = None
