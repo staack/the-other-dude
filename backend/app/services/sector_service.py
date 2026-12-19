@@ -121,9 +121,7 @@ async def create_sector(
     data: SectorCreate,
 ) -> SectorResponse:
     """Create a new sector for a site."""
-    parent = await db.scalar(
-        select(Site.id).where(Site.id == site_id, Site.tenant_id == tenant_id)
-    )
+    parent = await db.scalar(select(Site.id).where(Site.id == site_id, Site.tenant_id == tenant_id))
     if parent is None:
         raise HTTPException(status_code=404, detail="Site not found")
     sector = Sector(

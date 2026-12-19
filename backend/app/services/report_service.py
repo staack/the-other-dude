@@ -529,6 +529,7 @@ def _render_csv(report_type: str, data: dict[str, Any]) -> bytes:
     """Render report data as CSV bytes."""
     output = io.StringIO()
     writer = csv.writer(output)
+
     # Data rows go through safe_row() to neutralise formula injection;
     # header rows below are fixed strings and are written directly.
     def write_data(row):

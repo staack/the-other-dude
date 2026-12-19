@@ -115,7 +115,9 @@ async def _reconcile_redis_to_worker() -> None:
             try:
                 worker_info = await worker_get_session(session_id)
             except Exception as exc:
-                logger.warning("Worker lookup unavailable for %s (%s)", session_id, type(exc).__name__)
+                logger.warning(
+                    "Worker lookup unavailable for %s (%s)", session_id, type(exc).__name__
+                )
                 continue
             if worker_info is None:
                 logger.warning("reconcile: worker lost session %s, cleaning up", session_id)

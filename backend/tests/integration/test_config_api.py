@@ -91,7 +91,8 @@ class TestConfigBackups:
         timers.get_jobs.return_value = []
         monkeypatch.setattr(backup_scheduler, "_scheduler", timers)
         monkeypatch.setattr(
-            backup_scheduler, "AdminAsyncSessionLocal",
+            backup_scheduler,
+            "AdminAsyncSessionLocal",
             async_sessionmaker(service_engine, expire_on_commit=False),
         )
 

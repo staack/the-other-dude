@@ -155,8 +155,10 @@ async def _run_upgrade(job_id: str) -> None:
 
     # The initial SELECT can race another worker, cancellation or an abort.
     if not await _update_job(
-        job_id, expected=("pending", "scheduled"),
-        status="downloading", started_at=datetime.now(timezone.utc),
+        job_id,
+        expected=("pending", "scheduled"),
+        status="downloading",
+        started_at=datetime.now(timezone.utc),
     ):
         return
     await _publish_upgrade_progress(
@@ -638,8 +640,11 @@ async def cancel_upgrade(job_id: str) -> bool:
     from app.services.backup_scheduler import backup_scheduler
 
     if not await _update_job(
-        job_id, expected=("pending", "scheduled"), status="failed",
-        error_message="Cancelled by operator", completed_at=datetime.now(timezone.utc),
+        job_id,
+        expected=("pending", "scheduled"),
+        status="failed",
+        error_message="Cancelled by operator",
+        completed_at=datetime.now(timezone.utc),
     ):
         return False
     try:
@@ -653,8 +658,12 @@ async def cancel_upgrade(job_id: str) -> bool:
 async def retry_failed_upgrade(job_id: str) -> bool:
     """Only the request that resets a failed job may enqueue it."""
     if not await _update_job(
-        job_id, expected=("failed",), status="pending", error_message=None,
-        started_at=None, completed_at=None,
+        job_id,
+        expected=("failed",),
+        status="pending",
+        error_message=None,
+        started_at=None,
+        completed_at=None,
     ):
         return False
     asyncio.create_task(start_upgrade(job_id))

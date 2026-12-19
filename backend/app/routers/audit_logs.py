@@ -248,19 +248,21 @@ async def list_audit_logs(
         )
         for row, details in zip(all_rows, decrypted_details):
             details_str = json.dumps(details) if details else "{}"
-            writer.writerow(safe_row(
-                [
-                    str(row["id"]),
-                    row["user_email"] or "",
-                    row["action"],
-                    row["resource_type"] or "",
-                    row["resource_id"] or "",
-                    row["device_name"] or "",
-                    details_str,
-                    row["ip_address"] or "",
-                    str(row["created_at"]),
-                ]
-            ))
+            writer.writerow(
+                safe_row(
+                    [
+                        str(row["id"]),
+                        row["user_email"] or "",
+                        row["action"],
+                        row["resource_type"] or "",
+                        row["resource_id"] or "",
+                        row["device_name"] or "",
+                        details_str,
+                        row["ip_address"] or "",
+                        str(row["created_at"]),
+                    ]
+                )
+            )
 
         output.seek(0)
         return StreamingResponse(

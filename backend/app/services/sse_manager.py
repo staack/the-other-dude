@@ -192,8 +192,7 @@ class _SSEFeed:
         self._closed = False
 
     def stopped(self):
-        return (self._closed or self._pump_failed or self._nc.is_closed
-                or self._pump_task.done())
+        return self._closed or self._pump_failed or self._nc.is_closed or self._pump_task.done()
 
     async def start(self, connection_id, last_event_id):
         self._connection_id = connection_id
@@ -367,8 +366,11 @@ class _SSEFeed:
             try:
                 client._queue.put_nowait(event.copy())
             except asyncio.QueueFull:
-                logger.warning("sse.queue_full", connection_id=client._connection_id,
-                               dropped_event=event["event"])
+                logger.warning(
+                    "sse.queue_full",
+                    connection_id=client._connection_id,
+                    dropped_event=event["event"],
+                )
 
         await self._ack(msg)
 

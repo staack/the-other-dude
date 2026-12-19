@@ -631,7 +631,9 @@ async def update_schedule(
         await on_schedule_change(str(tenant_id), str(device_id))
     except Exception as exc:
         logger.error("Backup schedule reload failed for %s (%s)", device_id, type(exc).__name__)
-        raise HTTPException(503, "Schedule saved. Scheduler reload failed. Retry the update.") from exc
+        raise HTTPException(
+            503, "Schedule saved. Scheduler reload failed. Retry the update."
+        ) from exc
 
     return {
         "id": str(schedule.id),

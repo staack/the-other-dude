@@ -98,9 +98,7 @@ class FakeJetStream:
         self._missing_streams.discard(config.name)
 
     async def stream_info(self, name):
-        return SimpleNamespace(
-            config=SimpleNamespace(name=name), state=SimpleNamespace(last_seq=0)
-        )
+        return SimpleNamespace(config=SimpleNamespace(name=name), state=SimpleNamespace(last_seq=0))
 
 
 class FakeTransport:

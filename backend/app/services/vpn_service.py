@@ -253,8 +253,11 @@ async def sync_wireguard_config() -> None:
                 tenants = [config.tenant_id for config in configs]
                 rows = await admin_db.execute(
                     select(
-                        VpnPeer.tenant_id, VpnPeer.id, VpnPeer.assigned_ip,
-                        VpnPeer.additional_allowed_ips, VpnPeer.peer_public_key,
+                        VpnPeer.tenant_id,
+                        VpnPeer.id,
+                        VpnPeer.assigned_ip,
+                        VpnPeer.additional_allowed_ips,
+                        VpnPeer.peer_public_key,
                         VpnPeer.preshared_key,
                     ).where(VpnPeer.tenant_id.in_(tenants), VpnPeer.is_enabled.is_(True))
                 )
@@ -280,9 +283,7 @@ async def sync_wireguard_config() -> None:
 
                 for peer in peers:
                     peer_ip = peer.assigned_ip.split("/")[0]
-                    allowed_ips = [
-                        f"{peer_ip}/32", *aliases.get((config.tenant_id, peer.id), [])
-                    ]
+                    allowed_ips = [f"{peer_ip}/32", *aliases.get((config.tenant_id, peer.id), [])]
                     try:
                         allowed_ips.extend(
                             _approved_peer_routes(peer.additional_allowed_ips, config.tenant_id)

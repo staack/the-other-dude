@@ -369,21 +369,23 @@ async def export_transparency_logs(
         ]
     )
     for row in all_rows:
-        writer.writerow(safe_row(
-            [
-                str(row["id"]),
-                row["action"],
-                row["device_name"] or "",
-                str(row["device_id"]) if row["device_id"] else "",
-                row["justification"] or "",
-                row["operator_email"] or "",
-                row["correlation_id"] or "",
-                row["resource_type"] or "",
-                row["resource_id"] or "",
-                row["ip_address"] or "",
-                str(row["created_at"]),
-            ]
-        ))
+        writer.writerow(
+            safe_row(
+                [
+                    str(row["id"]),
+                    row["action"],
+                    row["device_name"] or "",
+                    str(row["device_id"]) if row["device_id"] else "",
+                    row["justification"] or "",
+                    row["operator_email"] or "",
+                    row["correlation_id"] or "",
+                    row["resource_type"] or "",
+                    row["resource_id"] or "",
+                    row["ip_address"] or "",
+                    str(row["created_at"]),
+                ]
+            )
+        )
 
     output.seek(0)
     return StreamingResponse(
