@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import get_db
+from app.database import get_admin_db, get_db
 from app.middleware.rbac import require_scope
 from app.middleware.tenant_context import CurrentUser, get_current_user
 
@@ -625,7 +625,7 @@ async def get_wireless_issues(
 @router.get("/fleet/wireless-issues")
 async def get_fleet_wireless_issues(
     current_user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),  # wireless_metrics has UUID-only RLS
 ):
     """Get wireless APs with issues across all tenants (super_admin only)."""
     if current_user.role != "super_admin":
@@ -653,13 +653,14 @@ async def get_fleet_wireless_issues(
                 lw.client_count,
                 lw.frequency
             FROM latest_wireless lw
-            JOIN devices d ON d.id = lw.device_id
+            JOIN devices d ON d.id = lw.device_id AND d.tenant_id = lw.tenant_id
             JOIN tenants t ON t.id = lw.tenant_id
             WHERE lw.avg_signal < -70
                OR lw.ccq < 60
                OR (lw.client_count = 0 AND EXISTS (
                    SELECT 1 FROM wireless_metrics wm
                    WHERE wm.device_id = lw.device_id
+                     AND wm.tenant_id = lw.tenant_id
                      AND wm.interface = lw.interface
                      AND wm.client_count > 0
                      AND wm.time > NOW() - INTERVAL '24 hours'
