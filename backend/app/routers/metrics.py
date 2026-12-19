@@ -230,7 +230,11 @@ async def device_interface_list(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[str]:
-    """Return distinct interface names seen in interface_metrics for a device."""
+    """Return distinct interface names seen in interface_metrics for a device.
+
+    Reads the week that ends at the device's newest sample, not the whole
+    retention period, so an offline device still lists its interfaces.
+    """
     await _check_tenant_access(current_user, tenant_id, db)
 
     result = await db.execute(
@@ -238,6 +242,9 @@ async def device_interface_list(
             SELECT DISTINCT interface
             FROM interface_metrics
             WHERE device_id = :device_id
+              AND time >= (
+                  SELECT max(time) FROM interface_metrics WHERE device_id = :device_id
+              ) - INTERVAL '7 days'
             ORDER BY interface
         """),
         {"device_id": str(device_id)},
@@ -310,6 +317,9 @@ async def device_wireless_latest(
                 interface, client_count, avg_signal, ccq, frequency, time
             FROM wireless_metrics
             WHERE device_id = :device_id
+              AND time >= (
+                  SELECT max(time) FROM wireless_metrics WHERE device_id = :device_id
+              ) - INTERVAL '7 days'
             ORDER BY interface, time DESC
         """),
         {"device_id": str(device_id)},
@@ -410,6 +420,9 @@ async def device_snmp_metric_names(
             SELECT DISTINCT metric_name, metric_group
             FROM snmp_metrics
             WHERE device_id = :device_id
+              AND time >= (
+                  SELECT max(time) FROM snmp_metrics WHERE device_id = :device_id
+              ) - INTERVAL '7 days'
             ORDER BY metric_group, metric_name
         """),
         {"device_id": str(device_id)},
