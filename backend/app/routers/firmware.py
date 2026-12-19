@@ -691,7 +691,8 @@ async def cancel_upgrade_endpoint(
     from app.services.upgrade_service import cancel_upgrade
 
     await _require_tenant_job(db, job_id)
-    await cancel_upgrade(str(job_id))
+    if not await cancel_upgrade(str(job_id)):
+        raise HTTPException(409, "Upgrade is no longer pending or scheduled")
     return {"status": "ok", "message": "Upgrade cancelled"}
 
 
@@ -716,7 +717,8 @@ async def retry_upgrade_endpoint(
     from app.services.upgrade_service import retry_failed_upgrade
 
     await _require_tenant_job(db, job_id)
-    await retry_failed_upgrade(str(job_id))
+    if not await retry_failed_upgrade(str(job_id)):
+        raise HTTPException(409, "Upgrade is not failed")
     return {"status": "ok", "message": "Upgrade retry started"}
 
 
@@ -741,7 +743,8 @@ async def resume_rollout_endpoint(
     from app.services.upgrade_service import resume_mass_upgrade
 
     await _require_tenant_rollout(db, rollout_group_id)
-    await resume_mass_upgrade(str(rollout_group_id))
+    if not await resume_mass_upgrade(str(rollout_group_id)):
+        raise HTTPException(409, "Rollout has no paused jobs")
     return {"status": "ok", "message": "Rollout resumed"}
 
 

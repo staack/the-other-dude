@@ -153,8 +153,12 @@ async def _run_upgrade(job_id: str) -> None:
         target_version,
     )
 
-    # Step 2: Update status to downloading
-    await _update_job(job_id, status="downloading", started_at=datetime.now(timezone.utc))
+    # The initial SELECT can race another worker, cancellation or an abort.
+    if not await _update_job(
+        job_id, expected=("pending", "scheduled"),
+        status="downloading", started_at=datetime.now(timezone.utc),
+    ):
+        return
     await _publish_upgrade_progress(
         tenant_id,
         device_id,
@@ -629,55 +633,55 @@ def schedule_mass_upgrade(rollout_group_id: str, scheduled_at: datetime) -> None
     logger.info("Scheduled mass firmware upgrade %s for %s", rollout_group_id, scheduled_at)
 
 
-async def cancel_upgrade(job_id: str) -> None:
-    """Cancel a scheduled or pending upgrade."""
+async def cancel_upgrade(job_id: str) -> bool:
+    """Only cancel unclaimed work. Other processes may own the timer."""
     from app.services.backup_scheduler import backup_scheduler
 
-    # Remove APScheduler job if it exists
+    if not await _update_job(
+        job_id, expected=("pending", "scheduled"), status="failed",
+        error_message="Cancelled by operator", completed_at=datetime.now(timezone.utc),
+    ):
+        return False
     try:
         backup_scheduler.remove_job(f"fw_upgrade_{job_id}")
-    except Exception:
-        pass  # Job might not be scheduled
-
-    await _update_job(
-        job_id,
-        status="failed",
-        error_message="Cancelled by operator",
-        completed_at=datetime.now(timezone.utc),
-    )
+    except Exception as exc:
+        logger.debug("No local timer removed for %s (%s)", job_id, type(exc).__name__)
     logger.info("Upgrade job %s cancelled", job_id)
+    return True
 
 
-async def retry_failed_upgrade(job_id: str) -> None:
-    """Reset a failed upgrade job to pending and re-execute."""
-    await _update_job(
-        job_id,
-        status="pending",
-        error_message=None,
-        started_at=None,
-        completed_at=None,
-    )
+async def retry_failed_upgrade(job_id: str) -> bool:
+    """Only the request that resets a failed job may enqueue it."""
+    if not await _update_job(
+        job_id, expected=("failed",), status="pending", error_message=None,
+        started_at=None, completed_at=None,
+    ):
+        return False
     asyncio.create_task(start_upgrade(job_id))
     logger.info("Retrying upgrade job %s", job_id)
+    return True
 
 
-async def resume_mass_upgrade(rollout_group_id: str) -> None:
-    """Resume a paused mass rollout from where it left off."""
-    # Reset first paused job to pending, then restart sequential processing
+async def resume_mass_upgrade(rollout_group_id: str) -> bool:
+    """Only launch a runner if this request actually resumed paused work."""
     async with AdminAsyncSessionLocal() as session:
-        await session.execute(
+        result = await session.execute(
             text("""
                 UPDATE firmware_upgrade_jobs
                 SET status = 'pending'
                 WHERE rollout_group_id = CAST(:group_id AS uuid)
                   AND status = 'paused'
+                RETURNING id
             """),
             {"group_id": rollout_group_id},
         )
+        if not result.fetchall():
+            return False
         await session.commit()
 
     asyncio.create_task(start_mass_upgrade(rollout_group_id))
     logger.info("Resuming mass rollout %s", rollout_group_id)
+    return True
 
 
 async def abort_mass_upgrade(rollout_group_id: str) -> int:
@@ -707,8 +711,8 @@ async def abort_mass_upgrade(rollout_group_id: str) -> int:
 # ---------------------------------------------------------------------------
 
 
-async def _update_job(job_id: str, **kwargs) -> None:
-    """Update FirmwareUpgradeJob fields."""
+async def _update_job(job_id: str, *, expected: tuple[str, ...] = (), **kwargs) -> bool:
+    """Return whether the job matched the requested transition at write time."""
     sets = []
     params: dict = {"job_id": job_id}
 
@@ -724,18 +728,27 @@ async def _update_job(job_id: str, **kwargs) -> None:
             params[param_name] = value
 
     if not sets:
-        return
+        return False
+
+    guard = ""
+    if expected:
+        keys = {f"prior_{i}": value for i, value in enumerate(expected)}
+        params.update(keys)
+        guard = "AND status IN (" + ", ".join(f":{k}" for k in keys) + ")"
 
     async with AdminAsyncSessionLocal() as session:
-        await session.execute(
+        result = await session.execute(
             text(f"""
                 UPDATE firmware_upgrade_jobs
                 SET {", ".join(sets)}
-                WHERE id = CAST(:job_id AS uuid)
+                WHERE id = CAST(:job_id AS uuid) {guard}
+                RETURNING id
             """),
             params,
         )
+        changed = result.scalar_one_or_none() is not None
         await session.commit()
+        return changed
 
 
 @dataclass(frozen=True)
