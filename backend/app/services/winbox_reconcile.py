@@ -28,6 +28,7 @@ import asyncio
 import json
 import logging
 import time
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -111,12 +112,22 @@ async def _reconcile_redis_to_worker() -> None:
                 await rd.delete(key)
                 continue
 
-            worker_info = await worker_get_session(session_id)
+            try:
+                worker_info = await worker_get_session(session_id)
+            except Exception as exc:
+                logger.warning("Worker lookup unavailable for %s (%s)", session_id, type(exc).__name__)
+                continue
             if worker_info is None:
                 logger.warning("reconcile: worker lost session %s, cleaning up", session_id)
                 tunnel_id = sess.get("tunnel_id")
                 if tunnel_id:
-                    await _close_tunnel(tunnel_id)
+                    try:
+                        tenant = uuid.UUID(str(sess.get("tenant_id")))
+                        device = uuid.UUID(str(sess.get("device_id")))
+                    except ValueError:
+                        logger.warning("Missing tunnel ownership for session %s", session_id)
+                        continue
+                    await _close_tunnel(tunnel_id, tenant, device)
                 await rd.delete(key)
 
         if cursor == "0" or cursor == 0:

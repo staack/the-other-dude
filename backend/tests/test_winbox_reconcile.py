@@ -53,8 +53,8 @@ def redis_record(session_id: str, *, status: str = "active", tunnel_id: str = "t
             "session_id": session_id,
             "status": status,
             "tunnel_id": tunnel_id,
-            "device_id": "dev-1",
-            "tenant_id": "ten-1",
+            "device_id": "00000000-0000-4000-8000-000000000001",
+            "tenant_id": "00000000-0000-4000-8000-000000000002",
         }
     )
 
@@ -93,7 +93,7 @@ def harness(monkeypatch):
         # it never deletes a record out from under pass B.
         return {"worker_session_id": session_id}
 
-    async def fake_close_tunnel(tunnel_id):
+    async def fake_close_tunnel(tunnel_id, tenant_id, device_id):
         return None
 
     monkeypatch.setattr(winbox_reconcile, "_get_redis", fake_get_redis)
@@ -226,7 +226,7 @@ async def test_worker_lost_session_still_cleans_redis(harness, monkeypatch):
     async def missing_session(session_id):
         return None
 
-    async def track_close(tunnel_id):
+    async def track_close(tunnel_id, tenant_id, device_id):
         closed.append(tunnel_id)
 
     monkeypatch.setattr(winbox_reconcile, "worker_get_session", missing_session)

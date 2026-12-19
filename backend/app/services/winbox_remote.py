@@ -108,9 +108,8 @@ async def get_session(session_id: str) -> Optional[dict[str, Any]]:
 
     if resp.status_code == 404:
         return None
-    if resp.status_code >= 400:
-        logger.error("Worker get_session error %s: %s", resp.status_code, resp.text)
-        return None
+    # Only a confirmed 404 authorizes the reconciler to close the tunnel.
+    resp.raise_for_status()
     return resp.json()
 
 
