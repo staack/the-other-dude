@@ -42,6 +42,10 @@ async def _get_tenant_response(
     )
     device_count = device_count_result.scalar_one() or 0
 
+    return _tenant_response(tenant, user_count, device_count)
+
+
+def _tenant_response(tenant: Tenant, user_count: int, device_count: int) -> TenantResponse:
     return TenantResponse(
         id=tenant.id,
         name=tenant.name,
@@ -63,16 +67,18 @@ async def list_tenants(
     - super_admin: sees all tenants
     - tenant_admin: sees only their own tenant
     """
-    if current_user.is_super_admin:
-        result = await db.execute(select(Tenant).order_by(Tenant.name))
-        tenants = result.scalars().all()
-    else:
+    # Independent correlated counts preserve empty tenants and avoid a users × devices join.
+    statement = select(
+        Tenant,
+        select(func.count(User.id)).where(User.tenant_id == Tenant.id).scalar_subquery(),
+        select(func.count(Device.id)).where(Device.tenant_id == Tenant.id).scalar_subquery(),
+    ).order_by(Tenant.name)
+    if not current_user.is_super_admin:
         if not current_user.tenant_id:
             return []
-        result = await db.execute(select(Tenant).where(Tenant.id == current_user.tenant_id))
-        tenants = result.scalars().all()
-
-    return [await _get_tenant_response(tenant, db) for tenant in tenants]
+        statement = statement.where(Tenant.id == current_user.tenant_id)
+    rows = await db.execute(statement)
+    return [_tenant_response(tenant, users, devices) for tenant, users, devices in rows]
 
 
 @router.post(
