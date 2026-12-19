@@ -83,13 +83,6 @@ func TestReconcileDevices_StopsRemovedDevices(t *testing.T) {
 	devCtx, devCancel := context.WithCancel(ctx)
 	sched.activeDevices["dev-removed"] = &deviceState{cancel: devCancel}
 
-	// Track if cancel was called
-	cancelled := false
-	go func() {
-		<-devCtx.Done()
-		cancelled = true
-	}()
-
 	var wg sync.WaitGroup
 	// FetchDevices returns empty -> dev-removed should be stopped
 	err := sched.reconcileDevices(ctx, &wg)
@@ -99,9 +92,12 @@ func TestReconcileDevices_StopsRemovedDevices(t *testing.T) {
 	assert.Len(t, sched.activeDevices, 0)
 	sched.mu.Unlock()
 
-	// Give the goroutine a moment to register the cancel
-	time.Sleep(10 * time.Millisecond)
-	assert.True(t, cancelled)
+	// The removed device's context must have been cancelled.
+	select {
+	case <-devCtx.Done():
+	case <-time.After(time.Second):
+		t.Fatal("removed device was not cancelled")
+	}
 
 	cancel()
 	wg.Wait()
