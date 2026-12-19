@@ -9,35 +9,13 @@
 BEGIN;
 
 -- ---------------------------------------------------------------------------
--- Super Admin user (NULL tenant_id, can see all tenants)
--- Password: screenshots2026
--- ---------------------------------------------------------------------------
-INSERT INTO users (id, email, name, role, tenant_id, hashed_password, is_active, auth_version, must_upgrade_auth)
-VALUES (
-  '00000000-0000-4000-a000-000000000001',
-  'dude@theotherdude.net',
-  'The Admin',
-  'super_admin',
-  NULL,
-  '$2b$12$5bRxXquoI126A5WKW2qy9eJNY6v8imR7UrKv3THMw3AMxMi/cWPHG',
-  true, 1, false
-) ON CONFLICT DO NOTHING;
-
--- ---------------------------------------------------------------------------
+-- Provision the operator separately using the normal first-admin bootstrap.
+-- This screenshot fixture must never install a shared login.
 -- Tenants
 -- ---------------------------------------------------------------------------
 INSERT INTO tenants (id, name, description, contact_email) VALUES
   ('a1b2c3d4-e5f6-7890-abcd-ef1234567890', 'Lebowski Lanes',      'Bowling alley network — 6 locations across LA',  'walter@lebowskilanes.com'),
   ('b2c3d4e5-f6a7-8901-bcde-f12345678901', 'The Stranger''s Ranch', 'Rural ranch network — high desert compound',     'stranger@ranch.net')
-ON CONFLICT DO NOTHING;
-
--- ---------------------------------------------------------------------------
--- Tenant users
--- ---------------------------------------------------------------------------
-INSERT INTO users (id, email, name, role, tenant_id, hashed_password, is_active, auth_version) VALUES
-  ('10000000-0000-4000-a000-000000000001', 'walter@lebowskilanes.com', 'Walter Sobchak', 'admin',    'a1b2c3d4-e5f6-7890-abcd-ef1234567890', '$2b$12$5bRxXquoI126A5WKW2qy9eJNY6v8imR7UrKv3THMw3AMxMi/cWPHG', true, 1),
-  ('10000000-0000-4000-a000-000000000002', 'maude@lebowskilanes.com',  'Maude Lebowski', 'operator', 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', '$2b$12$5bRxXquoI126A5WKW2qy9eJNY6v8imR7UrKv3THMw3AMxMi/cWPHG', true, 1),
-  ('10000000-0000-4000-a000-000000000003', 'stranger@ranch.net',       'The Stranger',   'admin',    'b2c3d4e5-f6a7-8901-bcde-f12345678901', '$2b$12$5bRxXquoI126A5WKW2qy9eJNY6v8imR7UrKv3THMw3AMxMi/cWPHG', true, 1)
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------------------
