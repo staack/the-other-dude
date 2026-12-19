@@ -26,7 +26,7 @@ var _ poller.Collector = (*SNMPCollector)(nil)
 const maxPDUsPerWalk = 10000
 
 // SNMPCollector implements the poller.Collector interface for SNMP devices.
-// It performs profile-driven OID collection via gosnmp, computes counter deltas,
+// It performs profile-driven OID collection via gosnmp, optionally caches counters,
 // maps results to standard and custom event types, and publishes to NATS.
 type SNMPCollector struct {
 	profiles  *ProfileCache
@@ -54,7 +54,7 @@ func NewSNMPCollector(
 //  1. Validate profile assignment and load compiled profile
 //  2. Decrypt SNMP credentials via credential cache
 //  3. Build and connect gosnmp client with timeout
-//  4. For each poll group: collect scalars and tables, compute counter deltas
+//  4. For each poll group: collect scalars and tables
 //  5. Map results to standard (DeviceMetricsEvent) and custom (SNMPMetricsEvent) events
 //  6. Publish DeviceStatusEvent with online status
 //
@@ -304,6 +304,12 @@ func (c *SNMPCollector) collectPollGroup(
 			continue
 		}
 		tableResults[table.Name] = rows
+		if !isStandardMapTo(table.MapTo) {
+			customTables = append(customTables, table)
+		}
+		if c.counters == nil {
+			continue
+		}
 
 		// Extract counter inputs for delta computation.
 		for idx, cols := range rows {
@@ -320,10 +326,6 @@ func (c *SNMPCollector) collectPollGroup(
 					}
 				}
 			}
-		}
-
-		if !isStandardMapTo(table.MapTo) {
-			customTables = append(customTables, table)
 		}
 	}
 

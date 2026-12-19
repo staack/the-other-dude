@@ -293,7 +293,7 @@ func main() {
 	)
 
 	// -----------------------------------------------------------------------
-	// Initialize SNMP components (profile cache, counter cache, collector)
+	// Initialize SNMP components (profile cache, collector)
 	// -----------------------------------------------------------------------
 	profileCache := snmp.NewProfileCache(deviceStore.Pool(), 5*time.Minute)
 	if err := profileCache.Load(ctx); err != nil {
@@ -301,9 +301,8 @@ func main() {
 	}
 	go profileCache.StartRefresh(ctx)
 
-	counterCache := snmp.NewCounterCache(redisClient)
-
-	snmpCollector := snmp.NewSNMPCollector(profileCache, credentialCache, counterCache, snmp.DefaultSNMPConfig())
+	// Interface rates come from SQL LAG over the published cumulative counters.
+	snmpCollector := snmp.NewSNMPCollector(profileCache, credentialCache, nil, snmp.DefaultSNMPConfig())
 	scheduler.RegisterCollector("snmp", snmpCollector)
 
 	slog.Info("SNMP collector registered",
