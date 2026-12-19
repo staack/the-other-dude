@@ -623,12 +623,15 @@ async def update_schedule(
         schedule.cron_expression = body.cron_expression
         schedule.enabled = body.enabled
 
-    await db.flush()
-
-    # Hot-reload the scheduler so changes take effect immediately
+    # Reload reads through a separate service connection.
+    await db.commit()
     from app.services.backup_scheduler import on_schedule_change
 
-    await on_schedule_change(tenant_id, device_id)
+    try:
+        await on_schedule_change(str(tenant_id), str(device_id))
+    except Exception as exc:
+        logger.error("Backup schedule reload failed for %s (%s)", device_id, type(exc).__name__)
+        raise HTTPException(503, "Schedule saved. Scheduler reload failed. Retry the update.") from exc
 
     return {
         "id": str(schedule.id),

@@ -74,12 +74,27 @@ class TestConfigBackups:
     async def test_update_backup_schedule(
         self,
         client,
+        service_engine,
+        monkeypatch,
         auth_headers_factory,
         admin_session,
         create_test_device,
         create_test_tenant,
     ):
-        """PUT schedule creates/updates device-specific backup schedule."""
+        """The separate scheduler connection sees the committed override."""
+        from unittest.mock import MagicMock
+
+        from sqlalchemy.ext.asyncio import async_sessionmaker
+        from app.services import backup_scheduler
+
+        timers = MagicMock()
+        timers.get_jobs.return_value = []
+        monkeypatch.setattr(backup_scheduler, "_scheduler", timers)
+        monkeypatch.setattr(
+            backup_scheduler, "AdminAsyncSessionLocal",
+            async_sessionmaker(service_engine, expire_on_commit=False),
+        )
+
         tenant = await create_test_tenant(admin_session)
         auth = await auth_headers_factory(
             admin_session, existing_tenant_id=tenant.id, role="operator"
@@ -102,6 +117,11 @@ class TestConfigBackups:
         assert data["cron_expression"] == "0 3 * * 1"
         assert data["enabled"] is True
         assert data["is_default"] is False
+        assert any(
+            call.kwargs["id"] == "backup_cron_0_3_*_*_1"
+            and {"device_id": str(device.id), "tenant_id": str(tenant.id)} in call.kwargs["args"][0]
+            for call in timers.add_job.call_args_list
+        )
         assert data["device_id"] == str(device.id)
 
     async def test_backup_endpoints_respond(

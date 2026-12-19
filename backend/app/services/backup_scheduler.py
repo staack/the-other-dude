@@ -166,13 +166,13 @@ async def sync_schedules() -> None:
     if not _scheduler:
         return
 
-    # Remove all existing backup jobs (keep other jobs like firmware check)
+    # Preserve the previous timers if loading the replacement snapshot fails.
+    schedules = await _load_effective_schedules()
+    schedule_map = build_schedule_map(schedules)
+
     for job in _scheduler.get_jobs():
         if job.id.startswith("backup_cron_"):
             job.remove()
-
-    schedules = await _load_effective_schedules()
-    schedule_map = build_schedule_map(schedules)
 
     for cron_expr, devices in schedule_map.items():
         trigger = _cron_to_trigger(cron_expr)
@@ -196,6 +196,8 @@ async def sync_schedules() -> None:
 async def on_schedule_change(tenant_id: str, device_id: str) -> None:
     """Called when a schedule is created/updated via API. Hot-reloads all schedules."""
     logger.info("Schedule changed for tenant=%s device=%s, resyncing", tenant_id, device_id)
+    if not _scheduler:
+        raise RuntimeError("Backup scheduler is offline")
     await sync_schedules()
 
 
