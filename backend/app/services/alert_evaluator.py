@@ -39,6 +39,10 @@ _CACHE_TTL_SECONDS = 60
 _maintenance_cache: dict[str, tuple[list[dict], float]] = {}
 _MAINTENANCE_CACHE_TTL = 30  # 30 seconds
 
+# Module-level default offline rule cache: {tenant_id: (rule_or_None, fetched_at_timestamp)}
+# Same lifetime as _rule_cache, so a toggled rule takes effect within a minute either way.
+_offline_rule_cache: dict[str, tuple[dict | None, float]] = {}
+
 
 async def _get_redis() -> aioredis.Redis:
     """Get or create the Redis client."""
@@ -259,6 +263,32 @@ async def _get_device_groups(device_id: str) -> list[str]:
             {"device_id": device_id},
         )
         return [str(row[0]) for row in result.fetchall()]
+
+
+async def _get_device_alert_state(device_id: str) -> tuple[list[str], set[str]]:
+    """Group IDs and the rule IDs that have an open alert for one device.
+
+    One session and one statement per metrics event, instead of one session
+    for the groups and one more for every rule that applies to the device.
+    """
+    async with AdminAsyncSessionLocal() as session:
+        result = await session.execute(
+            text("""
+                SELECT 'group' AS kind, CAST(group_id AS text) AS ref
+                FROM device_group_memberships
+                WHERE device_id = CAST(:device_id AS uuid)
+                UNION ALL
+                SELECT 'alert', CAST(rule_id AS text)
+                FROM alert_events
+                WHERE device_id = CAST(:device_id AS uuid) AND rule_id IS NOT NULL
+                  AND status = 'firing' AND resolved_at IS NULL
+            """),
+            {"device_id": device_id},
+        )
+        rows = result.fetchall()
+    groups = [str(row[1]) for row in rows if row[0] == "group"]
+    open_rules = {str(row[1]) for row in rows if row[0] == "alert"}
+    return groups, open_rules
 
 
 async def _has_open_alert(device_id: str, rule_id: str | None, metric: str | None = None) -> bool:
@@ -525,7 +555,8 @@ async def evaluate(
         return
 
     r = await _get_redis()
-    device_groups = await _get_device_groups(device_id)
+    device_groups, open_rules = await _get_device_alert_state(device_id)
+    reset_keys: list[str] = []
 
     # Build a set of metrics that have device-specific rules
     device_specific_metrics: set[str] = set()
@@ -560,7 +591,7 @@ async def evaluate(
             reached = await _increment_breach(r, device_id, rule["id"], rule["duration_polls"])
             if reached:
                 # Check if already firing
-                if await _has_open_alert(device_id, rule["id"]):
+                if rule["id"] in open_rules:
                     continue
 
                 # Check flapping
@@ -581,6 +612,8 @@ async def evaluate(
                     message=message,
                     is_flapping=is_flapping,
                 )
+                if not is_flapping:
+                    open_rules.add(rule["id"])
 
                 if is_flapping:
                     logger.info(
@@ -594,13 +627,14 @@ async def evaluate(
                         asyncio.create_task(_dispatch_async(alert_event, channels, hostname))
         else:
             # Not breaching — reset counter and check for open alert to resolve
-            await _reset_breach(r, device_id, rule["id"])
+            reset_keys.append(f"alert:breach:{device_id}:{rule['id']}")
 
-            if await _has_open_alert(device_id, rule["id"]):
+            if rule["id"] in open_rules:
                 # Check flapping before resolving
                 is_flapping = await _check_flapping(r, device_id, rule["id"])
 
                 await _resolve_alert(device_id, rule["id"])
+                open_rules.discard(rule["id"])
 
                 hostname = await _get_device_hostname(device_id)
                 message = f"Resolved: {rule['name']}: {rule_metric} = {value}"
@@ -623,9 +657,18 @@ async def evaluate(
                     if channels:
                         asyncio.create_task(_dispatch_async(resolved_event, channels, hostname))
 
+    # One DEL for every counter that returned to normal in this event.
+    if reset_keys:
+        await r.delete(*reset_keys)
+
 
 async def _get_offline_rule(tenant_id: str) -> dict | None:
-    """Look up the device_offline default rule for a tenant."""
+    """Look up the device_offline default rule for a tenant, with 60s cache."""
+    now = time.time()
+    cached = _offline_rule_cache.get(tenant_id)
+    if cached and (now - cached[1]) < _CACHE_TTL_SECONDS:
+        return cached[0]
+
     async with AdminAsyncSessionLocal() as session:
         result = await session.execute(
             text("""
@@ -637,9 +680,9 @@ async def _get_offline_rule(tenant_id: str) -> dict | None:
             {"tenant_id": tenant_id},
         )
         row = result.fetchone()
-        if row:
-            return {"id": str(row[0]), "enabled": row[1]}
-        return None
+    rule = {"id": str(row[0]), "enabled": row[1]} if row else None
+    _offline_rule_cache[tenant_id] = (rule, now)
+    return rule
 
 
 async def _vpn_parent_firing(device_id, tenant_id):
