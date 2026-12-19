@@ -146,6 +146,8 @@ func main() {
 	}
 	go gapRecorder.RunHeartbeat(ctx, heartbeatInterval)
 	poller.SetGapRecorder(gapRecorder)
+	// Certificate pins for "auto" TLS mode live on the device row.
+	poller.SetPinStore(deviceStore)
 	// The default logger already carries "instance"; repeating it here emitted
 	// a duplicate JSON key.
 	slog.Info("ingest gap recording enabled", "heartbeat_interval", heartbeatInterval)

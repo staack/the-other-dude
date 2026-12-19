@@ -59,6 +59,12 @@ class ProbeOutcome:
     board_name: Optional[str]
     elapsed_ms: int
     probe_available: bool
+    # SHA-256 of the public key (and of the whole certificate) the device
+    # presented, when it was identified by its own certificate ("auto" mode
+    # with no verifying CA). On reason "tls_cert_changed" it is the key the
+    # poller refused.
+    tls_fingerprint: Optional[str] = None
+    tls_cert_fingerprint: Optional[str] = None
 
     @classmethod
     def from_reply(cls, payload: dict[str, Any]) -> "ProbeOutcome":
@@ -83,6 +89,8 @@ class ProbeOutcome:
             board_name=payload.get("board_name") or None,
             elapsed_ms=int(payload.get("elapsed_ms", 0)),
             probe_available=True,
+            tls_fingerprint=payload.get("tls_fingerprint") or None,
+            tls_cert_fingerprint=payload.get("tls_cert_fingerprint") or None,
         )
 
     @classmethod

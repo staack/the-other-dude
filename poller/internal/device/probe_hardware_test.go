@@ -59,7 +59,7 @@ func envPort(t *testing.T, key string, fallback int) int {
 func TestHardwareProbe_AnonymousDHDeviceCannotOnboardGreen(t *testing.T) {
 	ip, user, pass, sslPort, plainPort := hardwareProbeParams(t)
 
-	res := ProbeRouterOS(ip, sslPort, plainPort, user, pass, 10*time.Second, nil, "auto")
+	res := ProbeRouterOS(ip, sslPort, plainPort, user, pass, 10*time.Second, nil, "auto", FirstContact())
 
 	t.Logf("auto-mode probe result: ok=%v stage=%s reason=%s suggested=%q elapsed=%dms",
 		res.OK, res.Stage, res.Reason, res.SuggestedTLSMode, res.ElapsedMS)
@@ -87,7 +87,7 @@ func TestHardwareProbe_AnonymousDHDeviceCannotOnboardGreen(t *testing.T) {
 func TestHardwareProbe_PlainModeSucceeds(t *testing.T) {
 	ip, user, pass, sslPort, plainPort := hardwareProbeParams(t)
 
-	res := ProbeRouterOS(ip, sslPort, plainPort, user, pass, 10*time.Second, nil, "plain")
+	res := ProbeRouterOS(ip, sslPort, plainPort, user, pass, 10*time.Second, nil, "plain", FirstContact())
 
 	t.Logf("plain-mode probe result: ok=%v stage=%s reason=%s elapsed=%dms",
 		res.OK, res.Stage, res.Reason, res.ElapsedMS)
@@ -115,7 +115,7 @@ func TestHardwareProbe_BadPasswordIsAuthFailure(t *testing.T) {
 	ip, user, _, sslPort, plainPort := hardwareProbeParams(t)
 
 	res := ProbeRouterOS(ip, sslPort, plainPort, user, "definitely-not-the-password",
-		10*time.Second, nil, "plain")
+		10*time.Second, nil, "plain", FirstContact())
 
 	t.Logf("bad-password probe result: ok=%v stage=%s reason=%s", res.OK, res.Stage, res.Reason)
 	t.Logf("message: %s", res.Message)

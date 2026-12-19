@@ -55,6 +55,12 @@ async def on_device_status(msg) -> None:
         major_version    (int | None) — e.g. 7
         board_name       (str | None) — e.g. "RB4011iGS+5HacQ2HnD"
         last_seen        (str | None) — ISO-8601 timestamp
+        error_kind       (str | None) — "certificate_changed" on an offline
+            event when the poller refused a changed RouterOS API certificate,
+            with tls_pinned_fingerprint, tls_observed_fingerprint and
+            tls_observed_cert_fingerprint
+        tls_new_pin_fingerprint (str | None) — set on the online event of the
+            poll that pinned the certificate on first use
     """
     try:
         data = json.loads(msg.data)
@@ -83,21 +89,63 @@ async def on_device_status(msg) -> None:
             except (ValueError, AttributeError):
                 last_seen_dt = datetime.now(timezone.utc)
 
+        # A device that answered with a certificate other than its pinned one
+        # is reported as offline with this error kind. The poller sent it no
+        # login. See TOD-SEC-001 and poller/internal/device/pin.go.
+        cert_changed = status == "offline" and data.get("error_kind") == "certificate_changed"
+        tls_pinned = data.get("tls_pinned_fingerprint") or None
+        tls_observed = data.get("tls_observed_fingerprint") or None
+        tls_observed_cert = data.get("tls_observed_cert_fingerprint") or None
+        if cert_changed and not (tls_pinned and tls_observed):
+            cert_changed = False
+
         async with AdminAsyncSessionLocal() as session:
-            await session.execute(
+            # The certificate columns: set while the device presents another
+            # certificate than the pin the poller compared against (a late
+            # event about a pin that has since been replaced is ignored),
+            # cleared when the device is online again, otherwise left alone.
+            result = await session.execute(
                 text(
                     """
-                    UPDATE devices SET
+                    WITH prev AS (
+                        SELECT id, tls_cert_changed_at
+                        FROM devices WHERE id = CAST(:device_id AS uuid)
+                        FOR UPDATE
+                    )
+                    UPDATE devices d SET
                         status = :status,
-                        routeros_version = COALESCE(:routeros_version, routeros_version),
-                        routeros_major_version = COALESCE(:major_version, routeros_major_version),
-                        model = COALESCE(:board_name, model),
-                        serial_number = COALESCE(:serial_number, serial_number),
-                        firmware_version = COALESCE(:firmware_version, firmware_version),
-                        uptime_seconds = COALESCE(:uptime_seconds, uptime_seconds),
-                        last_seen = COALESCE(:last_seen, last_seen),
+                        routeros_version = COALESCE(:routeros_version, d.routeros_version),
+                        routeros_major_version = COALESCE(:major_version, d.routeros_major_version),
+                        model = COALESCE(:board_name, d.model),
+                        serial_number = COALESCE(:serial_number, d.serial_number),
+                        firmware_version = COALESCE(:firmware_version, d.firmware_version),
+                        uptime_seconds = COALESCE(:uptime_seconds, d.uptime_seconds),
+                        last_seen = COALESCE(:last_seen, d.last_seen),
+                        tls_observed_fingerprint = CASE
+                            WHEN CAST(:cert_changed AS boolean)
+                                 AND d.tls_pin_fingerprint = CAST(:tls_pinned AS text)
+                                THEN CAST(:tls_observed AS text)
+                            WHEN CAST(:is_online AS boolean) THEN NULL
+                            ELSE d.tls_observed_fingerprint END,
+                        tls_observed_cert_fingerprint = CASE
+                            WHEN CAST(:cert_changed AS boolean)
+                                 AND d.tls_pin_fingerprint = CAST(:tls_pinned AS text)
+                                THEN CAST(:tls_observed_cert AS text)
+                            WHEN CAST(:is_online AS boolean) THEN NULL
+                            ELSE d.tls_observed_cert_fingerprint END,
+                        tls_cert_changed_at = CASE
+                            WHEN CAST(:cert_changed AS boolean)
+                                 AND d.tls_pin_fingerprint = CAST(:tls_pinned AS text)
+                                THEN CASE
+                                    WHEN d.tls_observed_fingerprint = CAST(:tls_observed AS text)
+                                        THEN COALESCE(d.tls_cert_changed_at, NOW())
+                                    ELSE NOW() END
+                            WHEN CAST(:is_online AS boolean) THEN NULL
+                            ELSE d.tls_cert_changed_at END,
                         updated_at = NOW()
-                    WHERE id = CAST(:device_id AS uuid)
+                    FROM prev
+                    WHERE d.id = prev.id
+                    RETURNING prev.tls_cert_changed_at, d.tls_cert_changed_at
                     """
                 ),
                 {
@@ -110,18 +158,60 @@ async def on_device_status(msg) -> None:
                     "uptime_seconds": uptime_seconds,
                     "last_seen": last_seen_dt,
                     "device_id": device_id,
+                    # Separate from :status: asyncpg cannot type one parameter
+                    # that is both assigned to a varchar and compared as text.
+                    "is_online": status == "online",
+                    "cert_changed": cert_changed,
+                    "tls_pinned": tls_pinned,
+                    "tls_observed": tls_observed,
+                    "tls_observed_cert": tls_observed_cert,
                 },
             )
+            row = result.fetchone()
             await session.commit()
+
+            was_cert_changed = bool(row and row[0] is not None)
+            is_cert_changed = bool(row and row[1] is not None)
+
+            # The poll that pinned a certificate on first use says so once.
+            new_pin = data.get("tls_new_pin_fingerprint") or None
+            if row and status == "online" and new_pin and data.get("tenant_id"):
+                from app.services.audit_service import log_action
+
+                await log_action(
+                    session,
+                    data["tenant_id"],
+                    None,
+                    "device_tls_pin_recorded",
+                    resource_type="device",
+                    resource_id=str(device_id),
+                    device_id=device_id,
+                    details={
+                        "source": "first_use",
+                        "fingerprint": new_pin,
+                        "certificate_sha256": data.get("tls_new_pin_cert_fingerprint") or None,
+                    },
+                )
 
         # Alert evaluation for offline/online status changes — non-fatal
         try:
             from app.services import alert_evaluator
 
-            if status == "offline":
-                await alert_evaluator.evaluate_offline(device_id, data.get("tenant_id", ""))
+            tenant_id = data.get("tenant_id", "")
+            if cert_changed:
+                # Its own alert instead of the offline one: the device is
+                # reachable, and "offline" would send the operator to look
+                # for an outage.
+                if is_cert_changed:
+                    await alert_evaluator.evaluate_certificate_changed(
+                        device_id, tenant_id, tls_observed_cert
+                    )
+            elif status == "offline":
+                await alert_evaluator.evaluate_offline(device_id, tenant_id)
             elif status == "online":
-                await alert_evaluator.evaluate_online(device_id, data.get("tenant_id", ""))
+                if was_cert_changed:
+                    await alert_evaluator.resolve_certificate_changed(device_id)
+                await alert_evaluator.evaluate_online(device_id, tenant_id)
         except Exception as e:
             logger.warning(
                 "Alert evaluation failed for device %s status=%s: %s", device_id, status, e

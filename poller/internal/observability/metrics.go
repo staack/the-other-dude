@@ -32,6 +32,13 @@ var DeviceConnectionErrors = promauto.NewCounter(prometheus.CounterOpts{
 	Help: "Total device connection failures.",
 })
 
+// CertificateChangedTotal counts polls refused because a device presented a
+// RouterOS API certificate other than its pinned one.
+var CertificateChangedTotal = promauto.NewCounter(prometheus.CounterOpts{
+	Name: "mikrotik_device_certificate_changed_total",
+	Help: "Polls refused because the device certificate differs from the pinned one.",
+})
+
 // NATSPublishTotal counts NATS publish operations by subject and status.
 // Subject labels: "status", "metrics", "firmware".
 // Status labels: "success", "error".

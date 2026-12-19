@@ -771,6 +771,52 @@ async def evaluate_offline(device_id: str, tenant_id: str) -> None:
             asyncio.create_task(_dispatch_async(alert_event, channels, hostname))
 
 
+CERTIFICATE_CHANGED_METRIC = "certificate_changed"
+
+
+async def evaluate_certificate_changed(
+    device_id: str, tenant_id: str, observed_cert_fingerprint: str | None
+) -> None:
+    """Raise a critical alert when a device presents a certificate other than
+    its pinned one.
+
+    The poller sent that device no login and will not until an operator
+    accepts the new certificate. Unlike an offline alert this is not held back
+    by a maintenance window or tied to a tenant rule: it may be an interception
+    attempt, and nobody opted out of hearing about one.
+    """
+    if await _has_open_alert(device_id, None, CERTIFICATE_CHANGED_METRIC):
+        return
+
+    hostname = await _get_device_hostname(device_id)
+    message = (
+        f"Device {hostname} presented a different RouterOS API certificate than the pinned one"
+        + (f" (SHA-256 {observed_cert_fingerprint})" if observed_cert_fingerprint else "")
+        + ". No login was sent and polling is stopped until the new certificate is accepted."
+    )
+    alert_event = await _create_alert_event(
+        device_id=device_id,
+        tenant_id=tenant_id,
+        rule_id=None,
+        status="firing",
+        severity="critical",
+        metric=CERTIFICATE_CHANGED_METRIC,
+        value=None,
+        threshold=None,
+        message=message,
+    )
+
+    channels = await _get_channels_for_tenant(tenant_id)
+    if channels:
+        asyncio.create_task(_dispatch_async(alert_event, channels, hostname))
+
+
+async def resolve_certificate_changed(device_id: str) -> None:
+    """Close the certificate alert: the pinned certificate is back, or an
+    operator accepted the new one."""
+    await _resolve_alert(device_id, None, CERTIFICATE_CHANGED_METRIC)
+
+
 async def evaluate_online(device_id: str, tenant_id: str) -> None:
     """Resolve offline alert when device comes back online."""
     if await _is_device_in_maintenance(tenant_id, device_id):

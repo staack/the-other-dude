@@ -102,6 +102,16 @@ type ProbeDeviceGetter interface {
 	GetDevice(ctx context.Context, deviceID string) (store.Device, error)
 }
 
+// pinsFor returns the certificate pin handle for a stored device. A store
+// that cannot read pins yields nil, and auto mode then refuses to connect.
+func (r *ProbeResponder) pinsFor(deviceID string) *device.Pins {
+	pins, ok := r.deviceStore.(device.PinStore)
+	if !ok {
+		return nil
+	}
+	return device.DevicePins(pins, deviceID)
+}
+
 // NewProbeResponder creates a probe responder that serves ad-hoc probes.
 // Parameters come in the request, so no store is required.
 func NewProbeResponder(nc *nats.Conn) *ProbeResponder {
@@ -226,6 +236,7 @@ func (r *ProbeResponder) handleStoredRequest(msg *nats.Msg) {
 		timeout,
 		caCertPEM,
 		dev.TLSMode,
+		r.pinsFor(dev.ID),
 	)
 
 	slog.Info("stored device probe complete",
@@ -286,6 +297,9 @@ func (r *ProbeResponder) handleRequest(msg *nats.Msg) {
 		timeout,
 		caCertPEM,
 		req.TLSMode,
+		// Not enrolled yet: there is no pin to compare. The fingerprint goes
+		// back in the result and the backend pins it with the new device.
+		device.FirstContact(),
 	)
 
 	slog.Info("device probe complete",

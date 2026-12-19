@@ -32,7 +32,25 @@ type DeviceStatusEvent struct {
 	SerialNumber    string `json:"serial_number,omitempty"`
 	FirmwareVersion string `json:"firmware_version,omitempty"`
 	LastSeen        string `json:"last_seen"` // RFC3339
+
+	// ErrorKind qualifies an offline status. Empty means the device simply
+	// did not answer.
+	ErrorKind string `json:"error_kind,omitempty"`
+	// Set with ErrorKindCertificateChanged: the pinned public key, the one
+	// the device presented instead, and that whole certificate's SHA-256.
+	TLSPinnedFingerprint       string `json:"tls_pinned_fingerprint,omitempty"`
+	TLSObservedFingerprint     string `json:"tls_observed_fingerprint,omitempty"`
+	TLSObservedCertFingerprint string `json:"tls_observed_cert_fingerprint,omitempty"`
+	// Set on the online event of the poll that pinned the certificate on
+	// first use.
+	TLSNewPinFingerprint     string `json:"tls_new_pin_fingerprint,omitempty"`
+	TLSNewPinCertFingerprint string `json:"tls_new_pin_cert_fingerprint,omitempty"`
 }
+
+// ErrorKindCertificateChanged is the DeviceStatusEvent.ErrorKind of a device
+// whose RouterOS API certificate no longer matches its pin. The poller sent
+// no login.
+const ErrorKindCertificateChanged = "certificate_changed"
 
 // DeviceMetricsEvent is the payload published to NATS JetStream for metric data
 // collected from a RouterOS device on each poll cycle.

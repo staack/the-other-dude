@@ -21,7 +21,7 @@ type Device struct {
 	EncryptedCredentialsTransit *string // OpenBao Transit ciphertext (TEXT, nullable)
 	RouterOSVersion             *string
 	MajorVersion                *int
-	TLSMode                     string  // "insecure" or "portal_ca"
+	TLSMode                     string  // "auto", "portal_ca", "insecure" or "plain"
 	CACertPEM                   *string // PEM-encoded CA cert (only populated when TLSMode = "portal_ca")
 	SSHPort                     int     // SSH port for config backup (default 22)
 	SSHHostKeyFingerprint       *string // TOFU SSH host key fingerprint (SHA256:base64)
@@ -240,6 +240,52 @@ func (s *DeviceStore) UpdateSSHHostKey(ctx context.Context, deviceID string, fin
 		return fmt.Errorf("%w: device %s", ErrHostKeyConflict, deviceID)
 	}
 	return nil
+}
+
+// TLSPin returns the RouterOS API certificate fingerprint pinned for a device
+// (SHA-256 of the SubjectPublicKeyInfo, hex), or "" when none is pinned.
+//
+// It is read on every pinned connection instead of being carried in Device,
+// so a pin an operator has just cleared, or one another replica has just
+// written, is honoured on the next connection.
+func (s *DeviceStore) TLSPin(ctx context.Context, deviceID string) (string, error) {
+	var pin *string
+	err := s.pool.QueryRow(ctx, `SELECT tls_pin_fingerprint FROM devices WHERE id = $1`, deviceID).Scan(&pin)
+	if err != nil {
+		return "", fmt.Errorf("reading TLS pin for device %s: %w", deviceID, err)
+	}
+	if pin == nil {
+		return "", nil
+	}
+	return *pin, nil
+}
+
+// RecordTLSPin pins fingerprint for a device that has no pin and returns the
+// fingerprint that is pinned afterwards.
+//
+// Like the SSH host key, a pin is written once: the update only applies while
+// the column is NULL or empty. A different key never replaces an existing pin
+// here; replacing one is an explicit operator action in the API.
+func (s *DeviceStore) RecordTLSPin(ctx context.Context, deviceID, fingerprint string) (string, error) {
+	const query = `
+		WITH pinned AS (
+			UPDATE devices
+			SET tls_pin_fingerprint = $1, tls_pin_first_seen = NOW()
+			WHERE id = $2 AND (tls_pin_fingerprint IS NULL OR tls_pin_fingerprint = '')
+			RETURNING tls_pin_fingerprint
+		)
+		SELECT COALESCE(
+			(SELECT tls_pin_fingerprint FROM pinned),
+			(SELECT tls_pin_fingerprint FROM devices WHERE id = $2)
+		)`
+	var stored *string
+	if err := s.pool.QueryRow(ctx, query, fingerprint, deviceID).Scan(&stored); err != nil {
+		return "", fmt.Errorf("recording TLS pin for device %s: %w", deviceID, err)
+	}
+	if stored == nil || *stored == "" {
+		return "", fmt.Errorf("recording TLS pin for device %s: device not found", deviceID)
+	}
+	return *stored, nil
 }
 
 // Pool returns the underlying pgxpool.Pool for shared use by other subsystems

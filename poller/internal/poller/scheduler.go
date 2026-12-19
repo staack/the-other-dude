@@ -2,6 +2,7 @@ package poller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"log/slog"
@@ -322,6 +323,11 @@ func (s *Scheduler) runDeviceLoop(ctx context.Context, dev store.Device, ds *dev
 				slog.Warn("failed to release Redis lock", "device_id", dev.ID, "error", releaseErr)
 			}
 
+			if errors.Is(err, ErrCertificateChanged) {
+				// Refused, reported and logged by the worker. Not a failure
+				// to reach the device, so the breaker is left as it is.
+				continue
+			}
 			if err != nil {
 				ds.consecutiveFailures++
 

@@ -155,6 +155,20 @@ class DeviceResponse(BaseModel):
     longitude: Optional[float] = None
     status: str
     tls_mode: str = "auto"
+    # "certificate_changed" while the device presents a RouterOS API
+    # certificate other than the pinned one. The device then reports as
+    # offline and receives no login until the new identity is accepted.
+    poll_error_kind: Optional[str] = None
+    # Pinned identity. Fingerprints, not secrets. The TLS values are SHA-256
+    # of the certificate's public key (hex); tls_observed_cert_fingerprint is
+    # SHA-256 of the whole certificate, as RouterOS prints it.
+    tls_pin_fingerprint: Optional[str] = None
+    tls_pin_first_seen: Optional[datetime] = None
+    tls_observed_fingerprint: Optional[str] = None
+    tls_observed_cert_fingerprint: Optional[str] = None
+    tls_cert_changed_at: Optional[datetime] = None
+    ssh_host_key_fingerprint: Optional[str] = None
+    ssh_host_key_first_seen: Optional[datetime] = None
     # SNMP / device-type fields
     device_type: str = "routeros"
     snmp_port: Optional[int] = None
@@ -466,8 +480,8 @@ class DeviceConnectionTestResponse(BaseModel):
     # How far the handshake got: "tcp", "tls", "login", "query", "done".
     stage: str
     # Stable classification: "ok", "unreachable", "timeout",
-    # "tls_cipher_mismatch", "tls_cert_untrusted", "tls_error", "auth_failed",
-    # "protocol_error", "unknown", "probe_unavailable".
+    # "tls_cipher_mismatch", "tls_cert_untrusted", "tls_cert_changed", "tls_error",
+    # "auth_failed", "protocol_error", "unknown", "probe_unavailable".
     reason: str
     # Human-readable explanation, safe to display verbatim.
     message: str

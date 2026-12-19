@@ -79,6 +79,8 @@ CREATE TABLE IF NOT EXISTS devices (
     ssh_host_key_fingerprint TEXT,
     ssh_host_key_first_seen TIMESTAMPTZ,
     ssh_host_key_last_verified TIMESTAMPTZ,
+    tls_pin_fingerprint TEXT,
+    tls_pin_first_seen TIMESTAMPTZ,
     device_type VARCHAR(20) DEFAULT 'routeros',
     snmp_port INTEGER DEFAULT 161,
     snmp_version VARCHAR(10),

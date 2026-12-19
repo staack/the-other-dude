@@ -143,10 +143,10 @@ func (r *CertDeployResponder) handleRequest(msg *nats.Msg) {
 	defer sshClient.Close()
 
 	// Create RouterOS API client for certificate import commands.
-	// Uses the existing ConnectDevice which tries TLS then falls back to plain.
 	// Pass nil for caCertPEM -- we're deploying the cert, so the device doesn't
-	// have a portal-signed cert yet. Plan 03 wires per-device CA cert loading.
-	apiClient, err := device.ConnectDevice(
+	// have a portal-signed cert yet. In auto mode the device's pinned
+	// certificate is what identifies it for this login.
+	apiClient, _, err := device.ConnectDevice(
 		dev.IPAddress,
 		dev.APISSLPort,
 		dev.APIPort,
@@ -155,6 +155,7 @@ func (r *CertDeployResponder) handleRequest(msg *nats.Msg) {
 		10*time.Second,
 		nil, // caCertPEM: device has no portal cert yet during deployment
 		dev.TLSMode,
+		device.DevicePins(r.store, dev.ID),
 	)
 	if err != nil {
 		slog.Warn("API connection failed for cert deploy",

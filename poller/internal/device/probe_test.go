@@ -90,7 +90,7 @@ func TestProbeRouterOS_AnonymousDHReportedAsCipherMismatch(t *testing.T) {
 	}
 	_ = conn.Close()
 
-	res := ProbeRouterOS("127.0.0.1", port, 0, "admin", "pw", 5*time.Second, nil, "insecure")
+	res := ProbeRouterOS("127.0.0.1", port, 0, "admin", "pw", 5*time.Second, nil, "insecure", FirstContact())
 
 	if res.OK {
 		t.Fatal("probe reported OK against a server Go cannot negotiate TLS with")
@@ -112,13 +112,13 @@ func TestProbeRouterOS_AnonymousDHReportedAsCipherMismatch(t *testing.T) {
 }
 
 // TestProbeRouterOS_AutoModeAlsoReportsCipherMismatch covers the default path.
-// "auto" downgrades CA-verified -> InsecureSkipVerify and then stops; neither
+// "auto" tries CA-verified, then the pinned certificate, and then stops; neither
 // tier can negotiate an anonymous suite, so the diagnosis must survive the
 // fallback ladder rather than degrading into a generic error.
 func TestProbeRouterOS_AutoModeAlsoReportsCipherMismatch(t *testing.T) {
 	port := startAnonDHServer(t)
 
-	res := ProbeRouterOS("127.0.0.1", port, 0, "admin", "pw", 5*time.Second, nil, "auto")
+	res := ProbeRouterOS("127.0.0.1", port, 0, "admin", "pw", 5*time.Second, nil, "auto", FirstContact())
 
 	if res.OK {
 		t.Fatal("probe reported OK in auto mode against an anonymous-DH server")
@@ -134,7 +134,7 @@ func TestProbeRouterOS_AutoModeAlsoReportsCipherMismatch(t *testing.T) {
 func TestProbeRouterOS_ClosedPortIsUnreachable(t *testing.T) {
 	port := freePort(t) // reserved then released: nothing is listening
 
-	res := ProbeRouterOS("127.0.0.1", port, port, "admin", "pw", 3*time.Second, nil, "insecure")
+	res := ProbeRouterOS("127.0.0.1", port, port, "admin", "pw", 3*time.Second, nil, "insecure", FirstContact())
 
 	if res.OK {
 		t.Fatal("probe reported OK against a closed port")
@@ -154,7 +154,7 @@ func TestProbeRouterOS_PlainModeUsesPlainPort(t *testing.T) {
 	sslPort := startAnonDHServer(t) // open, but must NOT be dialled in plain mode
 	plainPort := freePort(t)        // closed
 
-	res := ProbeRouterOS("127.0.0.1", sslPort, plainPort, "admin", "pw", 3*time.Second, nil, "plain")
+	res := ProbeRouterOS("127.0.0.1", sslPort, plainPort, "admin", "pw", 3*time.Second, nil, "plain", FirstContact())
 
 	if res.OK {
 		t.Fatal("probe reported OK against a closed plain port")

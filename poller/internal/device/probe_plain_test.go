@@ -176,7 +176,7 @@ func TestProbeRouterOS_TLSFailureNeverSendsRealCredentialsInPlain(t *testing.T) 
 			plainPort, rec := startPlainRecorder(t)
 
 			res := ProbeRouterOS("127.0.0.1", sslPort, plainPort, "real-user", "real-secret",
-				2*time.Second, tc.ca, tc.mode)
+				2*time.Second, tc.ca, tc.mode, FirstContact())
 
 			if res.OK {
 				t.Fatalf("probe unexpectedly succeeded: %#v", res)
@@ -196,7 +196,7 @@ func TestProbeRouterOS_PlainSuggestionUsesThrowawayCredentials(t *testing.T) {
 	plainPort, rec := startPlainRecorder(t)
 
 	res := ProbeRouterOS("127.0.0.1", sslPort, plainPort, "real-user", "real-secret",
-		2*time.Second, nil, "auto")
+		2*time.Second, nil, "auto", FirstContact())
 
 	if res.SuggestedTLSMode != "plain" {
 		t.Fatalf("expected a plain-mode suggestion, got %q (reason %s: %s)", res.SuggestedTLSMode, res.Reason, res.Message)
@@ -215,7 +215,7 @@ func TestProbeRouterOS_PortalCANeverSuggestsPlain(t *testing.T) {
 	plainPort, rec := startPlainRecorder(t)
 
 	res := ProbeRouterOS("127.0.0.1", sslPort, plainPort, "real-user", "real-secret",
-		2*time.Second, selfSignedCAPEM(t), "portal_ca")
+		2*time.Second, selfSignedCAPEM(t), "portal_ca", FirstContact())
 
 	if res.SuggestedTLSMode != "" {
 		t.Fatalf("portal_ca probe suggested %q", res.SuggestedTLSMode)
@@ -265,7 +265,7 @@ func TestProbeRouterOS_PlainSuggestionHandlesLegacyLogin(t *testing.T) {
 	plainPort, rec := startPlainRecorderOpts(t, true)
 
 	res := ProbeRouterOS("127.0.0.1", sslPort, plainPort, "real-user", "real-secret",
-		2*time.Second, nil, "auto")
+		2*time.Second, nil, "auto", FirstContact())
 
 	if res.SuggestedTLSMode != "plain" {
 		t.Fatalf("expected a plain-mode suggestion from the legacy rejection, got %q (%s)", res.SuggestedTLSMode, res.Message)

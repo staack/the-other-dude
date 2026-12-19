@@ -16,6 +16,7 @@ import asyncio
 import json
 import logging
 import uuid
+from datetime import datetime, timezone
 from typing import NamedTuple, Optional
 
 from sqlalchemy import func, or_, select, text
@@ -79,7 +80,8 @@ async def _tcp_reachable(ip: str, port: int, timeout: float = 3.0) -> bool:
 #
 #   plain     -- no TLS at all; API traffic and credentials in the clear
 #   insecure  -- TLS, but no certificate verification
-#   auto      -- CA-verified TLS if possible, else insecure; never plain text
+#   auto      -- CA-verified TLS if possible, else the certificate pinned on
+#                first use; never unverified, never plain text
 #   portal_ca -- CA-verified TLS only
 _TLS_MODE_STRENGTH = {"plain": 0, "insecure": 1, "auto": 2, "portal_ca": 3}
 
@@ -106,8 +108,8 @@ def describe_tls_downgrade(old_mode: str, new_mode: str) -> str:
         )
     if new_mode == "insecure":
         return (
-            "TLS is still used but the device certificate is no longer verified, "
-            "so the connection is not protected against interception."
+            "TLS is still used but the device certificate is no longer verified "
+            "or pinned, so the connection is not protected against interception."
         )
     return f"Transport security weakened from '{old_mode}' to '{new_mode}'."
 
@@ -170,6 +172,12 @@ def probe_device_facts(probe: Optional[device_probe.ProbeOutcome]) -> dict:
         facts["routeros_version"] = probe.version
     if probe.board_name:
         facts["model"] = probe.board_name
+    if probe.tls_fingerprint:
+        # The handshake that just logged in is this device's first use: pin
+        # the public key it presented, so the first poll already has to match
+        # what the operator's own probe saw.
+        facts["tls_pin_fingerprint"] = probe.tls_fingerprint
+        facts["tls_pin_first_seen"] = datetime.now(timezone.utc)
     return facts
 
 
@@ -434,6 +442,14 @@ def _build_device_response(device: Device) -> DeviceResponse:
         longitude=device.longitude,
         status=device.status,
         tls_mode=device.tls_mode,
+        poll_error_kind=device.poll_error_kind,
+        tls_pin_fingerprint=device.tls_pin_fingerprint,
+        tls_pin_first_seen=device.tls_pin_first_seen,
+        tls_observed_fingerprint=device.tls_observed_fingerprint,
+        tls_observed_cert_fingerprint=device.tls_observed_cert_fingerprint,
+        tls_cert_changed_at=device.tls_cert_changed_at,
+        ssh_host_key_fingerprint=device.ssh_host_key_fingerprint,
+        ssh_host_key_first_seen=device.ssh_host_key_first_seen,
         device_type=device.device_type,
         snmp_port=device.snmp_port,
         snmp_version=device.snmp_version,

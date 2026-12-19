@@ -145,6 +145,34 @@ class Device(Base):
         foreign_keys=[credential_profile_id],
     )
 
+    # Device identity pinned on first use by the poller.
+    # SSH host key (migration 028), "SHA256:<base64>".
+    ssh_host_key_fingerprint: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ssh_host_key_first_seen: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    ssh_host_key_last_verified: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # RouterOS API certificate in "auto" TLS mode (migration 050): SHA-256 of
+    # the SubjectPublicKeyInfo, hex.
+    tls_pin_fingerprint: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tls_pin_first_seen: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Set while the device presents a certificate other than the pinned one.
+    # The poller sends it no login until an operator accepts the new identity.
+    tls_observed_fingerprint: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tls_observed_cert_fingerprint: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tls_cert_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    @property
+    def poll_error_kind(self) -> str | None:
+        """Why polling is stopped although the device answers, if it is."""
+        return "certificate_changed" if self.tls_cert_changed_at is not None else None
+
     def __repr__(self) -> str:
         return f"<Device id={self.id} hostname={self.hostname!r} tenant_id={self.tenant_id}>"
 

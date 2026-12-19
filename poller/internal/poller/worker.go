@@ -25,6 +25,14 @@ import (
 // events trigger exponential backoff without logging as a hard error.
 var ErrDeviceOffline = errors.New("device offline")
 
+// ErrCertificateChanged is returned by PollDevice when a device answered with
+// a RouterOS API certificate other than its pinned one and the login was
+// refused. The device is reachable, so the scheduler does not back off: it
+// keeps checking every interval, without credentials, and polling resumes on
+// the first poll after the pinned certificate is back or an operator has
+// accepted the new one.
+var ErrCertificateChanged = errors.New("device certificate changed")
+
 // redisClientForFirmware is a module-level Redis client reference used
 // for firmware check rate limiting. Set by the scheduler before starting polls.
 var redisClientForFirmware *redis.Client
@@ -42,6 +50,16 @@ var gapRecorder *store.GapRecorder
 // SetGapRecorder sets the recorder used to record ingest gaps.
 func SetGapRecorder(r *store.GapRecorder) {
 	gapRecorder = r
+}
+
+// pinStore holds the pinned RouterOS API certificates. Set by main.go before
+// polling starts. Without it an "auto" mode device is not polled: the worker
+// never logs in to a peer it cannot identify.
+var pinStore device.PinStore
+
+// SetPinStore sets the store used for certificate pinning in "auto" TLS mode.
+func SetPinStore(s device.PinStore) {
+	pinStore = s
 }
 
 // notePublish records the outcome of one publish attempt.
@@ -155,6 +173,27 @@ func (k *sessionKeeper) forget(deviceID string) {
 	device.CloseDevice(k.take(deviceID, ""))
 }
 
+// connectFailureEvent builds the status event for a device that could not be
+// connected to. A changed certificate is still "offline" for every consumer
+// that only knows two states, and carries the error kind and fingerprints so
+// the API can show it as its own state and raise its own alert.
+func connectFailureEvent(dev store.Device, err error) bus.DeviceStatusEvent {
+	event := bus.DeviceStatusEvent{
+		DeviceID: dev.ID,
+		TenantID: dev.TenantID,
+		Status:   "offline",
+		LastSeen: time.Now().UTC().Format(time.RFC3339),
+	}
+	var changed *device.CertChangedError
+	if errors.As(err, &changed) {
+		event.ErrorKind = bus.ErrorKindCertificateChanged
+		event.TLSPinnedFingerprint = changed.Pinned
+		event.TLSObservedFingerprint = changed.Observed
+		event.TLSObservedCertFingerprint = changed.ObservedCert
+	}
+	return event
+}
+
 // abandoned reports whether a command returned because its deadline passed or
 // the poll was cancelled. Its goroutine may still be reading the connection,
 // so the connection must not be kept.
@@ -253,19 +292,32 @@ func pollDevice(
 	}
 
 	// Attempt connection. On failure, publish offline event and return ErrDeviceOffline.
+	var trust device.TrustInfo
 	if client == nil {
-		client, err = device.ConnectDevice(dev.IPAddress, dev.APISSLPort, dev.APIPort, username, password, connTimeout, caCertPEM, dev.TLSMode)
+		client, trust, err = device.ConnectDevice(dev.IPAddress, dev.APISSLPort, dev.APIPort, username, password, connTimeout, caCertPEM, dev.TLSMode, device.DevicePins(pinStore, dev.ID))
+	}
+	if errors.Is(err, device.ErrPinUnavailable) {
+		// The pin could not be read or written, which says nothing about the
+		// device. Fail this poll without reporting the device offline.
+		pollStatus = "error"
+		return fmt.Errorf("polling device %s: %w", dev.ID, err)
 	}
 	if err != nil {
-		slog.Info("device offline", "device_id", dev.ID, "ip", dev.IPAddress, "error", err)
+		offlineEvent := connectFailureEvent(dev, err)
+		if offlineEvent.ErrorKind == bus.ErrorKindCertificateChanged {
+			// Not an outage: something answered, with another certificate.
+			// No login was sent.
+			slog.Warn("RouterOS API certificate changed; login refused",
+				"device_id", dev.ID, "ip", dev.IPAddress,
+				"pinned_spki_sha256", offlineEvent.TLSPinnedFingerprint,
+				"observed_spki_sha256", offlineEvent.TLSObservedFingerprint,
+				"observed_cert_sha256", offlineEvent.TLSObservedCertFingerprint)
+			observability.CertificateChangedTotal.Inc()
+		} else {
+			slog.Info("device offline", "device_id", dev.ID, "ip", dev.IPAddress, "error", err)
+		}
 		observability.DeviceConnectionErrors.Inc()
 
-		offlineEvent := bus.DeviceStatusEvent{
-			DeviceID: dev.ID,
-			TenantID: dev.TenantID,
-			Status:   "offline",
-			LastSeen: time.Now().UTC().Format(time.RFC3339),
-		}
 		offlinePubErr := pub.PublishStatus(ctx, offlineEvent)
 		if offlinePubErr != nil {
 			slog.Warn("failed to publish offline event", "device_id", dev.ID, "error", offlinePubErr)
@@ -324,6 +376,9 @@ func pollDevice(
 			}
 		}
 
+		if offlineEvent.ErrorKind == bus.ErrorKindCertificateChanged {
+			return ErrCertificateChanged
+		}
 		return ErrDeviceOffline
 	}
 	broken := false
@@ -365,6 +420,11 @@ func pollDevice(
 		SerialNumber:    info.SerialNumber,
 		FirmwareVersion: info.FirmwareVersion,
 		LastSeen:        time.Now().UTC().Format(time.RFC3339),
+	}
+	if trust.Method == device.TrustFirstUse {
+		// This poll pinned the certificate. The API writes the audit entry.
+		onlineEvent.TLSNewPinFingerprint = trust.Fingerprint
+		onlineEvent.TLSNewPinCertFingerprint = trust.CertFingerprint
 	}
 
 	pubErr := pub.PublishStatus(ctx, onlineEvent)

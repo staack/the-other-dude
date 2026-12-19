@@ -55,7 +55,7 @@ def redact_config_details(action: str, details: dict[str, Any]) -> dict[str, Any
 async def log_action(
     db: AsyncSession,
     tenant_id: uuid.UUID,
-    user_id: uuid.UUID,
+    user_id: Optional[uuid.UUID],
     action: str,
     resource_type: Optional[str] = None,
     resource_id: Optional[str] = None,
@@ -108,7 +108,8 @@ async def log_action(
                 ),
                 {
                     "tenant_id": str(tenant_id),
-                    "user_id": str(user_id),
+                    # None for entries the system writes on its own account.
+                    "user_id": str(user_id) if user_id else None,
                     "action": action,
                     "resource_type": resource_type,
                     "resource_id": resource_id,

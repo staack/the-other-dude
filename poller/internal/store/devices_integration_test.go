@@ -191,6 +191,48 @@ func TestDeviceStore_UpdateSSHHostKey_PinsOnce_Integration(t *testing.T) {
 	assert.Equal(t, "SHA256:first", *dev.SSHHostKeyFingerprint)
 }
 
+// The RouterOS API certificate pin follows the same rule: recorded on first
+// use, never replaced by the poller.
+func TestDeviceStore_RecordTLSPin_PinsOnce_Integration(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	connStr, cleanup := testutil.SetupPostgres(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	id := testutil.InsertTestDevice(t, connStr, store.Device{
+		TenantID:             "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+		IPAddress:            "192.168.1.51",
+		APIPort:              8728,
+		APISSLPort:           8729,
+		EncryptedCredentials: []byte("dummy"),
+	})
+	ds, err := store.NewDeviceStore(ctx, connStr)
+	require.NoError(t, err)
+	defer ds.Close()
+
+	pin, err := ds.TLSPin(ctx, id)
+	require.NoError(t, err)
+	assert.Empty(t, pin, "a new device has no pin")
+
+	stored, err := ds.RecordTLSPin(ctx, id, "first")
+	require.NoError(t, err)
+	assert.Equal(t, "first", stored)
+
+	stored, err = ds.RecordTLSPin(ctx, id, "second")
+	require.NoError(t, err)
+	assert.Equal(t, "first", stored, "a different key must not replace the pin")
+
+	pin, err = ds.TLSPin(ctx, id)
+	require.NoError(t, err)
+	assert.Equal(t, "first", pin)
+
+	_, err = ds.RecordTLSPin(ctx, "00000000-0000-0000-0000-000000000000", "x")
+	require.Error(t, err, "pinning a device that does not exist must fail")
+}
+
 func TestMonitoringAliasOwnership(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs PostgreSQL")

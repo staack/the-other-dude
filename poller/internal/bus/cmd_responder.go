@@ -139,7 +139,7 @@ func (r *CmdResponder) handleRequest(msg *nats.Msg) {
 	}
 
 	// Connect to device with 10-second timeout
-	client, err := device.ConnectDevice(
+	client, _, err := device.ConnectDevice(
 		dev.IPAddress,
 		dev.APISSLPort,
 		dev.APIPort,
@@ -148,6 +148,7 @@ func (r *CmdResponder) handleRequest(msg *nats.Msg) {
 		10*time.Second,
 		caCertPEM,
 		dev.TLSMode,
+		device.DevicePins(r.store, dev.ID),
 	)
 	if err != nil {
 		slog.Info("device connection failed for command",

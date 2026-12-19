@@ -55,6 +55,7 @@ const (
 	ReasonTimeout           ProbeReason = "timeout"
 	ReasonTLSCipherMismatch ProbeReason = "tls_cipher_mismatch"
 	ReasonTLSCertUntrusted  ProbeReason = "tls_cert_untrusted"
+	ReasonTLSCertChanged    ProbeReason = "tls_cert_changed"
 	ReasonTLSOther          ProbeReason = "tls_error"
 	ReasonAuthFailed        ProbeReason = "auth_failed"
 	ReasonProtocolError     ProbeReason = "protocol_error"
@@ -76,6 +77,14 @@ type ProbeResult struct {
 	// it means "the device speaks the API in this mode", not "login was
 	// verified".  Empty when there is nothing to suggest.
 	SuggestedTLSMode string `json:"suggested_tls_mode,omitempty"`
+
+	// TLSFingerprint is the SHA-256 of the public key the device presented
+	// (hex), when the connection was identified by a pinned certificate. On a
+	// certificate change it is the key that was refused.
+	TLSFingerprint string `json:"tls_fingerprint,omitempty"`
+	// TLSCertFingerprint is the SHA-256 of that whole certificate, the value
+	// RouterOS prints as "fingerprint".
+	TLSCertFingerprint string `json:"tls_cert_fingerprint,omitempty"`
 
 	// Identity fields, populated only on success.
 	Identity  string `json:"identity,omitempty"`
@@ -101,6 +110,7 @@ func ProbeRouterOS(
 	timeout time.Duration,
 	caCertPEM []byte,
 	tlsMode string,
+	pins *Pins,
 ) ProbeResult {
 	started := time.Now()
 	res := ProbeResult{TLSMode: tlsMode}
@@ -128,7 +138,9 @@ func ProbeRouterOS(
 
 	// Stage 2 and 3: TLS negotiation and API login, via the exact function the
 	// poller uses. Succeeding here is what makes a green device pollable.
-	client, err := ConnectDevice(ip, sslPort, plainPort, username, password, timeout, caCertPEM, tlsMode)
+	client, trust, err := ConnectDevice(ip, sslPort, plainPort, username, password, timeout, caCertPEM, tlsMode, pins)
+	res.TLSFingerprint = trust.Fingerprint
+	res.TLSCertFingerprint = trust.CertFingerprint
 	if err != nil {
 		res.Stage, res.Reason, res.Message = classifyConnectError(err, ip, port, tlsMode)
 		res.Detail = err.Error()
@@ -212,7 +224,7 @@ func plainAPIAnswers(ip string, plainPort int, timeout time.Duration) bool {
 		return false
 	}
 	throwaway := "tod-probe-" + hex.EncodeToString(token)
-	client, err := ConnectDevice(ip, 0, plainPort, throwaway, throwaway, timeout, nil, "plain")
+	client, _, err := ConnectDevice(ip, 0, plainPort, throwaway, throwaway, timeout, nil, "plain", nil)
 	if err == nil {
 		// An API that accepts anything still proves the port.
 		CloseDevice(client)
@@ -286,6 +298,20 @@ func classifyTCPError(err error, ip string, port int, portLabel string) (ProbeRe
 // classifyConnectError maps a ConnectDevice failure to a stage, a reason, and a
 // message that names both the cause and the remedy.
 func classifyConnectError(err error, ip string, port int, tlsMode string) (ProbeStage, ProbeReason, string) {
+	// A changed pinned certificate is decided by type, before any text
+	// matching: its message must never be read as a login or trust failure.
+	var changed *CertChangedError
+	if errors.As(err, &changed) {
+		return StageTLS, ReasonTLSCertChanged, fmt.Sprintf(
+			"%s:%d presented a different certificate than the one pinned for this device, so no login was sent. "+
+				"If the certificate was replaced on purpose, compare the fingerprint on the router and accept "+
+				"the new certificate on the device page.", ip, port)
+	}
+	if errors.Is(err, ErrPinUnavailable) {
+		return StageTLS, ReasonUnknown, fmt.Sprintf(
+			"The pinned certificate for %s:%d could not be read, so no login was sent. Retry shortly.", ip, port)
+	}
+
 	s := strings.ToLower(err.Error())
 
 	// Anonymous-DH: the defect this probe was written for. RouterOS with

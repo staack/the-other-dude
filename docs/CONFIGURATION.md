@@ -202,8 +202,8 @@ The firmware pre-upgrade backup remains mandatory.
 
 ### Quick Add connection mode
 
-- **TLS (automatic)** tries to verify the certificate when supplied with a usable CA. If that fails or no CA is supplied, it connects over TLS without authenticating the router. Routine polling loads the tenant CA only for CA Verified devices, so automatic mode normally skips verification.
-- **TLS (skip certificate verification)** uses unverified TLS immediately. Both TLS choices encrypt traffic and neither retries credentials over plain API.
+- **TLS (automatic)** pins the router's certificate on first use. The first successful login records the SHA-256 of the certificate's public key on the device. Every later connection (polling, commands, connection tests, certificate deployment) must present the same key before any credentials are sent. If the key differs, no login is sent, the device shows **certificate changed**, a critical alert is raised and polling stops until an operator compares the fingerprint and chooses **Accept new certificate** on the device page. Pinning cannot protect the very first connection, and an existing device is pinned by its first poll after upgrading. A certificate that a supplied CA verifies needs no pin.
+- **TLS (skip certificate verification)** uses unverified TLS immediately and pins nothing. It sends the device's credentials to whatever answers on its address, so use it only where that is acceptable. Both TLS choices encrypt traffic and neither retries credentials over plain API.
 - **Plain API (unencrypted)** sends credentials and commands in cleartext. It requires an explicit choice, such as selecting Plain in the adoption wizard. A failed TLS probe can suggest Plain after a separate check with disposable credentials. It does not switch the device automatically.
 
 Check the saved mode on the device detail page. Choosing Plain-Text there requires confirmation. To stop using plain API, switch to a TLS mode. Use **CA Verified** (`portal_ca`) with a provisioned certificate to require verification. It fails if the CA is missing or verification fails.
