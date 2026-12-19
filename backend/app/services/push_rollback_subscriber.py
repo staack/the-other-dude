@@ -58,14 +58,15 @@ async def handle_push_rollback(event: dict) -> None:
                 db_session=session,
             )
             await session.commit()
-        logger.info(
-            "Auto-rollback result for device %s: %s",
-            device_id,
-            result.get("status"),
-        )
-    except Exception as e:
-        logger.error("Auto-rollback failed for device %s: %s", device_id, e)
-        await _create_push_alert(device_id, tenant_id, "template (auto-rollback failed)")
+        if result.get("status") == "committed":
+            logger.info("Auto-rollback committed for device %s", device_id)
+            return
+        logger.warning("Auto-rollback did not commit for device %s", device_id)
+    except Exception as exc:
+        logger.error("Auto-rollback failed for device %s (%s)", device_id, type(exc).__name__)
+
+    # Keep the alert write outside the restore catch. Its failure must reach the callback.
+    await _create_push_alert(device_id, tenant_id, "template (auto-rollback failed)")
 
 
 async def handle_push_alert(event: dict) -> None:
