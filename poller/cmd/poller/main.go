@@ -291,6 +291,10 @@ func main() {
 		baseBackoff,
 		maxBackoff,
 	)
+	if cfg.RouterOSReuseConnections {
+		scheduler.EnableRouterOSConnectionReuse()
+		slog.Info("RouterOS connection reuse enabled")
+	}
 
 	// -----------------------------------------------------------------------
 	// Initialize SNMP components (profile cache, collector)

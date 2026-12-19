@@ -30,12 +30,19 @@ func NewRouterOSCollector(
 		credentialCache: credentialCache,
 		connTimeout:     connTimeout,
 		cmdTimeout:      cmdTimeout,
-		sessions:        newSessionKeeper(),
 	}
 }
 
-// Collect performs one RouterOS poll cycle. The API connection of a successful
-// poll is kept for the next one; all other logic remains in worker.go.
+// EnableConnectionReuse makes the collector keep the API connection of a
+// successful poll for the next one (TOD-PERF-014). Without it, every poll
+// dials, logs in and closes as before. Call it before polling starts.
+func (c *RouterOSCollector) EnableConnectionReuse() {
+	c.sessions = newSessionKeeper()
+}
+
+// Collect performs one RouterOS poll cycle. With connection reuse enabled, the
+// API connection of a successful poll is kept for the next one; all other
+// logic remains in worker.go.
 func (c *RouterOSCollector) Collect(ctx context.Context, dev store.Device, pub *bus.Publisher) error {
 	return pollDevice(ctx, dev, pub, c.credentialCache, c.connTimeout, c.cmdTimeout, c.sessions)
 }

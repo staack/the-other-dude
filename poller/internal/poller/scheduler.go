@@ -106,6 +106,14 @@ func NewScheduler(
 	return s
 }
 
+// EnableRouterOSConnectionReuse turns on connection reuse in the built-in
+// RouterOS collector. Call it before Run.
+func (s *Scheduler) EnableRouterOSConnectionReuse() {
+	if c, ok := s.collectors["routeros"].(*RouterOSCollector); ok {
+		c.EnableConnectionReuse()
+	}
+}
+
 // RegisterCollector adds a named Collector to the scheduler's dispatch map.
 // This allows external packages (e.g., SNMP) to register collectors without
 // modifying NewScheduler's parameter list.

@@ -112,6 +112,11 @@ type Config struct {
 	// CredentialCacheSize is the number of decrypted credentials kept in memory.
 	// Size it above the number of distinct device and profile credentials.
 	CredentialCacheSize int
+
+	// RouterOSReuseConnections keeps one authenticated RouterOS API connection
+	// per device between polls instead of dialling and logging in every
+	// interval. Off by default until it has run against real fleets.
+	RouterOSReuseConnections bool
 }
 
 // knownInsecureEncryptionKey is the base64-encoded dev default encryption key.
@@ -147,6 +152,7 @@ func Load() (*Config, error) {
 		ConfigBackupMaxConcurrent:         getEnvInt("CONFIG_BACKUP_MAX_CONCURRENT", 10),
 		ConfigBackupCommandTimeoutSeconds: getEnvInt("CONFIG_BACKUP_COMMAND_TIMEOUT", 60),
 		CredentialCacheSize:               getEnvInt("CREDENTIAL_CACHE_SIZE", 16384),
+		RouterOSReuseConnections:          getEnvBool("ROUTEROS_REUSE_CONNECTIONS", false),
 	}
 
 	if cfg.DatabaseURL == "" {
@@ -229,6 +235,20 @@ func getEnv(key, defaultValue string) string {
 		return val
 	}
 	return defaultValue
+}
+
+// getEnvBool returns the boolean value of an environment variable, or the
+// defaultValue if not set or not a value strconv.ParseBool accepts.
+func getEnvBool(key string, defaultValue bool) bool {
+	val := os.Getenv(key)
+	if val == "" {
+		return defaultValue
+	}
+	b, err := strconv.ParseBool(val)
+	if err != nil {
+		return defaultValue
+	}
+	return b
 }
 
 // getEnvInt returns the integer value of an environment variable, or the defaultValue if not set or invalid.
