@@ -59,7 +59,7 @@ async def _check_tenant_access(
 
 def _require_operator(current_user: CurrentUser) -> None:
     """Raise 403 if user does not have at least operator role."""
-    allowed = {"super_admin", "admin", "operator"}
+    allowed = {"super_admin", "tenant_admin", "admin", "operator"}
     if current_user.role not in allowed:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
