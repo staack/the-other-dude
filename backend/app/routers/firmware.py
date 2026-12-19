@@ -8,11 +8,10 @@ Global routes under /api/firmware/* for version listing and admin actions.
 import asyncio
 import logging
 import uuid
-from datetime import datetime
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -303,7 +302,7 @@ class UpgradeRequest(BaseModel):
     architecture: str
     channel: str = "stable"
     confirmed_major_upgrade: bool = False
-    scheduled_at: Optional[str] = None  # ISO datetime or None for immediate
+    scheduled_at: AwareDatetime | None = None  # ISO datetime or None for immediate
 
 
 class MassUpgradeRequest(BaseModel):
@@ -312,7 +311,7 @@ class MassUpgradeRequest(BaseModel):
     target_version: str
     channel: str = "stable"
     confirmed_major_upgrade: bool = False
-    scheduled_at: Optional[str] = None
+    scheduled_at: AwareDatetime | None = None
 
 
 @router.post(
@@ -370,7 +369,7 @@ async def start_firmware_upgrade(
     if body.scheduled_at:
         from app.services.upgrade_service import schedule_upgrade
 
-        schedule_upgrade(job_id, datetime.fromisoformat(body.scheduled_at))
+        schedule_upgrade(job_id, body.scheduled_at)
     else:
         from app.services.upgrade_service import start_upgrade
 
@@ -455,7 +454,7 @@ async def start_mass_firmware_upgrade(
     if body.scheduled_at:
         from app.services.upgrade_service import schedule_mass_upgrade
 
-        schedule_mass_upgrade(rollout_group_id, datetime.fromisoformat(body.scheduled_at))
+        schedule_mass_upgrade(rollout_group_id, body.scheduled_at)
     else:
         from app.services.upgrade_service import start_mass_upgrade
 
