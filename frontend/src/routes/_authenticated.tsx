@@ -44,17 +44,21 @@ function AuthenticatedLayout() {
   const fleet = useMemo(() => {
     const key = ['fleet-summary', isSuperAdmin ? 'all' : (effectiveTenantId ?? '')]
     const pending = new Map<string, { status: string; last_seen: string }>()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let metrics = false
-    let refreshing = false
-    let dirty = false
+    // Mutable batch state lives in one object so callbacks never reassign
+    // variables captured at render time.
+    const st: {
+      timer: ReturnType<typeof setTimeout> | undefined
+      metrics: boolean
+      refreshing: boolean
+      dirty: boolean
+    } = { timer: undefined, metrics: false, refreshing: false, dirty: false }
 
     function schedule() {
-      if (timer === undefined) timer = setTimeout(flush, 1000)
+      if (st.timer === undefined) st.timer = setTimeout(flush, 1000)
     }
 
     function flush() {
-      timer = undefined
+      st.timer = undefined
       if (pending.size) {
         const updates = new Map(pending)
         pending.clear()
@@ -71,15 +75,15 @@ function AuthenticatedLayout() {
       }
 
       // Keep a trailing refresh for events received while the last one ran.
-      if (refreshing || !dirty) return
-      refreshing = true
-      dirty = false
-      const keys = metrics ? ['fleet-summary', 'fleet-devices'] : ['fleet-devices']
-      metrics = false
+      if (st.refreshing || !st.dirty) return
+      st.refreshing = true
+      st.dirty = false
+      const keys = st.metrics ? ['fleet-summary', 'fleet-devices'] : ['fleet-devices']
+      st.metrics = false
       void Promise.all(keys.map((name) => queryClient.invalidateQueries({ queryKey: [name] })))
         .finally(() => {
-          refreshing = false
-          if (dirty) schedule()
+          st.refreshing = false
+          if (st.dirty) schedule()
         })
     }
 
@@ -88,16 +92,17 @@ function AuthenticatedLayout() {
         if (update) {
           pending.set(update.device_id, { status: update.status, last_seen: new Date().toISOString() })
         } else {
-          metrics = true
+          st.metrics = true
         }
-        dirty = true
+        st.dirty = true
         schedule()
       },
       cancel() {
-        clearTimeout(timer)
-        timer = undefined
+        clearTimeout(st.timer)
+        st.timer = undefined
         pending.clear()
-        metrics = dirty = false
+        st.metrics = false
+        st.dirty = false
       },
     }
   }, [queryClient, effectiveTenantId, isSuperAdmin, user?.id])
