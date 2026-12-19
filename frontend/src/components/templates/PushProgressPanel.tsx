@@ -6,7 +6,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle, XCircle, AlertTriangle, Loader2, Clock } from 'lucide-react'
-import { templatesApi } from '@/lib/templatesApi'
+import { templatesApi, type PushJob } from '@/lib/templatesApi'
 import { cn } from '@/lib/utils'
 import { formatDateTime } from '@/lib/utils'
 import { DeviceLink } from '@/components/ui/device-link'
@@ -25,7 +25,12 @@ const STATUS_CONFIG: Record<string, { icon: typeof Clock; color: string; label: 
   failed: { icon: XCircle, color: 'text-error', label: 'Failed' },
 }
 
-const TERMINAL_STATUSES = new Set(['committed', 'reverted', 'failed'])
+function rolloutStopped(jobs: PushJob[]): boolean {
+  // A sequential rollout stops on the first failure, leaving later rows pending.
+  if (!jobs.length || jobs.some((job) => job.status === 'pushing')) return false
+  return jobs.some((job) => job.status === 'failed' || job.status === 'reverted') ||
+    jobs.every((job) => job.status === 'committed')
+}
 
 export function PushProgressPanel({ tenantId, rolloutId, onClose }: PushProgressPanelProps) {
   const { data } = useQuery({
@@ -33,8 +38,7 @@ export function PushProgressPanel({ tenantId, rolloutId, onClose }: PushProgress
     queryFn: () => templatesApi.pushStatus(tenantId, rolloutId),
     refetchInterval: (query) => {
       const jobs = query.state.data?.jobs ?? []
-      const allTerminal = jobs.length > 0 && jobs.every((j) => TERMINAL_STATUSES.has(j.status))
-      return allTerminal ? false : 3000
+      return rolloutStopped(jobs) ? false : 3000
     },
   })
 
@@ -44,7 +48,7 @@ export function PushProgressPanel({ tenantId, rolloutId, onClose }: PushProgress
   const failed = jobs.filter((j) => j.status === 'failed').length
   const reverted = jobs.filter((j) => j.status === 'reverted').length
   const pending = jobs.filter((j) => j.status === 'pending').length
-  const allDone = jobs.length > 0 && jobs.every((j) => TERMINAL_STATUSES.has(j.status))
+  const stopped = rolloutStopped(jobs)
   const hasFailed = failed > 0 || reverted > 0
 
   // Progress percentage
@@ -73,20 +77,20 @@ export function PushProgressPanel({ tenantId, rolloutId, onClose }: PushProgress
       </div>
 
       {/* Status message */}
-      {allDone && !hasFailed && (
+      {stopped && !hasFailed && (
         <div className="text-xs text-success bg-success/10 rounded-lg px-3 py-2">
           Push complete -- all {committed} devices configured successfully
         </div>
       )}
 
-      {allDone && hasFailed && pending > 0 && (
+      {stopped && hasFailed && pending > 0 && (
         <div className="text-xs text-warning bg-warning/10 rounded-lg px-3 py-2">
           Push paused -- {failed + reverted} device(s) failed/reverted.{' '}
           {pending} device(s) remain pending.
         </div>
       )}
 
-      {allDone && hasFailed && pending === 0 && (
+      {stopped && hasFailed && pending === 0 && (
         <div className="text-xs text-error bg-error/10 rounded-lg px-3 py-2">
           Push complete with errors -- {failed} failed, {reverted} reverted out of {total} devices.
         </div>
@@ -129,7 +133,7 @@ export function PushProgressPanel({ tenantId, rolloutId, onClose }: PushProgress
         })}
       </div>
 
-      {allDone && (
+      {stopped && (
         <div className="flex justify-end pt-2">
           <button
             onClick={onClose}
