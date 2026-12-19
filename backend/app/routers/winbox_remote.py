@@ -804,6 +804,10 @@ async def winbox_remote_ws_proxy(
         await websocket.close(code=4001, reason="Invalid token payload")
         return
 
+    if role not in ("operator", "tenant_admin", "super_admin"):
+        await websocket.close(code=4003, reason="Operator role required")
+        return
+
     # Tenant access check
     if role != "super_admin":
         if user_tenant_str != str(tenant_id):

@@ -354,8 +354,10 @@ async def login(
     Anti-enumeration: dummy verify_password for unknown users preserves timing.
     Rate limited to 5 requests per minute per IP.
     """
-    # Look up user by email (case-insensitive)
-    result = await db.execute(select(User).where(User.email == body.email.lower()))
+    # Serialize legacy token issuance with account changes, just like SRP verify.
+    result = await db.execute(
+        select(User).where(User.email == body.email.lower()).with_for_update()
+    )
     user = result.scalar_one_or_none()
 
     # Generic error — do not reveal whether email exists (no user enumeration)

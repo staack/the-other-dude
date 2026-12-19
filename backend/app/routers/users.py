@@ -22,7 +22,7 @@ from app.middleware.tenant_context import CurrentUser
 from app.models.tenant import Tenant
 from app.models.user import User
 from app.schemas.user import UserCreate, UserResponse, UserUpdate
-from app.services.auth import hash_password
+from app.services.auth import get_redis, hash_password, revoke_user_tokens
 
 router = APIRouter(prefix="/tenants", tags=["users"])
 
@@ -160,7 +160,9 @@ async def update_user(
     """
     await _check_tenant_access(tenant_id, current_user, db)
 
-    result = await db.execute(select(User).where(User.id == user_id, User.tenant_id == tenant_id))
+    result = await db.execute(
+        select(User).where(User.id == user_id, User.tenant_id == tenant_id).with_for_update()
+    )
     user = result.scalar_one_or_none()
 
     if not user:
@@ -169,6 +171,7 @@ async def update_user(
             detail="User not found",
         )
 
+    prior = (user.role, user.is_active)
     if data.name is not None:
         user.name = data.name
 
@@ -178,6 +181,8 @@ async def update_user(
     if data.is_active is not None:
         user.is_active = data.is_active
 
+    if prior != (user.role, user.is_active):
+        await revoke_user_tokens(await get_redis(), str(user.id))
     await db.commit()
     await db.refresh(user)
 
@@ -220,4 +225,6 @@ async def deactivate_user(
         )
 
     user.is_active = False
+    await db.flush()  # Hold the row lock through revocation, as on the PUT path.
+    await revoke_user_tokens(await get_redis(), str(user.id))
     await db.commit()
