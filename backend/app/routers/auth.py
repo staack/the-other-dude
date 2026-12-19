@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Optional
 
 import redis.asyncio as aioredis
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Response, status
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -987,6 +987,14 @@ async def _send_reset_email(email: str, token: str) -> None:
     await send_email(email, "TOD — Password Reset", html, plain, smtp_config)
 
 
+async def _deliver_reset_email(email: str, token: str) -> None:
+    """Best-effort delivery after the response, so latency does not reveal an account."""
+    try:
+        await _send_reset_email(email, token)
+    except Exception as e:
+        logger.warning("Password reset delivery failed (%s)", type(e).__name__)
+
+
 @router.post(
     "/forgot-password",
     response_model=MessageResponse,
@@ -996,6 +1004,7 @@ async def _send_reset_email(email: str, token: str) -> None:
 async def forgot_password(
     request: StarletteRequest,
     body: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_admin_db),
 ) -> MessageResponse:
     """Send a password reset link if the email exists.
@@ -1021,6 +1030,14 @@ async def forgot_password(
     # Insert token record (using raw SQL to avoid importing the model globally)
     from sqlalchemy import text
 
+    # Only the newest link stays usable. The account row is locked above.
+    await db.execute(
+        text(
+            "UPDATE password_reset_tokens SET used_at = now() "
+            "WHERE user_id = :user_id AND used_at IS NULL"
+        ),
+        {"user_id": user.id},
+    )
     await db.execute(
         text(
             "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) "
@@ -1030,11 +1047,7 @@ async def forgot_password(
     )
     await db.commit()
 
-    # Send email (best-effort)
-    try:
-        await _send_reset_email(user.email, raw_token)
-    except Exception as e:
-        logger.warning("Password reset delivery failed (%s)", type(e).__name__)
+    background_tasks.add_task(_deliver_reset_email, user.email, raw_token)
 
     return MessageResponse(message=generic_msg)
 

@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
+from starlette.background import BackgroundTasks
 from starlette.requests import Request
 
 from app.routers import auth
@@ -29,7 +30,11 @@ async def test_reset_failure_omits_address_and_token(monkeypatch, caplog):
     request = Request(
         {"type": "http", "method": "POST", "path": "/api/auth/forgot-password", "headers": []}
     )
-    await auth.forgot_password(request, auth.ForgotPasswordRequest(email=address), db)
+    tasks = BackgroundTasks()
+    await auth.forgot_password(request, auth.ForgotPasswordRequest(email=address), tasks, db)
+    # Delivery runs after the response; nothing has been attempted or logged yet.
+    assert "RuntimeError" not in caplog.text
+    await tasks()
     assert "RuntimeError" in caplog.text
     assert address not in caplog.text and "provider echoed" not in caplog.text
 
