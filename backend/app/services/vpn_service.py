@@ -217,7 +217,7 @@ async def sync_wireguard_config() -> None:
     Writes atomically via temp file + rename.
     """
     from app.database import AdminAsyncSessionLocal
-    from sqlalchemy import text as sa_text
+    from sqlalchemy import bindparam, text as sa_text
 
     async with AdminAsyncSessionLocal() as admin_db:
         # Acquire advisory lock (released when this session closes)
@@ -247,31 +247,42 @@ async def sync_wireguard_config() -> None:
             key_bytes = settings.get_encryption_key_bytes()
             total_peers = 0
 
-            for config in configs:
-                peers_result = await admin_db.execute(
-                    select(VpnPeer).where(
-                        VpnPeer.tenant_id == config.tenant_id,
-                        VpnPeer.is_enabled.is_(True),
-                    )
+            peers_by_tenant = {}
+            aliases = {}
+            if configs:
+                tenants = [config.tenant_id for config in configs]
+                rows = await admin_db.execute(
+                    select(
+                        VpnPeer.tenant_id, VpnPeer.id, VpnPeer.assigned_ip,
+                        VpnPeer.additional_allowed_ips, VpnPeer.peer_public_key,
+                        VpnPeer.preshared_key,
+                    ).where(VpnPeer.tenant_id.in_(tenants), VpnPeer.is_enabled.is_(True))
                 )
-                peers = peers_result.scalars().all()
+                for peer in rows:
+                    peers_by_tenant.setdefault(peer.tenant_id, []).append(peer)
 
+                networks = {c.tenant_id: ipaddress.ip_network(c.subnet) for c in configs}
+                rows = await admin_db.execute(
+                    sa_text(
+                        "SELECT tenant_id, peer_id, alias FROM vpn_targets "
+                        "WHERE tenant_id IN :tenants ORDER BY alias"
+                    ).bindparams(bindparam("tenants", expanding=True)),
+                    {"tenants": tenants},
+                )
+                for tenant, owner, alias in rows:
+                    if ipaddress.IPv4Address(alias) in networks[tenant]:
+                        aliases.setdefault((tenant, owner), []).append(f"{alias}/32")
+
+            for config in configs:
+                peers = peers_by_tenant.get(config.tenant_id, [])
                 if peers:
                     lines.append(f"# --- Tenant: {config.tenant_id} ({config.subnet}) ---")
 
-                aliases = {}
-                rows = await admin_db.execute(
-                    sa_text(
-                        "SELECT peer_id,alias FROM vpn_targets WHERE tenant_id=:tenant ORDER BY alias"
-                    ),
-                    {"tenant": config.tenant_id},
-                )
-                for owner, alias in rows:
-                    if ipaddress.IPv4Address(alias) in ipaddress.ip_network(config.subnet):
-                        aliases.setdefault(owner, []).append(f"{alias}/32")
                 for peer in peers:
                     peer_ip = peer.assigned_ip.split("/")[0]
-                    allowed_ips = [f"{peer_ip}/32", *aliases.get(peer.id, [])]
+                    allowed_ips = [
+                        f"{peer_ip}/32", *aliases.get((config.tenant_id, peer.id), [])
+                    ]
                     try:
                         allowed_ips.extend(
                             _approved_peer_routes(peer.additional_allowed_ips, config.tenant_id)
