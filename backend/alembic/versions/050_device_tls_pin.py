@@ -33,8 +33,6 @@ down_revision = "049"
 branch_labels = None
 depends_on = None
 
-_PIN_COLUMNS = "tls_pin_fingerprint, tls_pin_first_seen"
-
 
 def upgrade() -> None:
     op.execute(
@@ -45,11 +43,13 @@ def upgrade() -> None:
         "ADD COLUMN tls_observed_cert_fingerprint TEXT, "
         "ADD COLUMN tls_cert_changed_at TIMESTAMPTZ"
     )
-    op.execute(f"GRANT UPDATE ({_PIN_COLUMNS}) ON devices TO poller_user")
+    op.execute("GRANT UPDATE (tls_pin_fingerprint, tls_pin_first_seen) ON devices TO poller_user")
 
 
 def downgrade() -> None:
-    op.execute(f"REVOKE UPDATE ({_PIN_COLUMNS}) ON devices FROM poller_user")
+    op.execute(
+        "REVOKE UPDATE (tls_pin_fingerprint, tls_pin_first_seen) ON devices FROM poller_user"
+    )
     op.execute(
         "ALTER TABLE devices "
         "DROP COLUMN tls_cert_changed_at, "

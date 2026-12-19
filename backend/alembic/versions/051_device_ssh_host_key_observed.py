@@ -33,8 +33,6 @@ down_revision = "050"
 branch_labels = None
 depends_on = None
 
-_OBSERVED_COLUMNS = "ssh_host_key_observed_fingerprint, ssh_host_key_changed_at"
-
 
 def upgrade() -> None:
     op.execute(
@@ -42,11 +40,17 @@ def upgrade() -> None:
         "ADD COLUMN ssh_host_key_observed_fingerprint TEXT, "
         "ADD COLUMN ssh_host_key_changed_at TIMESTAMPTZ"
     )
-    op.execute(f"GRANT UPDATE ({_OBSERVED_COLUMNS}) ON devices TO poller_user")
+    op.execute(
+        "GRANT UPDATE (ssh_host_key_observed_fingerprint, ssh_host_key_changed_at) "
+        "ON devices TO poller_user"
+    )
 
 
 def downgrade() -> None:
-    op.execute(f"REVOKE UPDATE ({_OBSERVED_COLUMNS}) ON devices FROM poller_user")
+    op.execute(
+        "REVOKE UPDATE (ssh_host_key_observed_fingerprint, ssh_host_key_changed_at) "
+        "ON devices FROM poller_user"
+    )
     op.execute(
         "ALTER TABLE devices "
         "DROP COLUMN ssh_host_key_changed_at, "
