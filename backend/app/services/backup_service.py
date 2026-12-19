@@ -303,18 +303,10 @@ async def run_backup(
     try:
         from sqlalchemy import select
 
-        if should_close:
-            # Admin session doesn't have RLS context — query directly.
-            result = await session.execute(
-                select(Device).where(
-                    Device.id == device_id,  # type: ignore[arg-type]
-                    Device.tenant_id == tenant_id,  # type: ignore[arg-type]
-                )
-            )
-        else:
-            result = await session.execute(
-                select(Device).where(Device.id == device_id)  # type: ignore[arg-type]
-            )
+        # Subscribers can supply a BYPASSRLS session too.
+        result = await session.execute(
+            select(Device).where(Device.id == device_id, Device.tenant_id == tenant_id)
+        )
 
         device = result.scalar_one_or_none()
         if device is None:

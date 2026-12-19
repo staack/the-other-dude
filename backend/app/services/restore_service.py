@@ -123,7 +123,7 @@ async def restore_config(
     from sqlalchemy import select
 
     result = await db_session.execute(
-        select(Device).where(Device.id == device_id)  # type: ignore[arg-type]
+        select(Device).where(Device.id == device_id, Device.tenant_id == tenant_id)
     )
     device = result.scalar_one_or_none()
     if device is None:

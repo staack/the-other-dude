@@ -98,14 +98,21 @@ async def handle_config_snapshot(msg) -> None:
         collected_at = datetime.now(timezone.utc)
 
     async with AdminAsyncSessionLocal() as session:
+        if not await session.scalar(
+            text("SELECT 1 FROM devices WHERE id = :device AND tenant_id = :tenant"),
+            {"device": device_id, "tenant": tenant_id},
+        ):
+            logger.warning("Discarding snapshot without a matching device owner")
+            await msg.ack()
+            return
         # --- Dedup check ---
         result = await session.execute(
             text(
                 "SELECT sha256_hash FROM router_config_snapshots "
-                "WHERE device_id = CAST(:device_id AS uuid) "
+                "WHERE device_id = CAST(:device_id AS uuid) AND tenant_id = CAST(:tenant_id AS uuid) "
                 "ORDER BY collected_at DESC LIMIT 1"
             ),
-            {"device_id": device_id},
+            {"device_id": device_id, "tenant_id": tenant_id},
         )
         latest_hash = result.scalar_one_or_none()
 
