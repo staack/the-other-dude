@@ -57,6 +57,9 @@ services:
       ENVIRONMENT: production
       LOG_LEVEL: info
       GUNICORN_WORKERS: "2"
+      # Hops whose X-Forwarded-For entry the API may believe. Add your HTTPS
+      # reverse proxy after the bundled frontend, comma separated.
+      FORWARDED_ALLOW_IPS: "${TOD_TRUSTED_PROXIES:-172.30.250.10}"
       WIREGUARD_CONFIG_PATH: /data/wireguard
       WIREGUARD_GATEWAY: wireguard
       WINBOX_WORKER_TOKEN: ${WINBOX_WORKER_TOKEN:?WINBOX_WORKER_TOKEN is missing; run python3 scripts/upgrade_env.py}
@@ -74,7 +77,7 @@ services:
         exec su -s /bin/sh appuser -c 'gunicorn app.main:app --config gunicorn.conf.py'
       "
     ports:
-      - "8001:8000"
+      - "127.0.0.1:8001:8000"
     volumes:
       - ./docker-data/ssh-trust:/etc/tod/ssh-trust:ro
       - bao_api:/run/tod-transit:ro
@@ -227,4 +230,5 @@ services:
           memory: 64M
     restart: unless-stopped
     networks:
-      - tod
+      tod:
+        ipv4_address: 172.30.250.10

@@ -259,6 +259,9 @@ volumes:
 networks:
   tod:
     driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.250.0/24
   tod_remote_worker:
     driver: bridge
     internal: true
