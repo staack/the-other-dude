@@ -335,10 +335,11 @@ async def scan_devices(
     if not current_user.is_super_admin and current_user.tenant_id != tenant_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
-    discovered = await scan_subnet(data.cidr)
     import ipaddress
 
     network = ipaddress.ip_network(data.cidr, strict=False)
+    await device_service.require_allowed_network(db, tenant_id, network)
+    discovered = await scan_subnet(data.cidr)
     total_scanned = (
         network.num_addresses - 2 if network.num_addresses > 2 else network.num_addresses
     )

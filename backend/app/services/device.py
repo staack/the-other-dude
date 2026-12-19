@@ -499,6 +499,70 @@ async def _require_snmp_profile(db: AsyncSession, tenant_id: uuid.UUID, profile_
         raise HTTPException(status_code=404, detail="SNMP profile not found")
 
 
+async def _tunnel_subnet(db: AsyncSession, tenant_id: uuid.UUID):
+    """Return this organization's enabled WireGuard subnet, or None."""
+    import ipaddress
+
+    subnet = await db.scalar(
+        text("SELECT subnet FROM vpn_config WHERE tenant_id=:t AND is_enabled"),
+        {"t": tenant_id},
+    )
+    return ipaddress.ip_network(subnet, strict=False) if subnet else None
+
+
+def _denied_device_networks() -> list:
+    """Operator deny list for service and management ranges (comma-separated CIDRs)."""
+    import ipaddress
+    import os
+
+    raw = os.environ.get("TOD_DEVICE_DENY_CIDRS", "")
+    items = [item.strip() for item in raw.split(",")]
+    return [ipaddress.ip_network(item, strict=False) for item in items if item]
+
+
+async def require_allowed_network(db: AsyncSession, tenant_id: uuid.UUID, network) -> None:
+    """A destination must be routable and must not belong to another organization.
+
+    TOD's tunnel range is shared by every tenant and the poller can reach all of
+    it, so an address inside it is accepted only within the caller's own subnet.
+    """
+    import ipaddress
+
+    from fastapi import HTTPException
+
+    tunnel_space = ipaddress.ip_network("10.10.0.0/16")
+    mapped = getattr(network.network_address, "ipv4_mapped", None)
+    if mapped is not None:
+        network = ipaddress.ip_network(f"{mapped}/{max(network.prefixlen - 96, 0)}", strict=False)
+    first = network.network_address
+    if first.is_loopback or first.is_link_local or first.is_unspecified or first.is_multicast:
+        raise HTTPException(422, "Device address is not a routable unicast address")
+    if network.version == 4 and network.overlaps(tunnel_space):
+        own = await _tunnel_subnet(db, tenant_id)
+        if own is None or not network.subnet_of(own):
+            raise HTTPException(403, "Tunnel address outside this organization")
+    for denied in _denied_device_networks():
+        if network.version == denied.version and network.overlaps(denied):
+            raise HTTPException(403, "Address is reserved by the TOD operator")
+
+
+async def require_allowed_address(db: AsyncSession, tenant_id: uuid.UUID, address: str) -> None:
+    """Accept only literal IP addresses that pass require_allowed_network.
+
+    Names are refused because the poller would resolve them inside the service
+    network, where short names such as the database host exist.
+    """
+    import ipaddress
+
+    from fastapi import HTTPException
+
+    try:
+        ip = ipaddress.ip_address(address.strip())
+    except ValueError:
+        raise HTTPException(422, "Device address must be an IP address") from None
+    await require_allowed_network(db, tenant_id, ipaddress.ip_network(ip))
+
+
 async def create_device(
     db: AsyncSession,
     tenant_id: uuid.UUID,
@@ -514,6 +578,7 @@ async def create_device(
     """
     is_snmp = data.device_type == "snmp"
 
+    await require_allowed_address(db, tenant_id, data.ip_address)
     if data.credential_profile_id is not None:
         await _require_credential_profile(db, tenant_id, data.credential_profile_id)
     if data.snmp_profile_id is not None:
@@ -734,6 +799,8 @@ async def update_device(
             text("SELECT 1 FROM vpn_targets WHERE device_id=:d"), {"d": device_id}
         ):
             raise HTTPException(409, "Remove the VPN monitoring enrollment before changing address")
+        if device.ip_address != data.ip_address:
+            await require_allowed_address(db, tenant_id, data.ip_address)
         device.ip_address = data.ip_address
     if data.api_port is not None:
         device.api_port = data.api_port
@@ -909,6 +976,7 @@ async def bulk_add_with_profile(
     for entry in data.devices:
         try:
             hostname = initial_hostname(entry.hostname, None, entry.ip_address)
+            await require_allowed_address(db, tenant_id, entry.ip_address)
 
             # Check for duplicate IP in tenant
             dup_check = await db.execute(
