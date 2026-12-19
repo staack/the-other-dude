@@ -136,7 +136,7 @@ func ConnectDevice(ip string, sslPort, plainPort int, username, password string,
 		return connectPinned(sslAddr, username, password, timeout, pins)
 
 	case "insecure":
-		insecureTLS := &tls.Config{InsecureSkipVerify: true} //nolint:gosec // explicit operator opt-out
+		insecureTLS := &tls.Config{InsecureSkipVerify: true} //nolint:gosec // #nosec G402 -- explicit operator opt-out
 		insecureTLS.MinVersion = tls.VersionTLS12
 		slog.Debug("connecting to RouterOS device (insecure TLS)", "address", sslAddr)
 		client, err := dialAndLogin(sslAddr, username, password, insecureTLS, timeout)
@@ -164,7 +164,7 @@ func connectPinned(sslAddr, username, password string, timeout time.Duration, pi
 	var refused error
 	// Chain verification is off because nothing can verify a self-signed
 	// router; VerifyConnection below is the check that replaces it.
-	pinnedTLS := &tls.Config{InsecureSkipVerify: true} //nolint:gosec // identity is checked in VerifyConnection
+	pinnedTLS := &tls.Config{InsecureSkipVerify: true} //nolint:gosec // #nosec G402 -- identity is checked in VerifyConnection
 	pinnedTLS.MinVersion = tls.VersionTLS12
 	pinnedTLS.VerifyConnection = func(cs tls.ConnectionState) error {
 		if len(cs.PeerCertificates) == 0 {
