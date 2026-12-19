@@ -5,9 +5,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -25,6 +27,8 @@ const (
 	ErrTimeout SSHErrorKind = "timeout"
 	// ErrTruncatedOutput indicates the command timed out mid-stream, producing partial output.
 	ErrTruncatedOutput SSHErrorKind = "truncated_output"
+	// ErrOutputTooLarge indicates the device sent more output than the poller keeps.
+	ErrOutputTooLarge SSHErrorKind = "output_too_large"
 	// ErrConnectionRefused indicates the remote host refused the TCP connection.
 	ErrConnectionRefused SSHErrorKind = "connection_refused"
 	// ErrUnknown indicates an unclassified error.
@@ -49,6 +53,42 @@ func (e *SSHError) Error() string {
 // Unwrap returns the underlying error for errors.Is/As support.
 func (e *SSHError) Unwrap() error {
 	return e.Err
+}
+
+// maxCommandOutput bounds what one device can make the poller hold in memory
+// for a single SSH command. A complete RouterOS export is far smaller, and the
+// snapshot event that carries it is limited by the broker's message size.
+const maxCommandOutput = 16 << 20
+
+var errOutputLimit = errors.New("output limit reached")
+
+// outputLimit is shared by a command's stdout and stderr buffers.
+type outputLimit struct {
+	once sync.Once
+	hit  chan struct{}
+}
+
+// cappedBuffer keeps at most limit bytes and reports the first overflow.
+//
+// The buffer is a named field on purpose. Embedding bytes.Buffer would promote
+// its ReadFrom method, and io.Copy (which the SSH session uses to fill Stdout
+// and Stderr) prefers ReadFrom over Write, bypassing the limit entirely.
+type cappedBuffer struct {
+	buf   bytes.Buffer
+	limit int
+	guard *outputLimit
+}
+
+func (c *cappedBuffer) Write(p []byte) (int, error) {
+	if c.buf.Len()+len(p) > c.limit {
+		c.guard.once.Do(func() { close(c.guard.hit) })
+		return 0, errOutputLimit
+	}
+	return c.buf.Write(p)
+}
+
+func (c *cappedBuffer) String() string {
+	return c.buf.String()
 }
 
 // CommandResult holds the output of a remote SSH command execution.
@@ -139,9 +179,11 @@ func RunCommand(ctx context.Context, ip string, port int, username, password, pr
 	}
 	defer session.Close()
 
-	var stdout, stderr bytes.Buffer
-	session.Stdout = &stdout
-	session.Stderr = &stderr
+	guard := &outputLimit{hit: make(chan struct{})}
+	stdout := &cappedBuffer{limit: maxCommandOutput, guard: guard}
+	stderr := &cappedBuffer{limit: maxCommandOutput / 16, guard: guard}
+	session.Stdout = stdout
+	session.Stderr = stderr
 
 	start := time.Now()
 
@@ -166,6 +208,15 @@ func RunCommand(ctx context.Context, ip string, port int, username, password, pr
 				Err:     ctx.Err(),
 				Message: "command timed out mid-execution, output may be truncated",
 			}
+	case <-guard.hit:
+		// Stop reading now. Waiting for the command to end would leave the
+		// device in control of how long the connection stays open.
+		session.Close()
+		return nil, observedFP, &SSHError{
+			Kind:    ErrOutputTooLarge,
+			Err:     errOutputLimit,
+			Message: fmt.Sprintf("command output from %s exceeded %d bytes", addr, maxCommandOutput),
+		}
 	case runErr = <-done:
 	}
 

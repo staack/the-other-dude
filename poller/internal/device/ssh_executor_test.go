@@ -5,7 +5,9 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -150,5 +152,40 @@ func TestTOFUCallback_DoesNotBlockOnRekey(t *testing.T) {
 		case <-time.After(3 * time.Second):
 			t.Fatalf("host key callback blocked on key exchange %d — a rekey would hang the session", i+1)
 		}
+	}
+}
+
+// io.Copy is how the SSH session fills Stdout and Stderr. It uses the
+// destination's ReadFrom when there is one, so the cap must hold on that path
+// and not only for direct Write calls.
+func TestCappedBuffer_LimitHoldsUnderIOCopy(t *testing.T) {
+	guard := &outputLimit{hit: make(chan struct{})}
+	buf := &cappedBuffer{limit: 1024, guard: guard}
+
+	// LimitReader has no WriteTo, so io.Copy must go through the destination.
+	src := io.LimitReader(strings.NewReader(strings.Repeat("/", 1<<20)), 1<<20)
+	_, err := io.Copy(buf, src)
+
+	require.ErrorIs(t, err, errOutputLimit)
+	assert.LessOrEqual(t, len(buf.String()), 1024)
+	select {
+	case <-guard.hit:
+	default:
+		t.Fatal("overflow was not reported")
+	}
+}
+
+func TestCappedBuffer_KeepsOutputWithinLimit(t *testing.T) {
+	guard := &outputLimit{hit: make(chan struct{})}
+	buf := &cappedBuffer{limit: 1024, guard: guard}
+
+	_, err := io.Copy(buf, io.LimitReader(strings.NewReader("/system identity"), 64))
+
+	require.NoError(t, err)
+	assert.Equal(t, "/system identity", buf.String())
+	select {
+	case <-guard.hit:
+		t.Fatal("limit reported for output within the cap")
+	default:
 	}
 }
