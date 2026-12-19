@@ -108,6 +108,33 @@ async def test_enter_sends_ctrl_x_and_detects_safe_prompt():
     proc.stdin.write.assert_any_call("\x18")
 
 
+async def test_enter_declines_the_license_question_a_reset_router_asks():
+    """After a reset RouterOS asks this once and shows no prompt until answered.
+
+    A history restore resets the router, so without this the next template
+    push to it fails with SafeModeUnavailable.
+    """
+    proc = _fake_process(
+        [
+            "  MikroTik RouterOS 7.23.7\r\n\r\nDo you want to see the software license? [Y/n]: ",
+            "\r\n\r\n[admin@r-a] > ",
+            "Taking Safe Mode session... Success!\n[admin@r-a] <SAFE> ",
+        ]
+    )
+    session = SafeModeSession(_fake_conn(proc))
+    await session.enter()
+
+    assert session.active is True
+    assert [call.args[0] for call in proc.stdin.write.call_args_list] == ["n", "\x18"]
+
+
+async def test_enter_types_nothing_extra_on_an_ordinary_login():
+    proc = _fake_process(["[admin@r-a] > ", "[admin@r-a] <SAFE> "])
+    session = SafeModeSession(_fake_conn(proc))
+    await session.enter()
+    assert [call.args[0] for call in proc.stdin.write.call_args_list] == ["\x18"]
+
+
 async def test_enter_raises_when_safe_prompt_never_appears():
     """If we cannot confirm safe mode, we must not pretend the net is up."""
     proc = _fake_process(["[claude@wAP] > ", "[claude@wAP] > ", ""])

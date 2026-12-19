@@ -68,6 +68,13 @@ _SAFE_PROMPT = "<SAFE>"
 # Substring of the ordinary (non-safe-mode) RouterOS prompt.
 _NORMAL_PROMPT = "] >"
 
+# After /system reset-configuration (which a history restore uses, and which
+# any newly reset router has been through), RouterOS asks this once on the
+# next interactive login and shows no prompt until it is answered. Seen on
+# 7.23.7; before this was handled, every push to such a router failed with
+# SafeModeUnavailable after two 30-second waits.
+_LICENSE_QUESTION = "software license? [Y/n]"
+
 # Maximum number of config actions safe mode will undo.
 #
 # Hardware-verified: 100 reverted; 128 did not, silently, with the prompt still
@@ -231,13 +238,13 @@ class SafeModeSession:
             self._conn.abort()
         self.active = False
 
-    async def _read_until(self, marker: str) -> str:
-        """Read from the device until *marker* appears or the timeout expires."""
+    async def _read_until(self, *markers: str) -> str:
+        """Read from the device until one of *markers* appears or the timeout expires."""
         if self._proc is None:
             raise SafeModeUnavailable("Safe mode process is unavailable")
         buf = ""
         try:
-            while marker not in buf:
+            while not any(marker in buf for marker in markers):
                 chunk = await asyncio.wait_for(
                     self._proc.stdout.read(4096), timeout=self._read_timeout
                 )
@@ -258,7 +265,11 @@ class SafeModeSession:
                 the device did not grant safe mode.
         """
         self._proc = await self._conn.create_process(term_type="vt100", term_size=(200, 50))
-        await self._read_until(_NORMAL_PROMPT)
+        greeting = await self._read_until(_NORMAL_PROMPT, _LICENSE_QUESTION)
+        if _LICENSE_QUESTION in greeting and _NORMAL_PROMPT not in greeting:
+            # Decline, so the prompt appears. Answering is not a config action.
+            self._proc.stdin.write("n")
+            await self._read_until(_NORMAL_PROMPT)
 
         self._proc.stdin.write(_CTRL_X)
         out = await self._read_until(_SAFE_PROMPT)
