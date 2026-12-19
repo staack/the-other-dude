@@ -15,6 +15,8 @@ wrap the file_bytes with encrypt_data_transit() before any future INSERT.
 
 import asyncio
 import csv
+
+from app.services.csv_safety import safe_row
 import io
 import os
 import time
@@ -527,6 +529,10 @@ def _render_csv(report_type: str, data: dict[str, Any]) -> bytes:
     """Render report data as CSV bytes."""
     output = io.StringIO()
     writer = csv.writer(output)
+    # Data rows go through safe_row() to neutralise formula injection;
+    # header rows below are fixed strings and are written directly.
+    def write_data(row):
+        writer.writerow(safe_row(row))
 
     if report_type == "device_inventory":
         writer.writerow(
@@ -542,7 +548,7 @@ def _render_csv(report_type: str, data: dict[str, Any]) -> bytes:
             ]
         )
         for d in data.get("devices", []):
-            writer.writerow(
+            write_data(
                 [
                     d["hostname"],
                     d["ip_address"],
@@ -569,7 +575,7 @@ def _render_csv(report_type: str, data: dict[str, Any]) -> bytes:
             ]
         )
         for d in data.get("devices", []):
-            writer.writerow(
+            write_data(
                 [
                     d["hostname"],
                     f"{d['avg_cpu']:.1f}" if d["avg_cpu"] is not None else "",
@@ -594,7 +600,7 @@ def _render_csv(report_type: str, data: dict[str, Any]) -> bytes:
             ]
         )
         for a in data.get("alerts", []):
-            writer.writerow(
+            write_data(
                 [
                     a["fired_at"],
                     a["hostname"] or "",
@@ -616,7 +622,7 @@ def _render_csv(report_type: str, data: dict[str, Any]) -> bytes:
             ]
         )
         for e in data.get("entries", []):
-            writer.writerow(
+            write_data(
                 [
                     e["timestamp"],
                     e["user"] or "",

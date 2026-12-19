@@ -13,6 +13,8 @@ Shows tenant admins every KMS credential access event for their tenant.
 """
 
 import csv
+
+from app.services.csv_safety import safe_row
 import io
 import logging
 import uuid
@@ -367,7 +369,7 @@ async def export_transparency_logs(
         ]
     )
     for row in all_rows:
-        writer.writerow(
+        writer.writerow(safe_row(
             [
                 str(row["id"]),
                 row["action"],
@@ -381,7 +383,7 @@ async def export_transparency_logs(
                 row["ip_address"] or "",
                 str(row["created_at"]),
             ]
-        )
+        ))
 
     output.seek(0)
     return StreamingResponse(

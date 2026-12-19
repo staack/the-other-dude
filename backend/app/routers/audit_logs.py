@@ -15,6 +15,8 @@ and returns the plaintext details in the response. Structural fields
 
 import asyncio
 import csv
+
+from app.services.csv_safety import safe_row
 import io
 import json
 import logging
@@ -246,7 +248,7 @@ async def list_audit_logs(
         )
         for row, details in zip(all_rows, decrypted_details):
             details_str = json.dumps(details) if details else "{}"
-            writer.writerow(
+            writer.writerow(safe_row(
                 [
                     str(row["id"]),
                     row["user_email"] or "",
@@ -258,7 +260,7 @@ async def list_audit_logs(
                     row["ip_address"] or "",
                     str(row["created_at"]),
                 ]
-            )
+            ))
 
         output.seek(0)
         return StreamingResponse(
