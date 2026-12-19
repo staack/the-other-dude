@@ -11,6 +11,7 @@ drives the real router endpoint and the real ``EventSourceResponse``.
 import asyncio
 import time
 import uuid
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import nats.errors
@@ -96,6 +97,11 @@ class FakeJetStream:
         self.added_streams.append(config)
         self._missing_streams.discard(config.name)
 
+    async def stream_info(self, name):
+        return SimpleNamespace(
+            config=SimpleNamespace(name=name), state=SimpleNamespace(last_seq=0)
+        )
+
 
 class FakeTransport:
     def __init__(self) -> None:
@@ -167,11 +173,12 @@ def _install_fake_nats(monkeypatch, fake: FakeNATS) -> dict:
 
 
 def _manager_pending_tasks() -> list[asyncio.Task]:
-    """Tasks owned by SSEConnectionManager that are still running."""
+    """Tasks owned by the SSE manager or its shared feed that are still running."""
+    owners = ("SSEConnectionManager", "_SSEFeed")
     return [
         t
         for t in asyncio.all_tasks()
-        if not t.done() and "SSEConnectionManager" in t.get_coro().__qualname__
+        if not t.done() and any(o in t.get_coro().__qualname__ for o in owners)
     ]
 
 
@@ -191,7 +198,9 @@ def _ticket(tenant_id, **overrides) -> dict:
 
 @pytest.fixture(autouse=True)
 def _isolated_worker(monkeypatch):
-    """Give each test a session that is not revoked."""
+    """Give each test its own worker feed and a session that is not revoked."""
+    monkeypatch.setattr(SSEConnectionManager, "_current", None)
+    monkeypatch.setattr(SSEConnectionManager, "_lock", asyncio.Lock())
     monkeypatch.setattr(sse_router, "_get_sse_redis", AsyncMock(return_value=None))
     monkeypatch.setattr(sse_router, "is_token_revoked", AsyncMock(return_value=False))
 
@@ -480,6 +489,36 @@ async def test_events_on_every_subscription_arrive_promptly(monkeypatch):
     event = await asyncio.wait_for(queue.get(), timeout=0.4)
 
     assert event["event"] == "firmware_progress"
+
+
+@pytest.mark.asyncio
+async def test_streams_in_one_worker_share_the_broker_connection(monkeypatch):
+    """Two open streams use one NATS connection; the last one to leave closes it."""
+    fake = FakeNATS()
+    connects = 0
+
+    async def fake_connect(*args, **kwargs):
+        nonlocal connects
+        connects += 1
+        return fake
+
+    monkeypatch.setattr(sse_manager.nats, "connect", fake_connect)
+    first, second = SSEConnectionManager(), SSEConnectionManager()
+    first_queue = await first.connect(connection_id="sse-a", tenant_id=str(uuid.uuid4()))
+    second_queue = await second.connect(connection_id="sse-b", tenant_id=str(uuid.uuid4()))
+
+    assert connects == 1
+    assert len(fake.js.subscriptions) == 7
+    assert first_queue is not second_queue
+
+    await first.disconnect()
+    await asyncio.sleep(0.05)
+    assert not fake.closed, "shared connection closed while a stream was still open"
+
+    await second.disconnect()
+    await asyncio.sleep(0.05)
+    assert fake.closed, "shared connection left open after the last stream closed"
+    assert _manager_pending_tasks() == []
 
 
 @pytest.mark.asyncio

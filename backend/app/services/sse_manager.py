@@ -1,6 +1,6 @@
 """SSE Connection Manager -- bridges NATS JetStream to per-client asyncio queues.
 
-Each SSE client gets its own NATS connection with ephemeral ordered consumers.
+Each worker shares one live NATS feed among its SSE clients.
 Events are tenant-filtered and placed onto an asyncio.Queue that the SSE
 router drains via EventSourceResponse.  A ``None`` on the queue tells the
 router the stream is over (broker gone, or a subscription broke) so the
@@ -129,47 +129,74 @@ def _describe(exc: BaseException) -> str:
 
 
 class SSEConnectionManager:
-    """Manages a single SSE client's lifecycle: NATS connection, subscriptions, and event queue."""
+    """One client queue. The last departing client closes this worker's feed."""
+
+    _lock = asyncio.Lock()
+    _current = None
 
     def __init__(self) -> None:
-        self._nc: Optional[nats.aio.client.Client] = None
-        self._subscriptions: list = []
-        self._queue: Optional[asyncio.Queue] = None
-        self._tenant_id: Optional[str] = None
-        self._connection_id: Optional[str] = None
-        self._pump_task: Optional[asyncio.Task] = None
+        self._feed = None
+        self._end_task = None
+        self._queue = asyncio.Queue(maxsize=256)
+
+    async def connect(
+        self, connection_id: str, tenant_id: Optional[str], last_event_id: Optional[str] = None
+    ) -> asyncio.Queue:
+        # Last-Event-ID cannot position all three independent streams.
+        self._connection_id = connection_id
+        self._tenant_id = tenant_id
+        self._cutoffs = {}
+        async with self._lock:
+            feed = type(self)._current
+            if feed is None or feed.stopped():
+                feed = _SSEFeed()
+                await feed.start(connection_id, last_event_id)
+                # A partial start must not pin all later clients to missing subjects.
+                expected = sum(len(subjects) for _, subjects, _ in _SUBSCRIPTIONS)
+                if len(feed._subscriptions) == expected:
+                    type(self)._current = feed
+            else:
+                # Skip pre-join messages still buffered by the shared readers.
+                js = feed._nc.jetstream()
+                info = await asyncio.gather(*(js.stream_info(s) for s in feed.streams))
+                if feed.stopped():
+                    raise RuntimeError("SSE feed closed during join")
+                self._cutoffs = {item.config.name: item.state.last_seq for item in info}
+            feed.clients.add(self)
+            self._feed = feed
+        return self._queue
+
+    async def disconnect(self) -> None:
+        feed, self._feed = self._feed, None
+        if feed is None:
+            return
+        if self._end_task is not None:
+            self._end_task.cancel()
+        feed.clients.discard(self)
+        if not feed.clients:
+            if type(self)._current is feed:
+                type(self)._current = None
+            await feed.disconnect()
+
+
+class _SSEFeed:
+    """Own broker resources and dispatch one decoded event to matching clients."""
+
+    def __init__(self) -> None:
+        self.clients = set()
+        self.streams = set()
+        self._nc = None
+        self._subscriptions = []
+        self._pump_task = None
         self._pump_failed = False
         self._closed = False
 
-    async def connect(
-        self,
-        connection_id: str,
-        tenant_id: Optional[str],
-        last_event_id: Optional[str] = None,
-    ) -> asyncio.Queue:
-        """Set up NATS subscriptions and return an asyncio.Queue for SSE events.
+    def stopped(self):
+        return (self._closed or self._pump_failed or self._nc.is_closed
+                or self._pump_task.done())
 
-        Args:
-            connection_id: Unique identifier for this SSE connection.
-            tenant_id: Tenant UUID string to filter events.  None for super_admin
-                       (receives events from all tenants).
-            last_event_id: The browser's Last-Event-ID header, logged for
-                           diagnostics only.  Replay is not implemented: event
-                           ids are stream sequences from three different
-                           streams, so one id cannot position all consumers.
-
-        Returns:
-            asyncio.Queue that the SSE generator should drain.  A ``None``
-            item means the stream is over and the client should reconnect.
-
-        Raises:
-            nats.errors.Error / OSError: the broker could not be reached.
-            RuntimeError: no subscription could be created.
-        """
+    async def start(self, connection_id, last_event_id):
         self._connection_id = connection_id
-        self._tenant_id = tenant_id
-        self._queue = asyncio.Queue(maxsize=256)
-
         self._nc = await nats.connect(
             settings.NATS_URL,
             max_reconnect_attempts=_MAX_RECONNECT_ATTEMPTS,
@@ -184,8 +211,6 @@ class SSEConnectionManager:
             await self.disconnect()
             raise
 
-        return self._queue
-
     async def _subscribe(self, last_event_id: Optional[str]) -> None:
         """Create the JetStream subscriptions and start the pump task."""
         js = self._nc.jetstream()
@@ -193,7 +218,6 @@ class SSEConnectionManager:
         logger.info(
             "sse.connecting",
             connection_id=self._connection_id,
-            tenant_id=self._tenant_id,
             last_event_id=last_event_id,
         )
 
@@ -202,6 +226,7 @@ class SSEConnectionManager:
                 sub = await self._subscribe_subject(js, stream, subject, create)
                 if sub is not None:
                     self._subscriptions.append(sub)
+                    self.streams.add(stream)
 
         if not self._subscriptions:
             # Nothing could ever reach the client; failing here makes the
@@ -266,15 +291,12 @@ class SSEConnectionManager:
         """
         await asyncio.gather(*(self._read_subscription(sub) for sub in self._subscriptions))
 
-        if not self._closed and self._queue is not None:
-            logger.warning(
-                "sse.pump_failed" if self._pump_failed else "sse.broker_lost",
-                connection_id=self._connection_id,
-            )
-            # put(), not put_nowait(): a slow client's queued events are still
-            # delivered before the sentinel.  _teardown cancels this task if
-            # the consumer is already gone.
-            await self._queue.put(None)
+        if not self._closed:
+            self._pump_failed = True
+            logger.warning("sse.feed_stopped", connection_id=self._connection_id)
+            for client in self.clients:
+                # Drain a full queue before the sentinel, independently per reader.
+                client._end_task = asyncio.create_task(client._queue.put(None))
 
     async def _read_subscription(self, sub) -> None:
         """Deliver one subscription's messages to the queue until the connection is closed."""
@@ -325,34 +347,28 @@ class SSEConnectionManager:
             await self._ack(msg)
             return
 
-        # Tenant filtering: skip messages not matching this connection's tenant
-        if self._tenant_id is not None:
-            if str(data.get("tenant_id", "")) != self._tenant_id:
-                await self._ack(msg)
-                return
-
-        event_type = _map_subject_to_event_type(msg.subject)
-
-        # Extract NATS stream sequence for the SSE id field
-        seq_id = "0"
+        tenant = str(data.get("tenant_id", ""))
         metadata = getattr(msg, "metadata", None)
-        if metadata and metadata.sequence:
-            seq_id = str(metadata.sequence.stream)
-
-        sse_event = {
-            "event": event_type,
-            "data": json.dumps(data),
-            "id": seq_id,
-        }
-
-        try:
-            self._queue.put_nowait(sse_event)
-        except asyncio.QueueFull:
-            logger.warning(
-                "sse.queue_full",
-                connection_id=self._connection_id,
-                dropped_event=event_type,
-            )
+        seq = metadata.sequence.stream if metadata and metadata.sequence else 0
+        event = None
+        for client in self.clients:
+            if client._tenant_id is not None and client._tenant_id != tenant:
+                continue
+            if client._cutoffs:
+                floor = client._cutoffs.get(getattr(metadata, "stream", None))
+                if floor is None or seq <= floor:
+                    continue
+            if event is None:
+                event = {
+                    "event": _map_subject_to_event_type(msg.subject),
+                    "data": json.dumps(data),
+                    "id": str(seq),
+                }
+            try:
+                client._queue.put_nowait(event.copy())
+            except asyncio.QueueFull:
+                logger.warning("sse.queue_full", connection_id=client._connection_id,
+                               dropped_event=event["event"])
 
         await self._ack(msg)
 
