@@ -17,6 +17,7 @@ RBAC:
 - tenant_admin+: DELETE (delete tenant profiles)
 """
 
+import asyncio
 import json
 import logging
 import shutil
@@ -360,13 +361,17 @@ async def parse_mib(
     """
     await _check_tenant_access(current_user, tenant_id, db)
 
+    content = await file.read()
+    return await asyncio.to_thread(_parse_mib_content, content, file.filename)
+
+
+def _parse_mib_content(content: bytes, filename: str | None) -> MIBParseResponse:
+    """Keep the file lifetime and the blocking parser wait on the same worker."""
     tmp_path: str | None = None
     try:
-        # Save uploaded file to a temporary path
         with tempfile.NamedTemporaryFile(suffix=".mib", delete=False) as tmp:
-            content = await file.read()
-            tmp.write(content)
             tmp_path = tmp.name
+            tmp.write(content)
 
         # Call the MIB parser binary
         try:
@@ -414,7 +419,7 @@ async def parse_mib(
         # Build response
         nodes = parsed.get("nodes", [])
         return MIBParseResponse(
-            module_name=parsed.get("module_name", file.filename or "unknown"),
+            module_name=parsed.get("module_name", filename or "unknown"),
             nodes=nodes,
             node_count=len(nodes),
         )
