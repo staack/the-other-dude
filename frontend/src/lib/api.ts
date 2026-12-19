@@ -306,6 +306,20 @@ export interface DeviceResponse {
   longitude: number | null
   status: string
   tls_mode: string
+  /** "certificate_changed" while the device presents a RouterOS API
+   *  certificate other than the pinned one. It reports as offline and gets no
+   *  login until the new certificate is accepted. */
+  poll_error_kind?: string | null
+  /** Pinned identity: SHA-256 of the certificate's public key (hex). */
+  tls_pin_fingerprint?: string | null
+  tls_pin_first_seen?: string | null
+  /** The public key the device presents instead of the pinned one. */
+  tls_observed_fingerprint?: string | null
+  /** SHA-256 of that whole certificate, as RouterOS prints it. */
+  tls_observed_cert_fingerprint?: string | null
+  tls_cert_changed_at?: string | null
+  ssh_host_key_fingerprint?: string | null
+  ssh_host_key_first_seen?: string | null
   device_type: string // "routeros" | "snmp"
   snmp_port: number | null
   snmp_version: string | null
@@ -319,6 +333,19 @@ export interface DeviceResponse {
   sector_id: string | null
   sector_name: string | null
   created_at: string
+}
+
+export interface DeviceIdentityAccept {
+  tls_certificate: boolean
+  ssh_host_key: boolean
+  /** The observed fingerprint that was on screen when the operator confirmed. */
+  expected_tls_fingerprint?: string | null
+}
+
+export interface DeviceIdentityAcceptResponse {
+  device_id: string
+  tls_certificate: { old: string | null; new: string | null } | null
+  ssh_host_key: { old: string | null; new: string | null } | null
 }
 
 export interface DeviceListResponse {
@@ -394,6 +421,15 @@ export const devicesApi = {
 
   delete: (tenantId: string, deviceId: string) =>
     api.delete(`/api/tenants/${tenantId}/devices/${deviceId}`).then((r) => r.data),
+
+  /** Replace the device identity pinned on first use. User session only. */
+  acceptIdentity: (tenantId: string, deviceId: string, data: DeviceIdentityAccept) =>
+    api
+      .post<DeviceIdentityAcceptResponse>(
+        `/api/tenants/${tenantId}/devices/${deviceId}/accept-identity`,
+        data,
+      )
+      .then((r) => r.data),
 
   scan: (tenantId: string, cidr: string) =>
     api

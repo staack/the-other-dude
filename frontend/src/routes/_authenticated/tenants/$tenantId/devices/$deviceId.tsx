@@ -59,6 +59,7 @@ import { WinBoxButton } from '@/components/fleet/WinBoxButton'
 import { RemoteWinBoxButton } from '@/components/fleet/RemoteWinBoxButton'
 import { ErrorBoundary } from '@/components/ui/error-boundary'
 import { RollbackAlert } from '@/components/config/RollbackAlert'
+import { DeviceIdentityPanel } from '@/components/fleet/DeviceIdentityPanel'
 import { SNMPMetricsSection } from '@/components/fleet/SNMPMetricsSection'
 
 const SSHTerminal = lazy(async () => ({
@@ -201,7 +202,7 @@ function EditDeviceDialog({
 function TlsSecurityBadge({ tlsMode }: { tlsMode: string }) {
   const config: Record<string, { label: string; icon: React.ElementType; color: string }> = {
     portal_ca: { label: 'CA Verified', icon: ShieldCheck, color: 'text-success' },
-    auto: { label: 'Self-Signed TLS', icon: Shield, color: 'text-warning' },
+    auto: { label: 'TLS, certificate pinned on first use', icon: Shield, color: 'text-warning' },
     insecure: { label: 'Insecure TLS', icon: ShieldAlert, color: 'text-warning' },
     plain: { label: 'Plain-Text', icon: ShieldOff, color: 'text-error' },
   }
@@ -473,7 +474,7 @@ function DeviceDetailPage() {
             device.status === 'online' ? 'text-online' :
             device.status === 'degraded' ? 'text-warning' : 'text-offline'
           )}>
-            {device.status}
+            {device.poll_error_kind === 'certificate_changed' ? 'certificate changed' : device.status}
           </span>
           {isRouterOS && <TlsSecurityBadge tlsMode={device.tls_mode} />}
         </div>
@@ -524,6 +525,11 @@ function DeviceDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Pinned certificate / host key, and accepting a changed one (RouterOS only) */}
+      {isRouterOS && (
+        <DeviceIdentityPanel tenantId={tenantId} device={device} canAccept={canWrite(user)} />
+      )}
 
       {/* Emergency rollback banner (RouterOS only) */}
       {isRouterOS && (
