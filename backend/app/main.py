@@ -374,6 +374,7 @@ def create_app() -> FastAPI:
         version=settings.APP_VERSION,
         description="The Other Dude — Fleet Management API",
         docs_url="/docs" if settings.ENVIRONMENT == "dev" else None,
+        openapi_url="/openapi.json" if settings.ENVIRONMENT == "dev" else None,
         redoc_url="/redoc" if settings.ENVIRONMENT == "dev" else None,
         lifespan=lifespan,
     )

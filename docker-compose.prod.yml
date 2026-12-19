@@ -77,6 +77,7 @@ services:
         exec su -s /bin/sh appuser -c 'gunicorn app.main:app --config gunicorn.conf.py'
       "
     ports:
+      # Loopback-only: reach the API through the edge proxy, not directly.
       - "127.0.0.1:8001:8000"
     volumes:
       - ./docker-data/ssh-trust:/etc/tod/ssh-trust:ro
