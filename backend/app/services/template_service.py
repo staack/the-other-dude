@@ -445,7 +445,7 @@ async def _run_single_push(job_id: str) -> None:
             #     named after the pre-push commit and stays on the device.
             from app.services.restore_service import save_pre_push_backup
 
-            pre_push_file = await save_pre_push_backup(conn, backup_sha)
+            pre_push_file = await save_pre_push_backup(conn, device_id, backup_sha)
             logger.debug("Pre-push binary backup saved on device as %s", pre_push_file)
 
             # 5b: Upload rendered template as RSC file via SFTP. Writing a

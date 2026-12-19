@@ -45,6 +45,8 @@ Security policy:
 """
 
 import asyncio
+import hashlib
+import hmac
 import logging
 import re
 import secrets
@@ -95,6 +97,8 @@ _STAGING_PREFIX = "portal-restore-"
 _EXPORT_FILE = _STAGING_PREFIX + "export.rsc"
 _RUN_FILE = _STAGING_PREFIX + "run.rsc"
 _STAGE_FILE = _STAGING_PREFIX + "stage.rsc"
+# A one-command script, for a command that carries a password.
+_SECRET_SCRIPT = _STAGING_PREFIX + "cmd.rsc"
 _RESULT_FILE = _STAGING_PREFIX + "result.txt"
 _HOST_KEY_PREFIX = _STAGING_PREFIX + "hostkey"
 _CERT_PREFIX = _STAGING_PREFIX + "cert-"
@@ -228,20 +232,64 @@ async def _file_exists(conn, name: str) -> bool:
     return (await _run(conn, f':put [:len [/file find name="{name}"]]')).strip() == "1"
 
 
-async def save_pre_push_backup(conn, commit_sha: str) -> str:
+def pre_push_backup_password(device_id: str, commit_sha: str) -> str:
+    """Password of the rollback point saved on a router before a push.
+
+    The backup stays on the router after the push commits, and a binary backup
+    holds every secret the router has. It is therefore encrypted, with a
+    password only this installation can derive: an HMAC of the device and the
+    push under the installation's credential key. Nothing is stored, and no
+    two routers or pushes share a password.
+    """
+    message = f"tod-pre-push-backup:{device_id}:{commit_sha[:8]}".encode()
+    return hmac.new(settings.get_encryption_key_bytes(), message, hashlib.sha256).hexdigest()[:40]
+
+
+async def _import_script(conn, name: str, text: str):
+    """Upload a script and run it, for commands that carry a secret.
+
+    The SSH client logs every command line it sends. A password or passphrase
+    goes into a file, which is uploaded over SFTP and imported, and the log
+    shows only the import. The caller removes the file.
+    """
+    async with conn.start_sftp_client() as sftp:
+        async with sftp.open(name, "wb") as f:
+            await f.write(text.encode("utf-8"))
+    return await conn.run(f'/import file-name="{name}"', check=False, timeout=60)
+
+
+def _last_line(result) -> str:
+    output = str(result.stdout or "").replace("\r", "").strip()
+    return output.splitlines()[-1][:200] if output else "no reason given"
+
+
+async def save_pre_push_backup(conn, device_id: str, commit_sha: str) -> str:
     """Save the rollback point on the router and return its file name.
 
     Older rollback points are removed first, so a router holds one: the state
     before the most recent push. It is left in place after the push commits,
-    because automatic and emergency rollback load it.
+    because automatic and emergency rollback load it, and it is encrypted (see
+    pre_push_backup_password).
     """
-    name = (await storage_prefix(conn)) + pre_push_backup_name(commit_sha)
+    prefix = await storage_prefix(conn)
+    name = prefix + pre_push_backup_name(commit_sha)
     await _run(
         conn,
         '/file remove [find type="backup" and name~"portal-(template-)?pre-push"]',
         check=False,
     )
-    await _run(conn, f'/system backup save name="{name}" dont-encrypt=yes')
+    script = prefix + _SECRET_SCRIPT
+    try:
+        result = await _import_script(
+            conn,
+            script,
+            f'/system backup save name="{name}" encryption=aes-sha256 '
+            f"password={pre_push_backup_password(device_id, commit_sha)}\n",
+        )
+    finally:
+        await _run(conn, f'/file remove [find name="{script}"]', check=False)
+    if result.exit_status != 0:
+        raise _DeviceCommandError(_last_line(result))
     file_name = f"{name}.backup"
     if not await _file_exists(conn, file_name):
         raise _DeviceCommandError("the router did not keep the pre-push backup file")
@@ -626,14 +674,16 @@ async def rollback_to_pre_push(
         refusal = None
         try:
             async with _connect(target) as conn:
-                result = await conn.run(
-                    f'/system backup load name="{backup_file}" password=""',
-                    check=False,
-                    timeout=60,
+                script = (await storage_prefix(conn)) + _SECRET_SCRIPT
+                result = await _import_script(
+                    conn,
+                    script,
+                    f'/system backup load name="{backup_file}" '
+                    f'password="{pre_push_backup_password(target.device_id, commit_sha)}"\n',
                 )
-            if result.exit_status != 0:
-                output = str(result.stdout or "").replace("\r", "").strip()
-                refusal = output.splitlines()[-1][:200] if output else "no reason given"
+                if result.exit_status != 0:
+                    refusal = _last_line(result)
+                    await _run(conn, f'/file remove [find name="{script}"]', check=False)
         except Exception as exc:
             # The router drops the session as it reboots. Whether the load ran
             # is decided by whether it restarts.
@@ -673,7 +723,8 @@ async def rollback_to_pre_push(
             )
 
         done = f"Rolled back: {target.hostname} loaded {backup_file}, rebooted and answers as {detail!r}"
-        matches = await _matches_export(target, expected_export) if expected_export else None
+        # One session: compare, and remove the script that carried the password.
+        matches = await _compare_and_clean(target, expected_export)
         if matches is False:
             return await _finish(
                 target,
@@ -760,6 +811,7 @@ async def _gather_facts(
 
 async def _stage_restore(
     conn,
+    target: _Target,
     pre_backup_sha: str,
     export_text: str,
     certificates: list[tuple[str, bool, str]],
@@ -770,7 +822,7 @@ async def _stage_restore(
     changes the configuration.
     """
     prefix = await storage_prefix(conn)
-    backup_file = await save_pre_push_backup(conn, pre_backup_sha)
+    backup_file = await save_pre_push_backup(conn, target.device_id, pre_backup_sha)
     await _run(conn, f'/file remove [find name~"{_STAGING_PREFIX}"]', check=False)
 
     # The exports run from an uploaded script, not from command lines: the
@@ -827,6 +879,8 @@ async def _stage_restore(
         host_key_files=host_keys,
         certificates=carried,
         passphrase=passphrase,
+        backup_password=pre_push_backup_password(target.device_id, pre_backup_sha),
+        staged_prefix=_STAGING_PREFIX,
     )
     async with conn.start_sftp_client() as sftp:
         async with sftp.open(prefix + _EXPORT_FILE, "wb") as f:
@@ -849,31 +903,24 @@ async def _remove_staged_files(target: _Target) -> None:
         )
 
 
-async def _matches_export(target: _Target, export_text: str) -> bool | None:
-    """Whether the running configuration equals an export. None if it cannot be read."""
-    try:
-        async with _connect(target) as conn:
-            current = await _run(conn, "/export compact")
-    except Exception:
-        return None
-    return comparable(current) == comparable(export_text)
+async def _compare_and_clean(target: _Target, export_text: str | None) -> bool | None:
+    """Compare the running configuration with an export, then remove staged files.
 
-
-async def _compare_and_clean(target: _Target, export_text: str) -> bool | None:
-    """Compare the restored configuration with the backup, then remove the staged files.
-
-    Returns None when the configuration could not be read back.
+    Returns None when there is nothing to compare with or the configuration
+    could not be read back.
     """
     try:
         async with _connect(target) as conn:
-            current = await _run(conn, "/export compact")
+            current = await _run(conn, "/export compact") if export_text else ""
             await _run(conn, f'/file remove [find name~"{_STAGING_PREFIX}"]', check=False)
     except Exception as exc:
         logger.warning(
-            "Could not re-read %s after the restore (%s); staged files may remain",
+            "Could not re-read %s afterwards (%s); staged files may remain",
             target.hostname,
             type(exc).__name__,
         )
+        return None
+    if not export_text:
         return None
     return comparable(current) == comparable(export_text)
 
@@ -966,7 +1013,9 @@ async def restore_config(
         refusal = None
         try:
             async with _connect(target) as conn:
-                run_file = await _stage_restore(conn, pre_backup_sha, export_text, certificates)
+                run_file = await _stage_restore(
+                    conn, target, pre_backup_sha, export_text, certificates
+                )
                 await _publish_push_progress(
                     target.tenant_id,
                     target.device_id,
@@ -982,8 +1031,7 @@ async def restore_config(
                     timeout=60,
                 )
             if result.exit_status != 0:
-                output = str(result.stdout or "").replace("\r", "").strip()
-                refusal = output.splitlines()[-1][:200] if output else "no reason given"
+                refusal = _last_line(result)
         except Exception as exc:
             if issued_at is None:
                 # Nothing but files was written. Remove them, keys included.

@@ -225,13 +225,16 @@ def test_run_script_restores_identity_before_importing():
         script.index("/ip dhcp-client remove [find]"),
         script.index('/import file-name="portal-restore-export.rsc"'),
         script.index('contents="ok"'),
-        script.index("} do={"),
+        script.index("\n} do={\n"),
         script.index('contents=("failed: " . $e)'),
         script.index('/system backup load name="portal-pre-push-0123abcd.backup" password=""'),
     ]
     assert order == sorted(order)
+    assert 'password="fedcba9876543210"' in _script(backup_password="fedcba9876543210")
+    with pytest.raises(ValueError):
+        _script(backup_password='x"; /system reset-configuration')
     # The success mark is inside the guarded block and the fallback is not.
-    guarded = script[script.index(":onerror e in={") : script.index("} do={")]
+    guarded = script[script.index(":onerror e in={") : script.index("\n} do={\n")]
     assert 'contents="ok"' in guarded and "backup load" not in guarded
 
 
@@ -302,7 +305,7 @@ def test_certificates_are_named_by_fingerprint_not_by_what_the_import_called_the
     assert order == sorted(order)
     assert ':error "certificate api2 did not come back"' in script
     # A missing certificate is an error inside the guarded block: fall back.
-    assert script.index(":error") < script.index("} do={")
+    assert script.index(":error") < script.index("\n} do={\n")
 
     with pytest.raises(ValueError):
         _script(certificates=[CarriedCertificate("x", "portal-restore-cert-0.p12", False, "zz")])
@@ -320,3 +323,20 @@ def test_issuers_are_imported_before_what_they_issued():
     assert sorted(ordered) == sorted(name for name, _, _ in listed)
     assert ordered.index("root") < ordered.index("sub-ca") < ordered.index("leaf")
     assert issuers_first([("a", "1", "2"), ("b", "2", "1")]) == ["a", "b"]  # terminates
+
+
+def test_run_script_removes_the_staged_keys_itself_on_both_paths():
+    """If TOD never reaches the router again, the exported host key and the
+    script holding two passwords must not be left on its flash."""
+    script = _script()
+    tidy = '/file remove [find where name~"portal-restore-" and !(name~"result")]'
+    assert script.count(tidy) == 2
+    guarded, handler = script.split("} do={\n", 1)
+    # Success: after the import, before reporting ok.
+    assert (
+        guarded.index("/import file-name=") < guarded.index(tidy) < guarded.index('contents="ok"')
+    )
+    # Failure: after recording why, before loading the backup.
+    assert handler.index("failed: ") < handler.index(tidy) < handler.index("/system backup load")
+    # A file that cannot be removed must not turn a good restore into a fallback.
+    assert f":onerror e3 in={{ {tidy} }} do={{}}" in script

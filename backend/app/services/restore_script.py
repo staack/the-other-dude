@@ -377,6 +377,8 @@ def build_run_script(
     host_key_files: list[str],
     certificates: list[CarriedCertificate],
     passphrase: str,
+    backup_password: str = "",
+    staged_prefix: str = "portal-restore-",
 ) -> str:
     """Write the script RouterOS runs once, on the empty configuration.
 
@@ -389,8 +391,20 @@ def build_run_script(
     Any error lands in the handler: the reason is written to the result file
     and the binary backup taken before the reset is loaded, which restores the
     previous configuration, certificates and host key in one step and reboots.
+
+    Either way the script removes what was staged for it, itself included,
+    before it reports: the exported host key and the two passwords in this
+    file must not stay on flash if TOD never gets back to the router.
     """
     _check_passphrase(passphrase)
+    if backup_password and not re.fullmatch(r"[A-Za-z0-9]{8,}", backup_password):
+        raise ValueError("backup password must be alphanumeric and at least 8 characters")
+    if not re.fullmatch(r"[A-Za-z0-9-]+", staged_prefix):
+        raise ValueError("staged file prefix must be plain")
+    tidy = (
+        ":onerror e3 in={ /file remove [find where "
+        f'name~"{staged_prefix}" and !(name~"result")] }} do={{}}'
+    )
 
     steps = [f"/ip ssh import-host-key private-key-file={_quote(f)}" for f in host_key_files]
     for cert in certificates:
@@ -426,6 +440,7 @@ def build_run_script(
         )
     steps.append("/ip dhcp-client remove [find]")
     steps.append(f"/import file-name={_quote(export_file)}")
+    steps.append(tidy)
     steps.append(f'/file add name={_quote(result_file)} contents="ok"')
     body = "\n".join(f"  {step}" for step in steps)
 
@@ -440,7 +455,8 @@ def build_run_script(
         "  :onerror e2 in={\n"
         f'    /file add name={_quote(result_file)} contents=("failed: " . $e)\n'
         "  } do={}\n"
-        f'  /system backup load name={_quote(backup_file)} password=""\n'
+        f"  {tidy}\n"
+        f'  /system backup load name={_quote(backup_file)} password="{backup_password}"\n'
         "}\n"
     )
 

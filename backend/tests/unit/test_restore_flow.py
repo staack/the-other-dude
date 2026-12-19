@@ -50,7 +50,8 @@ class FakeRouter:
         self.files = set(files)
         self.flash = flash
         self.certs = certs or CERTS
-        self.commands: list[str] = []
+        self.commands: list[str] = []  # command lines: what the SSH client logs
+        self.script_lines: list[str] = []  # lines of uploaded scripts that were imported
         self.uploads: dict[str, bytes] = {}
         self.refuse: dict[str, str] = {}
         self.export = EXPORT
@@ -76,6 +77,7 @@ class FakeRouter:
         if command.startswith('/import file-name="'):
             # The uploaded script runs line by line and stops at the first error.
             lines = self.uploads[command.split('"')[1]].decode().splitlines()
+            self.script_lines.extend(lines)
         output = ""
         for line in lines:
             for prefix, error in self.refuse.items():
@@ -91,6 +93,7 @@ class FakeRouter:
             name = command.split('name="')[1].split('"')[0]
             return "1" if name in self.files else "0"
         if command.startswith("/system backup save name="):
+            self.saved_with = command
             self.files.add(command.split('"')[1] + ".backup")
             return "Configuration backup saved"
         if command.startswith("/ip ssh export-host-key"):
@@ -141,7 +144,8 @@ class FakeRouter:
         return _Sftp()
 
     def sent(self, prefix):
-        return [c for c in self.commands if c.startswith(prefix)]
+        """Commands the router ran, whether sent directly or from an uploaded script."""
+        return [c for c in self.commands + self.script_lines if c.startswith(prefix)]
 
 
 class Clock:
@@ -246,9 +250,13 @@ async def test_rollback_loads_the_backup_named_after_the_push_and_commits(env):
     env.probes = [ConnectionRefusedError(), UP]
     result = await _rollback(env)
 
+    password = restore_service.pre_push_backup_password(str(env.device.id), SHA)
     assert env.router.sent("/system backup load") == [
-        f'/system backup load name="{BACKUP_FILE}" password=""'
+        f'/system backup load name="{BACKUP_FILE}" password="{password}"'
     ]
+    # The password travels in an uploaded script, which is removed afterwards.
+    assert not any(password in command for command in env.router.commands)
+    assert env.router.commands[-1] == '/file remove [find name~"portal-restore-"]'
     assert result["status"] == "committed" and result["method"] == "backup_load"
     assert "export matches the pre-push backup 0123abcd" in result["message"]
     assert result["pre_backup_sha"] == PRE_SHA
@@ -301,9 +309,10 @@ async def test_rollback_reads_the_backup_from_flash_when_the_router_has_one(env)
     env.router.files = {f"flash/{BACKUP_FILE}"}
     env.probes = [UP]
     await _rollback(env)
-    assert env.router.sent("/system backup load") == [
-        f'/system backup load name="flash/{BACKUP_FILE}" password=""'
-    ]
+    assert env.router.sent("/system backup load")[0].startswith(
+        f'/system backup load name="flash/{BACKUP_FILE}" password="'
+    )
+    assert '/import file-name="flash/portal-restore-cmd.rsc"' in env.router.commands
 
 
 async def test_rollback_is_failed_when_routeros_refuses_the_load(env):
@@ -351,6 +360,7 @@ async def test_rollback_goes_ahead_when_the_pre_push_export_cannot_be_read(env, 
     result = await _rollback(env)
     assert result["status"] == "committed"
     assert "export matches" not in result["message"]
+    # Only the pre-rollback backup's own exports; nothing to compare against.
     assert env.router.sent("/export compact") == []
 
 
@@ -415,7 +425,12 @@ async def test_restore_resets_onto_the_export_and_commits(env):
 
     # The fallback point is this restore's own pre-restore backup.
     script = env.router.uploads["portal-restore-run.rsc"].decode()
-    assert 'backup load name="portal-pre-push-feedc0de.backup"' in script
+    backup_password = restore_service.pre_push_backup_password(str(env.device.id), PRE_SHA)
+    assert (
+        f'backup load name="portal-pre-push-feedc0de.backup" password="{backup_password}"' in script
+    )
+    assert f"password={backup_password}" in env.router.saved_with
+    assert "encryption=aes-sha256" in env.router.saved_with
     assert '/ip ssh import-host-key private-key-file="portal-restore-hostkey_rsa.pem"' in script
     assert 'name="local-ca" trusted=yes' in script and 'name="api2" trusted=no' in script
     # The CA is imported before the certificate it issued, whatever order the
@@ -427,8 +442,11 @@ async def test_restore_resets_onto_the_export_and_commits(env):
 
     # Everything is staged before the reset, and the keys are removed after.
     reset_at = env.router.commands.index(env.router.sent("/system reset-configuration")[0])
-    staged = env.router.sent("/import file-name=") + env.router.sent("/system backup save")
-    assert len(staged) == 2
+    staged = env.router.sent("/import file-name=")
+    assert staged == [
+        '/import file-name="portal-restore-cmd.rsc"',  # saves the encrypted rollback point
+        '/import file-name="portal-restore-stage.rsc"',  # exports host key and certificates
+    ]
     assert all(env.router.commands.index(c) < reset_at for c in staged)
     assert env.router.commands[-1] == '/file remove [find name~"portal-restore-"]'
 
@@ -440,7 +458,11 @@ async def test_restore_resets_onto_the_export_and_commits(env):
     assert '[find name="api2"] type=pkcs12' in stage
     passphrase = stage.split("export-passphrase=")[1].split()[0]
     assert len(passphrase) == 32 and f'passphrase="{passphrase}"' in script
-    assert not any(passphrase in command for command in env.router.commands)
+    assert not any(
+        secret in command
+        for command in env.router.commands
+        for secret in (passphrase, backup_password)
+    )
     assert '/file remove [find name="portal-restore-stage.rsc"]' in env.router.commands
 
 
@@ -580,18 +602,32 @@ async def test_recovery_reads_the_outcome_from_the_router(env, probe, age_minute
 
 async def test_saving_the_rollback_point_replaces_older_ones(env):
     env.router.files = {"portal-pre-push.backup", "portal-template-pre-push.backup"}
-    name = await restore_service.save_pre_push_backup(env.router, SHA)
+    name = await restore_service.save_pre_push_backup(env.router, "device-1", SHA)
     assert name == BACKUP_FILE
-    assert env.router.commands[-3:-1] == [
+    assert env.router.commands[1:4] == [
         '/file remove [find type="backup" and name~"portal-(template-)?pre-push"]',
-        '/system backup save name="portal-pre-push-0123abcd" dont-encrypt=yes',
+        '/import file-name="portal-restore-cmd.rsc"',
+        '/file remove [find name="portal-restore-cmd.rsc"]',
     ]
+    # Encrypted, because it stays on the router after the push commits.
+    password = restore_service.pre_push_backup_password("device-1", SHA)
+    assert env.router.script_lines == [
+        f'/system backup save name="portal-pre-push-0123abcd" encryption=aes-sha256 password={password}'
+    ]
+
+
+def test_rollback_backup_password_is_per_device_and_per_push():
+    one = restore_service.pre_push_backup_password("device-1", SHA)
+    assert len(one) == 40 and one.isalnum()
+    assert one == restore_service.pre_push_backup_password("device-1", SHA)
+    assert one != restore_service.pre_push_backup_password("device-2", SHA)
+    assert one != restore_service.pre_push_backup_password("device-1", PRE_SHA)
 
 
 async def test_a_backup_the_router_did_not_keep_is_an_error(env):
     env.router._answer = lambda command: "0" if command.startswith(":put") else ""
     with pytest.raises(restore_service._DeviceCommandError):
-        await restore_service.save_pre_push_backup(env.router, SHA)
+        await restore_service.save_pre_push_backup(env.router, "device-1", SHA)
 
 
 @pytest.mark.parametrize(
