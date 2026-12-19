@@ -72,7 +72,9 @@ export function RestorePreview({
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
-          <Button variant="destructive" size="sm" onClick={onProceed}>Proceed Anyway</Button>
+          <Button variant="destructive" size="sm" onClick={onProceed} disabled={isProceedDisabled}>
+            Proceed Anyway
+          </Button>
         </div>
       </div>
     )

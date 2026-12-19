@@ -1,17 +1,18 @@
 /**
- * RollbackAlert — Banner offering a one-click rollback after a recent config push.
+ * RollbackAlert — Banner offering a rollback after a recent config push.
  *
- * The rollback it offers works by pushing the previous backup over SSH, so it
- * needs the device to be REACHABLE. This banner used to render only when
- * `deviceStatus === 'offline'` — the single state in which the button it
- * offers cannot do anything — so the affordance existed exactly when it was
- * useless and was hidden whenever it would have worked.
+ * A rollback has the router load the binary backup The Other Dude saved on it
+ * before the push (`/system backup load`). That reboots the router, so the
+ * banner asks for confirmation and says so first. The command is sent over
+ * SSH, so the button is only offered while the device is reachable; while it
+ * is not, the banner explains how to recover on site.
  *
- * It now shows whenever there is a recent push to undo, and adapts: an
- * actionable button while the device is reachable, and an explanation of what
- * to do instead while it is not.
+ * The request can come back with a result other than "committed" (the router
+ * did not return, or its API does not answer), and with 409 when the backup
+ * is no longer on the router. Both are shown as failures with the reason.
  */
 
+import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, RotateCcw } from 'lucide-react'
 import { configApi } from '@/lib/api'
@@ -26,6 +27,11 @@ interface RollbackAlertProps {
   hasRecentPushAlert: boolean
 }
 
+function failureReason(err: unknown): string | undefined {
+  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+  return typeof detail === 'string' && detail ? detail : undefined
+}
+
 export function RollbackAlert({
   tenantId,
   deviceId,
@@ -33,16 +39,22 @@ export function RollbackAlert({
   hasRecentPushAlert,
 }: RollbackAlertProps) {
   const queryClient = useQueryClient()
+  const [confirming, setConfirming] = useState(false)
 
   const rollbackMutation = useMutation({
     mutationFn: () => configApi.emergencyRollback(tenantId, deviceId),
-    onSuccess: () => {
-      toast({ title: 'Rollback successful' })
-      queryClient.invalidateQueries({ queryKey: ['config-backups', tenantId, deviceId] })
+    onSuccess: (result) => {
+      if (result.status === 'committed') {
+        toast({ title: 'Rollback successful', description: result.message })
+      } else {
+        toast({ title: 'Rollback failed', description: result.message, variant: 'destructive' })
+      }
+      void queryClient.invalidateQueries({ queryKey: ['config-backups', tenantId, deviceId] })
     },
-    onError: () => {
-      toast({ title: 'Rollback failed', variant: 'destructive' })
+    onError: (err) => {
+      toast({ title: 'Rollback failed', description: failureReason(err), variant: 'destructive' })
     },
+    onSettled: () => setConfirming(false),
   })
 
   if (!hasRecentPushAlert) {
@@ -52,7 +64,7 @@ export function RollbackAlert({
   const isOffline = deviceStatus === 'offline'
 
   return (
-    <div className="rounded-lg border border-warning/30 bg-warning/5 px-4 py-3 flex items-center justify-between">
+    <div className="rounded-lg border border-warning/30 bg-warning/5 px-4 py-3 flex items-center justify-between gap-4">
       <div className="flex items-center gap-3">
         <AlertTriangle className="h-5 w-5 text-warning shrink-0" />
         <div>
@@ -63,22 +75,45 @@ export function RollbackAlert({
           </p>
           <p className="text-xs text-text-secondary mt-0.5">
             {isOffline
-              ? 'Rollback pushes the previous config over SSH, so it needs the device to be reachable. ' +
-                'While it is offline, recover it locally — a restore point was saved to the device before the push.'
-              : 'You can roll back to the config captured before that change.'}
+              ? 'Rollback is sent over SSH, so it needs the device to be reachable. ' +
+                'While it is offline, recover it on site: a backup named portal-pre-push-… ' +
+                'was saved on the device before the change and can be loaded with ' +
+                '/system backup load.'
+              : confirming
+                ? 'Rolling back reboots the router. It loads the backup saved on it before ' +
+                  'that change, is offline for about a minute, and everything changed ' +
+                  'since then is replaced.'
+                : 'You can roll back to the config saved before that change. ' +
+                  'This reboots the router.'}
           </p>
         </div>
       </div>
-      {!isOffline && (
-        <Button
-          variant="destructive"
-          size="sm"
-          onClick={() => rollbackMutation.mutate()}
-          disabled={rollbackMutation.isPending}
-        >
+      {!isOffline && !confirming && (
+        <Button variant="destructive" size="sm" onClick={() => setConfirming(true)}>
           <RotateCcw className="h-4 w-4 mr-1.5" />
-          {rollbackMutation.isPending ? 'Rolling back...' : 'Rollback Now'}
+          Rollback Now
         </Button>
+      )}
+      {!isOffline && confirming && (
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setConfirming(false)}
+            disabled={rollbackMutation.isPending}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={() => rollbackMutation.mutate()}
+            disabled={rollbackMutation.isPending}
+          >
+            <RotateCcw className="h-4 w-4 mr-1.5" />
+            {rollbackMutation.isPending ? 'Rolling back, router rebooting...' : 'Reboot and roll back'}
+          </Button>
+        </div>
       )}
     </div>
   )

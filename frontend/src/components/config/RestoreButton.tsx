@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { AlertTriangle, Loader2 } from 'lucide-react'
 import { configApi } from '@/lib/api'
 import { toast } from '@/components/ui/toast'
 import {
@@ -24,6 +24,13 @@ interface RestoreButtonProps {
 
 type RestorePhase = 'preview' | 'pushing' | 'verifying' | 'done'
 
+/** The reason the API gave (a refusal comes back as 409 with a sentence). */
+function failureReason(err: unknown): string {
+  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+  if (typeof detail === 'string' && detail) return detail
+  return err instanceof Error ? err.message : 'Restore operation failed'
+}
+
 export function RestoreButton({
   tenantId,
   deviceId,
@@ -35,14 +42,16 @@ export function RestoreButton({
   onComplete,
 }: RestoreButtonProps) {
   const [phase, setPhase] = useState<RestorePhase>('preview')
+  const [acknowledged, setAcknowledged] = useState(false)
 
   const handleRestore = async () => {
     setPhase('pushing')
 
-    // Show verifying state after 30s (halfway through the 60s settle wait)
+    // Saving the current config and staging the restore takes a few seconds;
+    // after that the router is rebooting.
     const verifyTimer = setTimeout(() => {
       setPhase('verifying')
-    }, 30_000)
+    }, 15_000)
 
     try {
       const result = await configApi.restore(tenantId, deviceId, commitSha)
@@ -75,11 +84,11 @@ export function RestoreButton({
     } catch (err: unknown) {
       clearTimeout(verifyTimer)
       setPhase('preview')
-      const message =
-        err instanceof Error ? err.message : 'Restore operation failed'
+      const refused =
+        (err as { response?: { status?: number } })?.response?.status === 409
       toast({
-        title: 'Restore failed',
-        description: message,
+        title: refused ? 'Restore refused' : 'Restore failed',
+        description: failureReason(err),
         variant: 'destructive',
       })
     }
@@ -89,16 +98,19 @@ export function RestoreButton({
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (isRunning) return
-    if (!nextOpen) setPhase('preview')
+    if (!nextOpen) {
+      setPhase('preview')
+      setAcknowledged(false)
+    }
     onOpenChange(nextOpen)
   }
 
   const statusText = () => {
     switch (phase) {
       case 'pushing':
-        return 'Pushing config to device...'
+        return 'Saving the current config and preparing the router...'
       case 'verifying':
-        return 'Waiting for verification (~60s total)...'
+        return 'The router is rebooting. Waiting for it to come back (this can take a few minutes)...'
       default:
         return null
     }
@@ -110,24 +122,67 @@ export function RestoreButton({
         <DialogHeader>
           <DialogTitle>Restore Config</DialogTitle>
           <DialogDescription>
-            This will push the config from{' '}
-            <span className="text-text-primary font-medium">{backupDate}</span> to{' '}
-            <span className="text-text-primary font-medium">{deviceHostname}</span>.
-            The system will create a safety backup first. The config is applied
-            inside a RouterOS safe-mode session, so if the device stops
-            answering, it reverts to the previous config on its own — without
-            rebooting.
+            This resets{' '}
+            <span className="text-text-primary font-medium">{deviceHostname}</span> and
+            loads the configuration saved on{' '}
+            <span className="text-text-primary font-medium">{backupDate}</span>.
           </DialogDescription>
         </DialogHeader>
 
         {phase === 'preview' && (
-          <RestorePreview
-            tenantId={tenantId}
-            deviceId={deviceId}
-            commitSha={commitSha}
-            onProceed={() => void handleRestore()}
-            onCancel={() => handleOpenChange(false)}
-          />
+          <>
+            <div
+              role="alert"
+              className="rounded-lg border border-error/40 bg-error/5 px-4 py-3 text-xs text-text-secondary space-y-2"
+            >
+              <p className="flex items-center gap-2 text-sm font-medium text-error">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                This reboots the router and replaces its whole configuration
+              </p>
+              <ul className="list-disc pl-5 space-y-1">
+                <li>
+                  The router is reset and restarts. It is offline for about a minute, and
+                  everything behind it loses its connection.
+                </li>
+                <li>
+                  The saved configuration replaces the current one completely. Nothing
+                  from the current configuration is merged in.
+                </li>
+                <li>
+                  Users, their passwords and the router&apos;s certificates stay as they
+                  are now. Passwords and keys that RouterOS leaves out of an export
+                  (Wi-Fi, PPP, IPsec, SNMP and similar) are not restored and must be
+                  entered again.
+                </li>
+                <li>
+                  The Other Dude first checks that the saved configuration lets it reach
+                  the router again, and refuses if it does not. If the configuration
+                  fails to load, the router returns to its current configuration and
+                  restarts a second time.
+                </li>
+              </ul>
+              <label className="flex items-start gap-2 pt-1 text-text-primary cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={acknowledged}
+                  onChange={(e) => setAcknowledged(e.target.checked)}
+                />
+                <span>
+                  I understand that {deviceHostname} will reboot and its configuration
+                  will be replaced.
+                </span>
+              </label>
+            </div>
+            <RestorePreview
+              tenantId={tenantId}
+              deviceId={deviceId}
+              commitSha={commitSha}
+              onProceed={() => void handleRestore()}
+              onCancel={() => handleOpenChange(false)}
+              isProceedDisabled={!acknowledged}
+            />
+          </>
         )}
 
         {isRunning && (

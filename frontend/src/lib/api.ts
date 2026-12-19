@@ -1161,7 +1161,14 @@ export interface SparklinePoint {
 export interface ConfigBackupEntry {
   id: string
   commit_sha: string
-  trigger_type: 'scheduled' | 'manual' | 'pre-restore' | 'checkpoint' | 'config-change'
+  trigger_type:
+    | 'scheduled'
+    | 'manual'
+    | 'pre-restore'
+    | 'pre-template-push'
+    | 'pre-rollback'
+    | 'checkpoint'
+    | 'config-change'
   lines_added: number | null
   lines_removed: number | null
   encryption_tier: number | null
@@ -1172,6 +1179,8 @@ export interface RestoreResult {
   status: 'committed' | 'reverted' | 'failed'
   message: string
   pre_backup_sha?: string
+  /** How the router was changed: both ways reboot it. */
+  method?: 'backup_load' | 'reset'
 }
 
 export interface RestorePreview {

@@ -19,6 +19,8 @@ function triggerBadgeClass(type: ConfigBackupEntry['trigger_type']) {
     case 'manual':
       return 'border-success/50 bg-success/10 text-success'
     case 'pre-restore':
+    case 'pre-template-push':
+    case 'pre-rollback':
       return 'border-warning/50 bg-warning/10 text-warning'
     case 'checkpoint':
       return 'border-accent/50 bg-accent/10 text-accent'
@@ -37,6 +39,10 @@ function triggerLabel(type: ConfigBackupEntry['trigger_type']) {
       return 'Manual'
     case 'pre-restore':
       return 'Pre-restore'
+    case 'pre-template-push':
+      return 'Pre-push'
+    case 'pre-rollback':
+      return 'Pre-rollback'
     case 'checkpoint':
       return 'Checkpoint'
     case 'config-change':

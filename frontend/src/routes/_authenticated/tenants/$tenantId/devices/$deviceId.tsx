@@ -340,7 +340,9 @@ function DeviceDetailPage() {
   // indicating a config push just happened. These are the same trigger types
   // the emergency-rollback endpoint will look for, so the banner is only shown
   // when that endpoint would actually find something to roll back to.
-  const ROLLBACKABLE_TRIGGERS = ['pre-restore', 'checkpoint', 'pre-template-push']
+  // A checkpoint is not one of them: it saves no binary backup on the router,
+  // which is what a rollback loads.
+  const ROLLBACKABLE_TRIGGERS = ['pre-restore', 'pre-template-push']
   const hasRecentPushAlert = isRouterOS && (backups?.some((b) => {
     if (!ROLLBACKABLE_TRIGGERS.includes(b.trigger_type)) return false
     // created_at within last 30 minutes — compare timestamps without Date.now()
