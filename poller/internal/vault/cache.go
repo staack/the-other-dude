@@ -2,9 +2,12 @@ package vault
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -56,6 +59,26 @@ type CredentialCache struct {
 	transit  *TransitClient
 	legacy   []byte        // legacy AES-256-GCM key (nil if not available)
 	db       *pgxpool.Pool // for key_access_log inserts (nil if not available)
+
+	// ownKeys remembers the cache key of each device's own (non-profile)
+	// credential so Invalidate can drop it without touching shared profiles.
+	ownMu   sync.Mutex
+	ownKeys map[string]string
+}
+
+// rawCacheKey binds an entry to the tenant and the exact ciphertext. Devices
+// that share a credential profile share one entry, and a rotated credential is
+// a different key, so a stale plaintext can never be returned for it.
+func rawCacheKey(tenantID string, transit *string, legacy []byte) string {
+	h := sha256.New()
+	h.Write([]byte(tenantID))
+	h.Write([]byte{0})
+	if transit != nil {
+		h.Write([]byte(*transit))
+	} else {
+		h.Write(legacy)
+	}
+	return "raw:" + hex.EncodeToString(h.Sum(nil))
 }
 
 // NewCredentialCache creates a bounded LRU cache with the given size and TTL.
@@ -70,6 +93,7 @@ func NewCredentialCache(size int, ttl time.Duration, transit *TransitClient, leg
 		transit:  transit,
 		legacy:   legacyKey,
 		db:       db,
+		ownKeys:  make(map[string]string),
 	}
 }
 
@@ -80,8 +104,8 @@ func NewCredentialCache(size int, ttl time.Duration, transit *TransitClient, leg
 //  3. Profile transitCiphertext (from credential_profiles via FetchDevices JOIN)
 //  4. Profile legacyCiphertext
 //
-// The cache key includes the source to prevent poisoning when a device
-// switches from per-device to profile credentials.
+// The cache key is derived from the tenant and the ciphertext in use, so a
+// device that switches source, profile or password never reads another entry.
 func (c *CredentialCache) GetRawCredentials(
 	deviceID, tenantID string,
 	transitCiphertext *string,
@@ -111,8 +135,12 @@ func (c *CredentialCache) GetRawCredentials(
 		return nil, fmt.Errorf("no credentials available for device %s", deviceID)
 	}
 
-	// Cache key includes source to prevent poisoning across device/profile switch.
-	cacheKey := "raw:" + deviceID + ":" + source
+	cacheKey := rawCacheKey(tenantID, activeTransit, activeLegacy)
+	if source == "device" {
+		c.ownMu.Lock()
+		c.ownKeys[deviceID] = cacheKey
+		c.ownMu.Unlock()
+	}
 
 	// Check raw cache first.
 	if cached, ok := c.rawCache.Get(cacheKey); ok {
@@ -198,9 +226,15 @@ func (c *CredentialCache) GetCredentials(
 // Clears both the parsed credential cache and the raw credential cache.
 func (c *CredentialCache) Invalidate(deviceID string) {
 	c.cache.Remove(deviceID)
-	// Clear all raw cache entries for this device (both device and profile sources).
-	c.rawCache.Remove("raw:" + deviceID + ":device")
-	c.rawCache.Remove("raw:" + deviceID + ":profile")
+	// Drop the device's own entry. A profile entry is shared by other devices
+	// and is keyed by its ciphertext, so a changed profile is a new key anyway.
+	c.ownMu.Lock()
+	key, ok := c.ownKeys[deviceID]
+	delete(c.ownKeys, deviceID)
+	c.ownMu.Unlock()
+	if ok {
+		c.rawCache.Remove(key)
+	}
 }
 
 // Len returns the number of cached entries in the raw credential cache.

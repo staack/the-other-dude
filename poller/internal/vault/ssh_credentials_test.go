@@ -163,6 +163,9 @@ func TestGetSSHCredentials_ProfileKeyDoesNotReplaceAPIPassword(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "api-user", apiUser)
 	assert.Equal(t, "api-pass", apiPassword)
+	assert.Equal(t, 2, cache.Len())
 	cache.Invalidate("mixed")
-	assert.Equal(t, 0, cache.Len())
+	// The device's own entry is dropped. The profile entry is keyed by its
+	// ciphertext and shared with every device on that profile, so it stays.
+	assert.Equal(t, 1, cache.Len())
 }

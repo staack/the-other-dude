@@ -160,13 +160,13 @@ func main() {
 	}
 
 	credentialCache := vault.NewCredentialCache(
-		1024,                        // max 1024 cached credentials
+		cfg.CredentialCacheSize,     // one entry per distinct ciphertext
 		5*time.Minute,               // 5-minute TTL
 		transitClient,               // nil if OpenBao not configured
 		cfg.CredentialEncryptionKey, // nil if legacy key not set
 		deviceStore.Pool(),          // for key_access_log inserts
 	)
-	slog.Info("credential cache initialized", "max_size", 1024, "ttl", "5m")
+	slog.Info("credential cache initialized", "max_size", cfg.CredentialCacheSize, "ttl", "5m")
 
 	// -----------------------------------------------------------------------
 	// Initialize NATS JetStream publisher

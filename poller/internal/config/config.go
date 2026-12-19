@@ -108,6 +108,10 @@ type Config struct {
 
 	// ConfigBackupCommandTimeoutSeconds is the per-command timeout for SSH config export.
 	ConfigBackupCommandTimeoutSeconds int
+
+	// CredentialCacheSize is the number of decrypted credentials kept in memory.
+	// Size it above the number of distinct device and profile credentials.
+	CredentialCacheSize int
 }
 
 // knownInsecureEncryptionKey is the base64-encoded dev default encryption key.
@@ -142,6 +146,7 @@ func Load() (*Config, error) {
 		HeartbeatSeconds:                  getEnvInt("POLLER_HEARTBEAT_SECONDS", 30),
 		ConfigBackupMaxConcurrent:         getEnvInt("CONFIG_BACKUP_MAX_CONCURRENT", 10),
 		ConfigBackupCommandTimeoutSeconds: getEnvInt("CONFIG_BACKUP_COMMAND_TIMEOUT", 60),
+		CredentialCacheSize:               getEnvInt("CREDENTIAL_CACHE_SIZE", 16384),
 	}
 
 	if cfg.DatabaseURL == "" {
