@@ -21,24 +21,52 @@ import (
 	"github.com/staack/the-other-dude/poller/internal/vault"
 )
 
+// Limits for interactive device work started from the message bus.
+const (
+	maxConcurrentCommands = 32
+	maxConcurrentProbes   = 16
+	commandAnswerTimeout  = 20 * time.Second
+)
+
+// concurrently returns a handler that runs h on its own goroutine, at most
+// cap(slots) at a time, and answers with busy beyond that. nats.go delivers a
+// subscription's messages one at a time, so an inline handler lets one slow or
+// silent device delay every other organization's request on that subject.
+func concurrently(slots chan struct{}, h, busy nats.MsgHandler) nats.MsgHandler {
+	return func(msg *nats.Msg) {
+		select {
+		case slots <- struct{}{}:
+			go func() {
+				defer func() { <-slots }()
+				h(msg)
+			}()
+		default:
+			busy(msg)
+		}
+	}
+}
+
 // CmdResponder handles NATS request-reply for device commands.
 type CmdResponder struct {
 	nc              *nats.Conn
 	store           *store.DeviceStore
 	credentialCache *vault.CredentialCache
 	sub             *nats.Subscription
+	slots           chan struct{}
 }
 
 // NewCmdResponder creates a command responder using the given NATS connection,
 // device store, and credential cache.
 func NewCmdResponder(nc *nats.Conn, store *store.DeviceStore, credentialCache *vault.CredentialCache) *CmdResponder {
-	return &CmdResponder{nc: nc, store: store, credentialCache: credentialCache}
+	return &CmdResponder{nc: nc, store: store, credentialCache: credentialCache,
+		slots: make(chan struct{}, maxConcurrentCommands)}
 }
 
 // Start subscribes to "device.cmd.*" with a queue group for load balancing
 // across multiple poller instances.
 func (r *CmdResponder) Start() error {
-	sub, err := r.nc.QueueSubscribe("device.cmd.*", "cmd-workers", r.handleRequest)
+	busy := func(msg *nats.Msg) { r.respondError(msg, "poller is busy; retry shortly") }
+	sub, err := r.nc.QueueSubscribe("device.cmd.*", "cmd-workers", concurrently(r.slots, r.handleRequest, busy))
 	if err != nil {
 		return fmt.Errorf("subscribing to device.cmd.*: %w", err)
 	}
@@ -133,7 +161,7 @@ func (r *CmdResponder) handleRequest(msg *nats.Msg) {
 	defer device.CloseDevice(client)
 
 	// Execute the command
-	resp := device.ExecuteCommand(client, req.Command, req.Args)
+	resp := device.ExecuteCommandTimeout(client, req.Command, req.Args, commandAnswerTimeout)
 
 	slog.Debug("command executed",
 		"device_id", deviceID,

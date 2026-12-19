@@ -1,6 +1,9 @@
 package device
 
 import (
+	"fmt"
+	"time"
+
 	routeros "github.com/go-routeros/routeros/v3"
 )
 
@@ -39,4 +42,21 @@ func ExecuteCommand(client *routeros.Client, command string, args []string) Comm
 	}
 
 	return CommandResponse{Success: true, Data: data}
+}
+
+// ExecuteCommandTimeout is ExecuteCommand with a limit on how long the device
+// may take to answer. On expiry the connection is closed, which ends the
+// pending read; the caller's own CloseDevice remains safe.
+func ExecuteCommandTimeout(client *routeros.Client, command string, args []string, timeout time.Duration) CommandResponse {
+	done := make(chan CommandResponse, 1)
+	go func() { done <- ExecuteCommand(client, command, args) }()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case resp := <-done:
+		return resp
+	case <-timer.C:
+		CloseDevice(client)
+		return CommandResponse{Success: false, Error: fmt.Sprintf("device did not answer within %s", timeout)}
+	}
 }

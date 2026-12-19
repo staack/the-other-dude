@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"log/slog"
+	"net"
 	"time"
 
 	routeros "github.com/go-routeros/routeros/v3"
@@ -19,6 +20,42 @@ func buildTLSConfig(caCertPEM []byte) *tls.Config {
 		return nil
 	}
 	return &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+}
+
+// dialAndLogin bounds the whole exchange with timeout: connect, TLS handshake
+// and API login. The library dial helpers bound only the connect, so a peer
+// that accepts the connection and then stays silent would hold the caller,
+// and the message subscription it runs on, until the peer hangs up.
+func dialAndLogin(addr, username, password string, tlsConfig *tls.Config, timeout time.Duration) (*routeros.Client, error) {
+	dialer := &net.Dialer{Timeout: timeout}
+	var conn net.Conn
+	var err error
+	if tlsConfig != nil {
+		conn, err = tls.DialWithDialer(dialer, "tcp", addr, tlsConfig)
+	} else {
+		conn, err = dialer.Dial("tcp", addr)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	client, err := routeros.NewClient(conn)
+	if err == nil {
+		err = client.Login(username, password)
+	}
+	if err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	// Later commands carry their own limit (ExecuteCommandTimeout, withTimeout).
+	if err := conn.SetDeadline(time.Time{}); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	return client, nil
 }
 
 // ConnectDevice establishes a connection to a RouterOS device.
@@ -40,7 +77,7 @@ func ConnectDevice(ip string, sslPort, plainPort int, username, password string,
 		// Explicit opt-in: plain-text connection only
 		plainAddr := fmt.Sprintf("%s:%d", ip, plainPort)
 		slog.Debug("connecting to RouterOS device (plain — explicit opt-in)", "address", plainAddr)
-		client, err := routeros.DialTimeout(plainAddr, username, password, timeout)
+		client, err := dialAndLogin(plainAddr, username, password, nil, timeout)
 		if err != nil {
 			return nil, fmt.Errorf("plain-text connection to %s failed: %w", plainAddr, err)
 		}
@@ -54,7 +91,7 @@ func ConnectDevice(ip string, sslPort, plainPort int, username, password string,
 			return nil, fmt.Errorf("portal_ca mode requires a valid CA cert but none available for %s", sslAddr)
 		}
 		slog.Debug("connecting to RouterOS device (CA-verified TLS)", "address", sslAddr)
-		client, err := routeros.DialTLSTimeout(sslAddr, username, password, verifiedTLS, timeout)
+		client, err := dialAndLogin(sslAddr, username, password, verifiedTLS, timeout)
 		if err != nil {
 			return nil, fmt.Errorf("CA-verified TLS connection to %s failed: %w", sslAddr, err)
 		}
@@ -73,7 +110,7 @@ func ConnectDevice(ip string, sslPort, plainPort int, username, password string,
 				slog.Warn("invalid CA certificate in auto mode, trying unverified TLS", "address", sslAddr)
 			} else {
 				slog.Debug("connecting to RouterOS device (CA-verified TLS)", "address", sslAddr)
-				client, err := routeros.DialTLSTimeout(sslAddr, username, password, verifiedTLS, timeout)
+				client, err := dialAndLogin(sslAddr, username, password, verifiedTLS, timeout)
 				if err == nil {
 					slog.Debug("connected with CA-verified TLS", "address", sslAddr)
 					return client, nil
@@ -86,7 +123,7 @@ func ConnectDevice(ip string, sslPort, plainPort int, username, password string,
 		insecureTLS := &tls.Config{InsecureSkipVerify: true} //nolint:gosec // fallback for unprovisioned devices
 		insecureTLS.MinVersion = tls.VersionTLS12
 		slog.Debug("connecting to RouterOS device (insecure TLS)", "address", sslAddr)
-		client, err := routeros.DialTLSTimeout(sslAddr, username, password, insecureTLS, timeout)
+		client, err := dialAndLogin(sslAddr, username, password, insecureTLS, timeout)
 		if err != nil {
 			// NO plain-text fallback in auto mode — this is the key security change
 			if tlsMode == "insecure" {

@@ -93,6 +93,7 @@ type ProbeResponder struct {
 	deviceStore ProbeDeviceGetter
 	credentials ProbeCredentialResolver
 	storedSub   *nats.Subscription
+	slots       chan struct{}
 }
 
 // ProbeDeviceGetter is the subset of store.DeviceStore needed by the
@@ -104,7 +105,7 @@ type ProbeDeviceGetter interface {
 // NewProbeResponder creates a probe responder that serves ad-hoc probes.
 // Parameters come in the request, so no store is required.
 func NewProbeResponder(nc *nats.Conn) *ProbeResponder {
-	return &ProbeResponder{nc: nc}
+	return &ProbeResponder{nc: nc, slots: make(chan struct{}, maxConcurrentProbes)}
 }
 
 // WithStore additionally enables the stored-device probe subject. Without it,
@@ -118,7 +119,8 @@ func (r *ProbeResponder) WithStore(s ProbeDeviceGetter, creds ProbeCredentialRes
 // Start subscribes to the probe subjects with a queue group for load balancing
 // across multiple poller instances.
 func (r *ProbeResponder) Start() error {
-	sub, err := r.nc.QueueSubscribe("device.probe.routeros", "probe-workers", r.handleRequest)
+	busy := func(msg *nats.Msg) { r.respond(msg, ProbeResponse{Error: "poller is busy; retry shortly"}) }
+	sub, err := r.nc.QueueSubscribe("device.probe.routeros", "probe-workers", concurrently(r.slots, r.handleRequest, busy))
 	if err != nil {
 		return fmt.Errorf("subscribing to device.probe.routeros: %w", err)
 	}
@@ -129,7 +131,7 @@ func (r *ProbeResponder) Start() error {
 		return nil
 	}
 
-	storedSub, err := r.nc.QueueSubscribe("device.probe.stored.*", "probe-workers", r.handleStoredRequest)
+	storedSub, err := r.nc.QueueSubscribe("device.probe.stored.*", "probe-workers", concurrently(r.slots, r.handleStoredRequest, busy))
 	if err != nil {
 		return fmt.Errorf("subscribing to device.probe.stored.*: %w", err)
 	}

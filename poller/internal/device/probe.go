@@ -149,7 +149,7 @@ func ProbeRouterOS(
 	defer CloseDevice(client)
 
 	// Stage 4: prove the API answers, not just that login was accepted.
-	identity, version, board, qerr := queryIdentity(client)
+	identity, version, board, qerr := queryIdentityTimeout(client, timeout)
 	if qerr != nil {
 		res.Stage = StageQuery
 		res.Reason = ReasonProtocolError
@@ -225,6 +225,29 @@ func plainAPIAnswers(ip string, plainPort int, timeout time.Duration) bool {
 func isTimeout(err error) bool {
 	var ne net.Error
 	return errors.As(err, &ne) && ne.Timeout()
+}
+
+// queryIdentityTimeout bounds queryIdentity. A device that completes the login
+// and then stops answering must end the probe, not hold it.
+func queryIdentityTimeout(client *routeros.Client, timeout time.Duration) (identity, version, board string, err error) {
+	type answer struct {
+		identity, version, board string
+		err                      error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		i, v, b, e := queryIdentity(client)
+		done <- answer{i, v, b, e}
+	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case a := <-done:
+		return a.identity, a.version, a.board, a.err
+	case <-timer.C:
+		CloseDevice(client)
+		return "", "", "", fmt.Errorf("no answer within %s", timeout)
+	}
 }
 
 // queryIdentity fetches identity and version to confirm the API is usable.
