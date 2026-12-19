@@ -159,3 +159,49 @@ func TestTunnel_DialFailure(t *testing.T) {
 	_, err = conn.Read(make([]byte, 1))
 	assert.Error(t, err)
 }
+
+// delayedAccept models a connection the kernel accepted before Close, but
+// whose Accept call does not return to the loop until after Close returns.
+type delayedAccept struct {
+	net.Listener
+	ready  chan struct{}
+	resume chan struct{}
+}
+
+func (l *delayedAccept) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err == nil {
+		close(l.ready)
+		<-l.resume
+	}
+	return c, err
+}
+
+func TestTunnel_CloseDuringAccept(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	l := &delayedAccept{Listener: ln, ready: make(chan struct{}), resume: make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	tun := &Tunnel{listener: l, ctx: ctx, cancel: cancel}
+	done := make(chan struct{})
+	go func() { defer close(done); tun.accept() }()
+	client, err := net.DialTimeout("tcp", ln.Addr().String(), 2*time.Second)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, client.Close()) })
+	select {
+	case <-l.ready:
+	case <-time.After(2 * time.Second):
+		t.Fatal("connection was not accepted")
+	}
+	tun.Close()
+	close(l.resume)
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("accept loop did not exit")
+	}
+	require.NoError(t, client.SetReadDeadline(time.Now().Add(time.Second)))
+	_, err = client.Read(make([]byte, 1))
+	require.ErrorIs(t, err, io.EOF)
+	require.Zero(t, tun.ActiveConns())
+}

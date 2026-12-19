@@ -59,7 +59,9 @@ func (t *Tunnel) accept() {
 		t.admission.Lock()
 		if t.ctx.Err() != nil {
 			t.admission.Unlock()
-			conn.Close()
+			if closeErr := conn.Close(); closeErr != nil {
+				slog.Debug("late tunnel connection close failed", "tunnel_id", t.ID, "error", closeErr)
+			}
 			return
 		}
 		t.conns.Add(1)
