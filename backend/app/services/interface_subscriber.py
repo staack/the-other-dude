@@ -16,10 +16,10 @@ from typing import Optional
 import nats
 from nats.js import JetStreamContext
 from nats.aio.client import Client as NATSClient
-from sqlalchemy import text
 
 from app.config import settings
 from app.database import AdminAsyncSessionLocal
+from app.services.metric_ingestion import insert_metric_rows
 
 logger = logging.getLogger(__name__)
 
@@ -57,34 +57,34 @@ async def on_device_interfaces(msg) -> None:
             return
 
         async with AdminAsyncSessionLocal() as session:
-            for iface in interfaces:
-                mac_address = iface.get("mac_address", "")
-                if not mac_address:
-                    continue  # Skip interfaces without MAC (loopback, bridge without MAC)
-
-                await session.execute(
-                    text("""
-                        INSERT INTO device_interfaces
-                            (id, device_id, tenant_id, name, mac_address, type, running, updated_at)
-                        VALUES
-                            (gen_random_uuid(), :device_id, :tenant_id, :name, :mac_address,
-                             :type, :running, NOW())
-                        ON CONFLICT (device_id, name)
-                        DO UPDATE SET
-                            mac_address = EXCLUDED.mac_address,
-                            type = EXCLUDED.type,
-                            running = EXCLUDED.running,
-                            updated_at = NOW()
-                    """),
+            await insert_metric_rows(
+                session,
+                """
+                    INSERT INTO device_interfaces
+                        (id, device_id, tenant_id, name, mac_address, type, running, updated_at)
+                    VALUES
+                        (gen_random_uuid(), :device_id, :tenant_id, :name, :mac_address,
+                         :type, :running, NOW())
+                    ON CONFLICT (device_id, name)
+                    DO UPDATE SET
+                        mac_address = EXCLUDED.mac_address,
+                        type = EXCLUDED.type,
+                        running = EXCLUDED.running,
+                        updated_at = NOW()
+                """,
+                (
                     {
                         "device_id": device_id,
                         "tenant_id": tenant_id,
                         "name": iface.get("name", ""),
-                        "mac_address": mac_address.lower(),
+                        "mac_address": iface["mac_address"].lower(),
                         "type": iface.get("type", ""),
                         "running": iface.get("running", False),
-                    },
-                )
+                    }
+                    for iface in interfaces
+                    if iface.get("mac_address")
+                ),
+            )
 
             await session.commit()
 
