@@ -160,11 +160,18 @@ async def _send_email(channel: dict, alert_event: dict, device_hostname: str) ->
         f"Threshold: {threshold}\n"
     )
 
-    # Decrypt SMTP password (Fernet)
+    # Decrypt SMTP password: Transit for channels saved since 9.x, Fernet before.
     smtp_password = None
+    transit_cipher = channel.get("smtp_password_transit")
     legacy_cipher = channel.get("smtp_password")
 
-    if legacy_cipher:
+    if transit_cipher:
+        from app.services.crypto import decrypt_credentials_transit
+
+        # Let a failure stop this delivery. Sending without the password would
+        # turn an OpenBao outage into an unauthenticated attempt.
+        smtp_password = await decrypt_credentials_transit(transit_cipher, str(channel["tenant_id"]))
+    elif legacy_cipher:
         try:
             from app.config import settings as app_settings
             from cryptography.fernet import Fernet
