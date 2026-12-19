@@ -294,18 +294,18 @@ async def assign_device_to_site(
 async def remove_device_from_site(
     db: AsyncSession,
     tenant_id: uuid.UUID,
+    site_id: uuid.UUID,
     device_id: uuid.UUID,
 ) -> None:
-    """Remove a device from its current site (set site_id to NULL)."""
-    result = await db.execute(
-        select(Device).where(Device.id == device_id, Device.tenant_id == tenant_id)
+    """Remove only the assignment named in the request."""
+    removed = await db.scalar(
+        update(Device)
+        .where(Device.id == device_id, Device.tenant_id == tenant_id, Device.site_id == site_id)
+        .values(site_id=None)
+        .returning(Device.id)
     )
-    device = result.scalar_one_or_none()
-    if not device:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
-
-    device.site_id = None
-    await db.flush()
+    if removed is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
 
 
 async def bulk_assign_devices_to_site(
