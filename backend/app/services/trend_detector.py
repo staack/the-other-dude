@@ -23,17 +23,41 @@ logger = structlog.get_logger(__name__)
 async def _detect_trends() -> None:
     """Scan all active/degraded wireless links for signal degradation trends."""
     async with AdminAsyncSessionLocal() as session:
-        # Fetch active/degraded links with site_id derived from the AP device
+        # Other worker lifespans also start the loop. Skip overlapping scans.
+        if not await session.scalar(
+            text("SELECT pg_try_advisory_xact_lock(hashtext('tod.trend_detector'))")
+        ):
+            return
         result = await session.execute(
             text("""
-                SELECT wl.id, wl.tenant_id, d.site_id, wl.client_mac, wl.ap_device_id
+                SELECT wl.id, wl.tenant_id, d.site_id,
+                       avg(wr.signal_strength) FILTER (
+                           WHERE wr.time > now() - interval '7 days'
+                       ) AS avg_7d,
+                       avg(wr.signal_strength) AS avg_14d
                 FROM wireless_links wl
-                JOIN devices d ON d.id = wl.ap_device_id
+                JOIN devices d ON d.id = wl.ap_device_id AND d.tenant_id = wl.tenant_id
+                LEFT JOIN wireless_registrations wr
+                  ON wr.tenant_id = wl.tenant_id AND wr.device_id = wl.ap_device_id
+                 AND wr.mac_address = wl.client_mac
+                 AND wr.time > now() - interval '14 days'
                 WHERE wl.state IN ('active', 'degraded')
                   AND d.site_id IS NOT NULL
+                GROUP BY wl.id, wl.tenant_id, d.site_id
             """)
         )
         links = result.fetchall()
+        active = {}
+        if links:
+            events = await session.execute(
+                text("""
+                    SELECT tenant_id, link_id, id FROM site_alert_events
+                    WHERE link_id IS NOT NULL AND rule_id IS NULL AND state = 'active'
+                    ORDER BY id
+                """)
+            )
+            for event in events:
+                active.setdefault((event.tenant_id, event.link_id), event)
 
         degradations_found = 0
         resolved_count = 0
@@ -42,37 +66,7 @@ async def _detect_trends() -> None:
             link_id = link.id
             tenant_id = link.tenant_id
             site_id = link.site_id
-            mac = link.client_mac
-            ap_device_id = link.ap_device_id
-
-            # Compute 7-day average signal
-            avg_7d_result = await session.execute(
-                text("""
-                    SELECT avg(signal_strength) AS avg_signal
-                    FROM wireless_registrations
-                    WHERE mac_address = :mac
-                      AND device_id = :ap_device_id
-                      AND time > now() - interval '7 days'
-                """),
-                {"mac": mac, "ap_device_id": str(ap_device_id)},
-            )
-            avg_7d_row = avg_7d_result.fetchone()
-            avg_7d = avg_7d_row.avg_signal if avg_7d_row else None
-
-            # Compute 14-day average signal
-            avg_14d_result = await session.execute(
-                text("""
-                    SELECT avg(signal_strength) AS avg_signal
-                    FROM wireless_registrations
-                    WHERE mac_address = :mac
-                      AND device_id = :ap_device_id
-                      AND time > now() - interval '14 days'
-                """),
-                {"mac": mac, "ap_device_id": str(ap_device_id)},
-            )
-            avg_14d_row = avg_14d_result.fetchone()
-            avg_14d = avg_14d_row.avg_signal if avg_14d_row else None
-
+            avg_7d, avg_14d = link.avg_7d, link.avg_14d
             if avg_7d is None or avg_14d is None:
                 continue
 
@@ -82,18 +76,7 @@ async def _detect_trends() -> None:
             threshold = getattr(settings, "SIGNAL_DEGRADATION_THRESHOLD_DB", 5)
             condition_met = delta >= threshold
 
-            # Check for existing active event for this link
-            existing = await session.execute(
-                text("""
-                    SELECT id FROM site_alert_events
-                    WHERE link_id = :link_id
-                      AND rule_id IS NULL
-                      AND state = 'active'
-                    LIMIT 1
-                """),
-                {"link_id": str(link_id)},
-            )
-            active_event = existing.fetchone()
+            active_event = active.get((tenant_id, link_id))
 
             if condition_met and not active_event:
                 # Create new degradation alert event
