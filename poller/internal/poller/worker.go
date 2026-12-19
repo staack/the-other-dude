@@ -3,12 +3,15 @@ package poller
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
+	routeros "github.com/go-routeros/routeros/v3"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/staack/the-other-dude/poller/internal/bus"
@@ -85,6 +88,80 @@ func withTimeout[T any](ctx context.Context, fn func() (T, error)) (T, error) {
 	}
 }
 
+// sessionKeeper holds one authenticated RouterOS API connection per device
+// between polls, so a healthy device is not dialled and logged in to every
+// interval. A nil keeper keeps nothing: every poll connects and closes.
+type sessionKeeper struct {
+	mu       sync.Mutex
+	sessions map[string]keptSession
+}
+
+type keptSession struct {
+	client *routeros.Client
+	key    string
+}
+
+func newSessionKeeper() *sessionKeeper {
+	return &sessionKeeper{sessions: make(map[string]keptSession)}
+}
+
+// sessionKey changes whenever an input to ConnectDevice changes, so a kept
+// connection is never reused for another address, login or trust setting.
+func sessionKey(dev store.Device, username, password string, caCertPEM []byte) string {
+	secret := sha256.Sum256(append([]byte(username+"\x00"+password+"\x00"), caCertPEM...))
+	return fmt.Sprintf("%s|%d|%d|%s|%x", dev.IPAddress, dev.APISSLPort, dev.APIPort, dev.TLSMode, secret)
+}
+
+// take removes and returns the kept connection for a device, or nil. The
+// caller owns it until put. A connection opened with other inputs is closed.
+func (k *sessionKeeper) take(deviceID, key string) *routeros.Client {
+	if k == nil {
+		return nil
+	}
+	k.mu.Lock()
+	kept, ok := k.sessions[deviceID]
+	delete(k.sessions, deviceID)
+	k.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	if kept.key != key {
+		device.CloseDevice(kept.client)
+		return nil
+	}
+	return kept.client
+}
+
+// put keeps a connection for the next poll, or closes it when it may still be
+// in use by a timed-out command, when the device loop is stopping, or when
+// nothing is kept.
+func (k *sessionKeeper) put(ctx context.Context, deviceID, key string, c *routeros.Client, broken bool) {
+	if c == nil {
+		return
+	}
+	if k == nil || broken || ctx.Err() != nil {
+		device.CloseDevice(c)
+		return
+	}
+	k.mu.Lock()
+	previous := k.sessions[deviceID]
+	k.sessions[deviceID] = keptSession{client: c, key: key}
+	k.mu.Unlock()
+	device.CloseDevice(previous.client)
+}
+
+// forget closes whatever is kept for a device.
+func (k *sessionKeeper) forget(deviceID string) {
+	device.CloseDevice(k.take(deviceID, ""))
+}
+
+// abandoned reports whether a command returned because its deadline passed or
+// the poll was cancelled. Its goroutine may still be reading the connection,
+// so the connection must not be kept.
+func abandoned(err error) bool {
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
+}
+
 // PollDevice performs a single poll cycle for one device:
 //  1. Decrypt device credentials.
 //  3. Attempt TLS connection to the RouterOS binary API (sentence protocol v6.43+).
@@ -103,6 +180,20 @@ func PollDevice(
 	credentialCache *vault.CredentialCache,
 	connTimeout time.Duration,
 	cmdTimeout time.Duration,
+) error {
+	return pollDevice(ctx, dev, pub, credentialCache, connTimeout, cmdTimeout, nil)
+}
+
+// pollDevice is PollDevice with an optional sessionKeeper. With a keeper, the
+// connection left by the previous poll is reused after it answers one command.
+func pollDevice(
+	ctx context.Context,
+	dev store.Device,
+	pub *bus.Publisher,
+	credentialCache *vault.CredentialCache,
+	connTimeout time.Duration,
+	cmdTimeout time.Duration,
+	keep *sessionKeeper,
 ) error {
 	startTime := time.Now()
 	pollStatus := "success"
@@ -138,8 +229,33 @@ func PollDevice(
 		caCertPEM = []byte(*dev.CACertPEM)
 	}
 
+	// Reuse the connection kept from the previous poll if it still answers.
+	// Its answer is this poll's resource reading, so reuse costs no extra command.
+	var (
+		client   *routeros.Client
+		info     device.DeviceInfo
+		haveInfo bool
+	)
+	key := sessionKey(dev, username, password, caCertPEM)
+	if kept := keep.take(dev.ID, key); kept != nil {
+		probeCtx, probeCancel := context.WithTimeout(ctx, connTimeout)
+		info, err = withTimeout[device.DeviceInfo](probeCtx, func() (device.DeviceInfo, error) {
+			return device.DetectVersion(kept)
+		})
+		probeCancel()
+		if err == nil {
+			client, haveInfo = kept, true
+		} else {
+			// Closed by the router or the path since the last poll. Dial again.
+			device.CloseDevice(kept)
+			info = device.DeviceInfo{}
+		}
+	}
+
 	// Attempt connection. On failure, publish offline event and return ErrDeviceOffline.
-	client, err := device.ConnectDevice(dev.IPAddress, dev.APISSLPort, dev.APIPort, username, password, connTimeout, caCertPEM, dev.TLSMode)
+	if client == nil {
+		client, err = device.ConnectDevice(dev.IPAddress, dev.APISSLPort, dev.APIPort, username, password, connTimeout, caCertPEM, dev.TLSMode)
+	}
 	if err != nil {
 		slog.Info("device offline", "device_id", dev.ID, "ip", dev.IPAddress, "error", err)
 		observability.DeviceConnectionErrors.Inc()
@@ -210,19 +326,27 @@ func PollDevice(
 
 		return ErrDeviceOffline
 	}
-	defer device.CloseDevice(client)
+	broken := false
+	defer func() { keep.put(ctx, dev.ID, key, client, broken) }()
 
 	// Query device resources (version, uptime, CPU, memory) with per-command timeout.
-	cmdCtx, cmdCancel := context.WithTimeout(ctx, cmdTimeout)
-	info, err := withTimeout[device.DeviceInfo](cmdCtx, func() (device.DeviceInfo, error) {
-		return device.DetectVersion(client)
-	})
-	cmdCancel()
-	if err != nil {
-		slog.Warn("failed to detect version", "device_id", dev.ID, "error", err)
-		// Fall back to DB-cached version so we don't publish an empty version string.
-		if dev.RouterOSVersion != nil {
-			info.Version = *dev.RouterOSVersion
+	var (
+		cmdCtx    context.Context
+		cmdCancel context.CancelFunc
+	)
+	if !haveInfo {
+		cmdCtx, cmdCancel = context.WithTimeout(ctx, cmdTimeout)
+		info, err = withTimeout[device.DeviceInfo](cmdCtx, func() (device.DeviceInfo, error) {
+			return device.DetectVersion(client)
+		})
+		cmdCancel()
+		broken = broken || abandoned(err)
+		if err != nil {
+			slog.Warn("failed to detect version", "device_id", dev.ID, "error", err)
+			// Fall back to DB-cached version so we don't publish an empty version string.
+			if dev.RouterOSVersion != nil {
+				info.Version = *dev.RouterOSVersion
+			}
 		}
 	}
 
@@ -319,6 +443,7 @@ func PollDevice(
 		return device.CollectInterfaces(client)
 	})
 	cmdCancel()
+	broken = broken || abandoned(err)
 	if err != nil {
 		slog.Warn("failed to collect interface metrics", "device_id", dev.ID, "error", err)
 	}
@@ -340,6 +465,7 @@ func PollDevice(
 		return device.CollectInterfaceInfo(client)
 	})
 	cmdCancel()
+	broken = broken || abandoned(err)
 	if err != nil {
 		slog.Warn("failed to collect interface info", "device_id", dev.ID, "error", err)
 	}
@@ -362,6 +488,7 @@ func PollDevice(
 		return device.CollectHealth(client, info)
 	})
 	cmdCancel()
+	broken = broken || abandoned(err)
 	if err != nil {
 		slog.Warn("failed to collect health metrics", "device_id", dev.ID, "error", err)
 	}
@@ -383,6 +510,7 @@ func PollDevice(
 		return device.CollectWireless(client, info.MajorVersion)
 	})
 	cmdCancel()
+	broken = broken || abandoned(err)
 	if err != nil {
 		slog.Warn("failed to collect wireless metrics", "device_id", dev.ID, "error", err)
 	}
@@ -406,6 +534,7 @@ func PollDevice(
 		return device.CollectRegistrations(client, info.MajorVersion)
 	})
 	cmdCancel()
+	broken = broken || abandoned(err)
 	if err != nil {
 		slog.Warn("failed to collect wireless registrations", "device_id", dev.ID, "error", err)
 	}
@@ -418,6 +547,7 @@ func PollDevice(
 			return device.CollectRFMonitor(client, info.MajorVersion)
 		})
 		cmdCancel()
+		broken = broken || abandoned(err)
 		if err != nil {
 			slog.Warn("failed to collect RF monitor stats", "device_id", dev.ID, "error", err)
 		}
@@ -451,6 +581,7 @@ func PollDevice(
 				return device.CheckFirmwareUpdate(client)
 			})
 			cmdCancel()
+			broken = broken || abandoned(fwErr)
 			if fwErr != nil {
 				slog.Warn("firmware check failed", "device_id", dev.ID, "error", fwErr)
 				// Set cooldown on failure too, but shorter (6h) so we retry sooner than success (24h).

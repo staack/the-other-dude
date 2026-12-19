@@ -193,6 +193,11 @@ func (s *Scheduler) reconcileDevices(ctx context.Context, wg *sync.WaitGroup) er
 			slog.Info("stopping goroutine for removed device", "device_id", id)
 			ds.cancel()
 			delete(s.activeDevices, id)
+			for _, c := range s.collectors {
+				if f, ok := c.(interface{ Forget(string) }); ok {
+					f.Forget(id)
+				}
+			}
 		}
 	}
 
@@ -266,6 +271,10 @@ func (s *Scheduler) runDeviceLoop(ctx context.Context, dev store.Device, ds *dev
 			if lockErr == redislock.ErrNotObtained {
 				ds.consecutiveSkips++
 				slog.Debug("skipping poll — lock held by another pod", "device_id", dev.ID)
+				// The pod that holds the lock keeps its own connection.
+				if f, ok := collector.(interface{ Forget(string) }); ok {
+					f.Forget(dev.ID)
+				}
 				// A device that skips every tick is silently unmonitored. Debug alone
 				// hid exactly that for four releases, so say it at WARN once.
 				if ds.consecutiveSkips == skipsBeforeWarning {

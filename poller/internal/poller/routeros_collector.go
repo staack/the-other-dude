@@ -17,6 +17,7 @@ type RouterOSCollector struct {
 	credentialCache *vault.CredentialCache
 	connTimeout     time.Duration
 	cmdTimeout      time.Duration
+	sessions        *sessionKeeper
 }
 
 // NewRouterOSCollector creates a RouterOSCollector with the given dependencies.
@@ -29,13 +30,20 @@ func NewRouterOSCollector(
 		credentialCache: credentialCache,
 		connTimeout:     connTimeout,
 		cmdTimeout:      cmdTimeout,
+		sessions:        newSessionKeeper(),
 	}
 }
 
-// Collect performs one RouterOS poll cycle. This is a thin wrapper around
-// PollDevice -- all business logic remains in worker.go unchanged.
+// Collect performs one RouterOS poll cycle. The API connection of a successful
+// poll is kept for the next one; all other logic remains in worker.go.
 func (c *RouterOSCollector) Collect(ctx context.Context, dev store.Device, pub *bus.Publisher) error {
-	return PollDevice(ctx, dev, pub, c.credentialCache, c.connTimeout, c.cmdTimeout)
+	return pollDevice(ctx, dev, pub, c.credentialCache, c.connTimeout, c.cmdTimeout, c.sessions)
+}
+
+// Forget closes the connection kept for a device. The scheduler calls it when
+// the device is removed or when another replica holds its poll lock.
+func (c *RouterOSCollector) Forget(deviceID string) {
+	c.sessions.forget(deviceID)
 }
 
 // Compile-time interface assertion.
