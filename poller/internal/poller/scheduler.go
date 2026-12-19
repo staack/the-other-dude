@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/bsm/redislock"
@@ -17,6 +18,8 @@ import (
 
 // deviceState tracks per-device circuit breaker and lifecycle state.
 type deviceState struct {
+	// Reconciliation publishes immutable rows. The loop owns the counters below.
+	latest              atomic.Pointer[store.Device]
 	cancel              context.CancelFunc
 	consecutiveFailures int
 	backoffUntil        time.Time
@@ -165,10 +168,11 @@ func (s *Scheduler) reconcileDevices(ctx context.Context, wg *sync.WaitGroup) er
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Start goroutines for newly-discovered devices.
+	// Refresh existing loops without resetting their timer, lock or backoff.
 	for _, dev := range devices {
-		if _, active := s.activeDevices[dev.ID]; !active {
-			devCopy := dev // capture loop variable
+		if ds, active := s.activeDevices[dev.ID]; active {
+			ds.latest.Store(&dev)
+		} else {
 			devCtx, cancel := context.WithCancel(ctx)
 			ds := &deviceState{cancel: cancel}
 			s.activeDevices[dev.ID] = ds
@@ -176,7 +180,7 @@ func (s *Scheduler) reconcileDevices(ctx context.Context, wg *sync.WaitGroup) er
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				s.runDeviceLoop(devCtx, devCopy, ds)
+				s.runDeviceLoop(devCtx, dev, ds)
 			}()
 
 			slog.Info("started polling goroutine", "device_id", dev.ID, "ip", dev.IPAddress)
@@ -232,6 +236,11 @@ func (s *Scheduler) runDeviceLoop(ctx context.Context, dev store.Device, ds *dev
 				)
 				observability.CircuitBreakerSkips.Inc()
 				continue
+			}
+
+			// Use one coherent snapshot for dispatch and collection.
+			if current := ds.latest.Load(); current != nil {
+				dev = *current
 			}
 
 			// Look up collector for this device type.
