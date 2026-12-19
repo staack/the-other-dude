@@ -13,7 +13,9 @@ separate file names to avoid conflicts with restore operations.
 
 import asyncio
 import ipaddress
+import json
 import logging
+import sys
 from datetime import datetime, timezone
 
 import asyncssh
@@ -78,7 +80,12 @@ def render_template(
         jinja2.TemplateSyntaxError: If template has syntax errors.
         jinja2.UndefinedError: If required variables are missing.
     """
-    context = {
+    tpl = _env.from_string(template_content)
+    return tpl.render(_render_context(device, custom_variables))
+
+
+def _render_context(device: dict, custom_variables: dict[str, str]) -> dict:
+    return {
         "device": {
             "hostname": device.get("hostname", ""),
             "ip": device.get("ip_address", ""),
@@ -86,8 +93,78 @@ def render_template(
         },
         **custom_variables,
     }
-    tpl = _env.from_string(template_content)
-    return tpl.render(context)
+
+
+# Tenant-authored templates are programs. Loops, powers and string repetition
+# can take unbounded CPU and memory, so request handlers render them in a
+# short-lived child process with hard limits instead of on the event loop.
+MAX_TEMPLATE_BYTES = 262144
+MAX_RENDERED_BYTES = 1048576
+RENDER_CPU_SECONDS = 2
+RENDER_WALL_SECONDS = 5
+RENDER_MEMORY_BYTES = 268435456
+
+_RENDER_CHILD = """
+import json, resource, sys
+cpu, memory, limit = (int(value) for value in sys.argv[1:4])
+resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
+resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+from jinja2.sandbox import SandboxedEnvironment
+job = json.load(sys.stdin)
+try:
+    text = SandboxedEnvironment().from_string(job["content"]).render(job["context"])
+    if len(text.encode()) > limit:
+        raise ValueError("rendered output is too large")
+    result = {"ok": text}
+except MemoryError:
+    result = {"error": "template needs too much memory"}
+except Exception as exc:
+    result = {"error": (type(exc).__name__ + ": " + str(exc))[:300]}
+json.dump(result, sys.stdout)
+"""
+
+
+class TemplateRenderError(ValueError):
+    """The template failed, or exceeded its CPU, memory, time or size limit."""
+
+
+async def render_template_bounded(
+    template_content: str,
+    device: dict,
+    custom_variables: dict[str, str],
+) -> str:
+    """render_template for request handlers: same output, bounded cost."""
+    if len(template_content.encode()) > MAX_TEMPLATE_BYTES:
+        raise TemplateRenderError("template is too large")
+    job = json.dumps(
+        {"content": template_content, "context": _render_context(device, custom_variables)}
+    ).encode()
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-I",
+        "-c",
+        _RENDER_CHILD,
+        str(RENDER_CPU_SECONDS),
+        str(RENDER_MEMORY_BYTES),
+        str(MAX_RENDERED_BYTES),
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(job), RENDER_WALL_SECONDS)
+    except asyncio.TimeoutError:
+        raise TemplateRenderError("template took too long to render") from None
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+    if proc.returncode != 0:
+        raise TemplateRenderError("template exceeded its CPU or memory limit")
+    result = json.loads(out)
+    if "error" in result:
+        raise TemplateRenderError(result["error"])
+    return result["ok"]
 
 
 def validate_variable(name: str, value: str, var_type: str) -> str | None:

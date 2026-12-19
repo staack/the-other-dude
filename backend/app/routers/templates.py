@@ -24,7 +24,7 @@ import uuid
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -97,7 +97,7 @@ class TemplateCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str
     description: Optional[str] = None
-    content: str
+    content: str = Field(max_length=template_service.MAX_TEMPLATE_BYTES)
     variables: list[VariableDef] = []
     tags: list[str] = []
 
@@ -106,7 +106,7 @@ class TemplateUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str
     description: Optional[str] = None
-    content: str
+    content: str = Field(max_length=template_service.MAX_TEMPLATE_BYTES)
     variables: list[VariableDef] = []
     tags: list[str] = []
 
@@ -432,7 +432,7 @@ async def preview_template(
 
     # Render
     try:
-        rendered = template_service.render_template(
+        rendered = await template_service.render_template_bounded(
             template.content,
             {
                 "hostname": device.hostname,
@@ -530,7 +530,7 @@ async def push_template(
 
         # Render template with this device's context
         try:
-            rendered = template_service.render_template(
+            rendered = await template_service.render_template_bounded(
                 template.content,
                 {
                     "hostname": device.hostname,
