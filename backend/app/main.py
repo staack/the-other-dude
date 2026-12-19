@@ -26,6 +26,7 @@ async def bootstrap_first_admin() -> None:
         return
 
     from sqlalchemy import select
+    from sqlalchemy.exc import IntegrityError
 
     from app.database import AdminAsyncSessionLocal
     from app.models.user import User, UserRole
@@ -52,7 +53,14 @@ async def bootstrap_first_admin() -> None:
             must_upgrade_auth=True,
         )
         session.add(admin)
-        await session.commit()
+        try:
+            await session.commit()
+        except IntegrityError:
+            # Every worker runs this at startup. On a fresh database they all see
+            # an empty table, and the unique email index lets one insert through.
+            await session.rollback()
+            logger.info("first super_admin already created by another worker")
+            return
         logger.info("created first super_admin", email=settings.FIRST_ADMIN_EMAIL)
 
 
