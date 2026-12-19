@@ -280,3 +280,36 @@ func TestBackupScheduler_SkipsReclassifiedDeviceBeforeRedis(t *testing.T) {
 	bs.executeBackupTick(ctx, dev, state)
 	assert.Equal(t, "skipped_unsupported", state.lastStatus)
 }
+
+// A host key mismatch blocks scheduled backups for good. Accepting the new
+// host key clears the pin on the device row, and that has to release the
+// block; before, only a poller restart did.
+func TestBackupScheduler_ClearedHostKeyPinResumesBackups(t *testing.T) {
+	pinned := "SHA256:old"
+	getter := fakeDeviceGetter{dev: store.Device{ID: "router", DeviceType: "routeros", SSHHostKeyFingerprint: &pinned}}
+	bs := &BackupScheduler{devices: getter}
+	state := &backupDeviceState{
+		lastErrorKind:       device.ErrHostKeyMismatch,
+		consecutiveFailures: 3,
+		backoffUntil:        time.Now().Add(time.Hour),
+	}
+	ctx := context.Background()
+
+	// The pin is still there: nobody accepted anything, stay blocked.
+	bs.refreshDevice(ctx, getter.dev, state)
+	assert.False(t, shouldRetry(state))
+
+	// An operator cleared the pin.
+	getter.dev.SSHHostKeyFingerprint = nil
+	bs.devices = getter
+	dev := bs.refreshDevice(ctx, getter.dev, state)
+	assert.Nil(t, dev.SSHHostKeyFingerprint)
+	assert.True(t, shouldRetry(state))
+	assert.Zero(t, state.consecutiveFailures)
+	assert.True(t, state.backoffUntil.IsZero())
+
+	// An authentication failure is not released by a cleared pin.
+	state.lastErrorKind = device.ErrAuthFailed
+	bs.refreshDevice(ctx, getter.dev, state)
+	assert.False(t, shouldRetry(state))
+}

@@ -1,9 +1,12 @@
 """Certificate pinning against the real schema (revision 050, TOD-SEC-001).
 
 Checks what the unit tests cannot: that the poller login may write the pin and
-nothing else on the device row, that a pin is written once, and that the status
-subscriber's SQL does what its unit tests assume.
+nothing else on the device row, that a pin is written once, that the status
+subscriber's SQL does what its unit tests assume, and that the accept endpoint
+changes the row and leaves an audit entry under row-level security.
 """
+
+import uuid
 
 import pytest
 from sqlalchemy import text
@@ -73,6 +76,127 @@ async def test_poller_pins_once_and_cannot_mark_a_certificate_accepted(
                 {"id": device.id},
             )
         await session.rollback()
+
+
+async def _mark_changed(admin_session, device_id):
+    await admin_session.execute(
+        text("""
+            UPDATE devices SET status = 'offline', tls_pin_fingerprint = :old,
+                tls_pin_first_seen = NOW() - interval '30 days',
+                tls_observed_fingerprint = :new, tls_observed_cert_fingerprint = :cert,
+                tls_cert_changed_at = NOW(), ssh_host_key_fingerprint = 'SHA256:old'
+            WHERE id = :id
+        """),
+        {"old": OLD, "new": NEW, "cert": NEW_CERT, "id": device_id},
+    )
+    await admin_session.commit()
+
+
+async def test_operator_accepts_and_the_audit_log_has_the_entry(
+    client, auth_headers_factory, admin_session, create_test_device
+):
+    auth = await auth_headers_factory(admin_session, role="operator")
+    tenant_id = auth["tenant_id"]
+    device = await create_test_device(admin_session, uuid.UUID(tenant_id))
+    await _mark_changed(admin_session, device.id)
+    base = f"/api/tenants/{tenant_id}/devices/{device.id}"
+
+    shown = (await client.get(base, headers=auth["headers"])).json()
+    assert shown["status"] == "offline"
+    assert shown["poll_error_kind"] == "certificate_changed"
+    assert shown["tls_pin_fingerprint"] == OLD
+    assert shown["tls_observed_fingerprint"] == NEW
+    assert shown["tls_observed_cert_fingerprint"] == NEW_CERT
+
+    # Somebody accepting a fingerprint other than the one presented is refused.
+    stale = await client.post(
+        base + "/accept-identity",
+        headers=auth["headers"],
+        json={"expected_tls_fingerprint": "dd" * 32},
+    )
+    assert stale.status_code == 409, stale.text
+
+    resp = await client.post(
+        base + "/accept-identity",
+        headers=auth["headers"],
+        json={"tls_certificate": True, "ssh_host_key": True, "expected_tls_fingerprint": NEW},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {
+        "device_id": str(device.id),
+        "tls_certificate": {"old": OLD, "new": NEW},
+        "ssh_host_key": {"old": "SHA256:old", "new": None},
+    }
+
+    row = (
+        await admin_session.execute(
+            text("""
+                SELECT tls_pin_fingerprint, tls_observed_fingerprint,
+                       tls_observed_cert_fingerprint, tls_cert_changed_at,
+                       ssh_host_key_fingerprint
+                FROM devices WHERE id = :id
+            """),
+            {"id": device.id},
+        )
+    ).one()
+    assert tuple(row) == (NEW, None, None, None, None)
+
+    audit = (
+        await admin_session.execute(
+            text("""
+                SELECT user_id::text, action, resource_type, resource_id, device_id::text,
+                       details, encrypted_details
+                FROM audit_logs WHERE tenant_id = :tenant AND action = 'device_identity_accept'
+            """),
+            {"tenant": tenant_id},
+        )
+    ).all()
+    assert len(audit) == 1, "exactly one entry: the refused attempt changed nothing"
+    entry = audit[0]
+    assert entry[0] == auth["user_id"]
+    assert (entry[2], entry[3], entry[4]) == ("device", str(device.id), str(device.id))
+    # Details are stored encrypted when Transit is available; otherwise the
+    # entry says they were omitted. Either way the event itself is recorded.
+    assert entry[6] or entry[5] == {"details_omitted": "encryption_unavailable"}
+
+    after = (await client.get(base, headers=auth["headers"])).json()
+    assert after["poll_error_kind"] is None and after["tls_pin_fingerprint"] == NEW
+
+
+async def test_viewer_and_other_organizations_cannot_accept(
+    client, auth_headers_factory, admin_session, create_test_device
+):
+    owner = await auth_headers_factory(admin_session, role="operator")
+    viewer = await auth_headers_factory(
+        admin_session, role="viewer", existing_tenant_id=uuid.UUID(owner["tenant_id"])
+    )
+    outsider = await auth_headers_factory(admin_session, role="tenant_admin")
+    device = await create_test_device(admin_session, uuid.UUID(owner["tenant_id"]))
+    await _mark_changed(admin_session, device.id)
+
+    own_path = f"/api/tenants/{owner['tenant_id']}/devices/{device.id}/accept-identity"
+    assert (await client.post(own_path, headers=viewer["headers"], json={})).status_code == 403
+    # Another organization's admin: refused on the owner's path, and the device
+    # does not exist on their own.
+    assert (await client.post(own_path, headers=outsider["headers"], json={})).status_code == 403
+    foreign_path = f"/api/tenants/{outsider['tenant_id']}/devices/{device.id}/accept-identity"
+    assert (
+        await client.post(foreign_path, headers=outsider["headers"], json={})
+    ).status_code == 404
+    assert (await client.post(own_path, json={})).status_code == 401
+
+    pin = (
+        await admin_session.execute(
+            text("SELECT tls_pin_fingerprint FROM devices WHERE id = :id"), {"id": device.id}
+        )
+    ).scalar_one()
+    assert pin == OLD
+    count = (
+        await admin_session.execute(
+            text("SELECT count(*) FROM audit_logs WHERE action = 'device_identity_accept'")
+        )
+    ).scalar_one()
+    assert count == 0
 
 
 # ---------------------------------------------------------------------------

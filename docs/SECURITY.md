@@ -72,6 +72,8 @@ TOD includes a per-tenant Internal Certificate Authority for managing TLS certif
 - **TLS (skip certificate verification)** uses unverified TLS immediately and pins nothing. It sends the device's credentials to whatever answers on its address, so use it only where that is acceptable. Both TLS choices encrypt traffic and neither retries credentials over plain API.
 - **Plain API (unencrypted)** sends credentials and commands in cleartext. It requires an explicit choice, such as selecting Plain in the adoption wizard. A failed TLS probe can suggest Plain after a separate check with disposable credentials. It does not switch the device automatically.
 
+Accepting a new certificate or SSH host key (`POST /api/tenants/{tenant_id}/devices/{device_id}/accept-identity`) requires the operator role and a signed-in session. API keys are refused. Each acceptance is written to the audit log with the old and new fingerprints, as is each certificate pinned on first use by a poll.
+
 Check the saved mode on the device detail page. Choosing Plain-Text there requires confirmation. To stop using plain API, switch to a TLS mode. Use **CA Verified** (`portal_ca`) with a provisioned certificate to require verification. It fails if the CA is missing or verification fails.
 
 - **Key protection:** CA private keys are encrypted with AES-256-GCM before database storage. PEM key material is never logged or exposed via API responses.

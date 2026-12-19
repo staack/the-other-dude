@@ -37,6 +37,8 @@ from app.schemas.device import (
     BulkAddWithProfileResult,
     DeviceConnectionTestResponse,
     DeviceCreate,
+    DeviceIdentityAccept,
+    DeviceIdentityAcceptResponse,
     DeviceListResponse,
     DeviceResponse,
     DeviceUpdate,
@@ -271,6 +273,83 @@ async def update_device(
             logger.error("Failed to audit a TLS downgrade for device %s", device_id)
 
     return result
+
+
+@router.post(
+    "/tenants/{tenant_id}/devices/{device_id}/accept-identity",
+    response_model=DeviceIdentityAcceptResponse,
+    summary="Accept a device's new TLS certificate and/or SSH host key",
+    # Deliberately no require_scope(): a route without a key scope refuses
+    # every API key (tenant_context.get_current_user). Replacing the identity
+    # TOD trusts for a router is a decision for a signed-in person who has
+    # compared the fingerprint, not for an automation credential.
+    dependencies=[Depends(require_min_role("operator"))],
+)
+@limiter.limit("10/minute")
+async def accept_device_identity(
+    request: Request,
+    tenant_id: uuid.UUID,
+    device_id: uuid.UUID,
+    data: DeviceIdentityAccept,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> DeviceIdentityAcceptResponse:
+    """Replace the identity pinned for a device on first use.
+
+    The poller pins the RouterOS API certificate (in "auto" TLS mode) and the
+    SSH host key the first time it connects, and afterwards refuses to send
+    credentials to a device that presents a different one. This is how an
+    operator tells TOD that the change was intended.
+
+    - ``tls_certificate``: the certificate the device presents now becomes the
+      pin and polling resumes on the next cycle.
+    - ``ssh_host_key``: the pinned host key is cleared and the next SSH
+      connection pins the key it sees.
+
+    Requires operator role or above and a user session.
+    """
+    await _check_tenant_access(current_user, tenant_id, db)
+
+    changed = await device_service.accept_device_identity(
+        db=db,
+        tenant_id=tenant_id,
+        device_id=device_id,
+        tls_certificate=data.tls_certificate,
+        ssh_host_key=data.ssh_host_key,
+        expected_tls_fingerprint=data.expected_tls_fingerprint,
+    )
+    # In the same transaction as the change: no accepted identity without its
+    # audit entry being attempted first.
+    try:
+        await log_action(
+            db,
+            tenant_id,
+            current_user.user_id,
+            "device_identity_accept",
+            resource_type="device",
+            resource_id=str(device_id),
+            device_id=device_id,
+            transactional=True,
+            details={
+                key: {"old_fingerprint": value["old"], "new_fingerprint": value["new"]}
+                for key, value in changed.items()
+                if value is not None
+            },
+            ip_address=request.client.host if request.client else None,
+        )
+    except Exception as exc:
+        logger.warning("Audit operation failed (%s)", type(exc).__name__)
+    await db.commit()
+
+    if changed["tls_certificate"] is not None:
+        try:
+            from app.services import alert_evaluator
+
+            await alert_evaluator.resolve_certificate_changed(str(device_id))
+        except Exception as exc:
+            logger.warning("Could not resolve the certificate alert (%s)", type(exc).__name__)
+
+    return DeviceIdentityAcceptResponse(device_id=device_id, **changed)
 
 
 @router.delete(

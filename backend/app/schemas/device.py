@@ -186,6 +186,42 @@ class DeviceResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class DeviceIdentityAccept(BaseModel):
+    """Which pinned identity of a device to replace.
+
+    At least one of the two must be true.
+    """
+
+    tls_certificate: bool = True
+    ssh_host_key: bool = False
+    # The observed fingerprint the operator was shown (tls_observed_fingerprint).
+    # When given, the request is refused if the device has presented yet
+    # another certificate since, so nobody accepts a key they did not see.
+    expected_tls_fingerprint: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _something_to_accept(self) -> "DeviceIdentityAccept":
+        if not (self.tls_certificate or self.ssh_host_key):
+            raise ValueError("Select the TLS certificate, the SSH host key, or both.")
+        return self
+
+
+class DeviceIdentityFingerprints(BaseModel):
+    """Old and new pin of one identity. `new` is null when the pin was cleared
+    and will be recorded again on the next connection."""
+
+    old: Optional[str] = None
+    new: Optional[str] = None
+
+
+class DeviceIdentityAcceptResponse(BaseModel):
+    """What accepting a new device identity changed."""
+
+    device_id: uuid.UUID
+    tls_certificate: Optional[DeviceIdentityFingerprints] = None
+    ssh_host_key: Optional[DeviceIdentityFingerprints] = None
+
+
 class DeviceListResponse(BaseModel):
     """Paginated device list response."""
 

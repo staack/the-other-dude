@@ -229,6 +229,15 @@ func (bs *BackupScheduler) refreshDevice(ctx context.Context, dev store.Device, 
 				if fresh.SSHHostKeyFingerprint != nil {
 					state.pinnedFingerprint = *fresh.SSHHostKeyFingerprint
 				}
+				// A host key mismatch stops retries until someone acts. An
+				// operator accepting the new host key clears the pin, and
+				// that is the act: let the next tick connect and pin again.
+				if state.pinnedFingerprint == "" && state.lastErrorKind == device.ErrHostKeyMismatch {
+					slog.Info("SSH host key pin was cleared; resuming backups", "device_id", dev.ID)
+					state.lastErrorKind = ""
+					state.consecutiveFailures = 0
+					state.backoffUntil = time.Time{}
+				}
 			}
 			return fresh
 		}

@@ -786,6 +786,71 @@ async def get_device(
     return _build_device_response(device)
 
 
+async def accept_device_identity(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    device_id: uuid.UUID,
+    *,
+    tls_certificate: bool,
+    ssh_host_key: bool,
+    expected_tls_fingerprint: Optional[str] = None,
+) -> dict[str, Optional[dict[str, Optional[str]]]]:
+    """Replace the pinned identity of a device after an operator has checked it.
+
+    TLS certificate: the certificate the device is currently presenting
+    (recorded by the status subscriber when the poller refused it) becomes the
+    pin. With nothing recorded the pin is cleared, and the next connection
+    pins on first use again.
+
+    SSH host key: the pin is cleared; the poller pins the key it sees on its
+    next SSH connection. It has no record of a refused host key to adopt.
+
+    Returns the old and new fingerprint for each identity that was touched.
+    The caller commits and writes the audit entry.
+    """
+    from fastapi import HTTPException, status
+
+    result = await db.execute(
+        select(Device)
+        .where(Device.id == device_id, Device.tenant_id == tenant_id)
+        .with_for_update()
+    )
+    device = result.scalar_one_or_none()
+    if not device:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
+
+    changed: dict[str, Optional[dict[str, Optional[str]]]] = {
+        "tls_certificate": None,
+        "ssh_host_key": None,
+    }
+
+    if tls_certificate:
+        observed = device.tls_observed_fingerprint
+        if expected_tls_fingerprint is not None and expected_tls_fingerprint != observed:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "The device is no longer presenting the certificate you were shown. "
+                    "Reload the device page and compare the fingerprint again."
+                ),
+            )
+        changed["tls_certificate"] = {"old": device.tls_pin_fingerprint, "new": observed}
+        device.tls_pin_fingerprint = observed
+        device.tls_pin_first_seen = datetime.now(timezone.utc) if observed else None
+        device.tls_observed_fingerprint = None
+        device.tls_observed_cert_fingerprint = None
+        device.tls_cert_changed_at = None
+
+    if ssh_host_key:
+        changed["ssh_host_key"] = {"old": device.ssh_host_key_fingerprint, "new": None}
+        device.ssh_host_key_fingerprint = None
+        device.ssh_host_key_first_seen = None
+        device.ssh_host_key_last_verified = None
+
+    await db.flush()
+    return changed
+
+
 class CredentialUpdateError(RuntimeError):
     """The requested change could not be applied to the encrypted profile."""
 
