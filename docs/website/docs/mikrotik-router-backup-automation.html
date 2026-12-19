@@ -135,7 +135,7 @@
         <li><strong>Batch operations.</strong> You can pull the current config from multiple devices and compare them to identify inconsistencies — useful when you want to verify that a template change was applied uniformly across a group of devices.</li>
       </ul>
 
-      <p>Use the configured SSH port (default 22). The poller pins the host fingerprint on first use. For API-run SSH jobs, verify the key independently and add it to <code>docker-data/ssh-trust/known_hosts</code>. Test an export and follow the <a href="../docs.html#deployment">backup and recovery instructions</a>.</p>
+      <p>Use the configured SSH port (default 22). The poller pins the host fingerprint on first use. API-run SSH jobs verify against the same pinned fingerprint. Test an export and follow the <a href="../docs.html#deployment">backup and recovery instructions</a>.</p>
 
       <h2>Related Guides</h2>
 

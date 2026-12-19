@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import asyncssh
-from app.config import settings
+from app.services import device_ssh
 from app.services.backup_service import _ssh_client_keys, _resolve_ssh_credentials
 from sqlalchemy import text
 
@@ -259,7 +259,13 @@ async def _run_upgrade(job_id: str) -> None:
         )
         ssh_username = creds.get("username", "")
         ssh_password = creds.get("password", "")
-        ssh_options = {"port": ssh_port, "private_key": creds.get("private_key", "")}
+        ssh_options = {
+            "port": ssh_port,
+            "private_key": creds.get("private_key", ""),
+            # Every SSH connection of the upgrade is verified against the
+            # host key pinned for this device (app/services/device_ssh.py).
+            "device_id": device_id,
+        }
     except Exception as cred_err:
         await _update_job(
             job_id,
@@ -379,7 +385,8 @@ async def _run_upgrade(job_id: str) -> None:
         f"Rebooting {hostname} for firmware install",
     )
     try:
-        async with asyncssh.connect(
+        async with device_ssh.connect(
+            device_id,
             ip_address,
             port=ssh_port,
             username=ssh_username,
@@ -388,7 +395,6 @@ async def _run_upgrade(job_id: str) -> None:
             agent_path=None,
             config=None,
             preferred_auth=("publickey", "password"),
-            known_hosts=settings.SSH_KNOWN_HOSTS,
             connect_timeout=30,
         ) as conn:
             # RouterOS will install NPK on boot
@@ -767,7 +773,7 @@ class InstalledPackage:
 
 
 async def _get_installed_packages(
-    ip: str, username: str, password: str, *, port: int = 22, private_key: str = ""
+    ip: str, username: str, password: str, *, port: int = 22, private_key: str = "", device_id
 ) -> dict[str, InstalledPackage]:
     """Include disabled installed packages, exclude server-only available entries.
 
@@ -783,7 +789,8 @@ async def _get_installed_packages(
         ':put ([/system package get $p name]."|".[/system package get $p version]."|".'
         '$a."|".$b."|".[/system package get $p scheduled])}'
     )
-    async with asyncssh.connect(
+    async with device_ssh.connect(
+        device_id,
         ip,
         port=port,
         username=username,
@@ -792,7 +799,6 @@ async def _get_installed_packages(
         agent_path=None,
         config=None,
         preferred_auth=("publickey", "password"),
-        known_hosts=settings.SSH_KNOWN_HOSTS,
         connect_timeout=30,
     ) as conn:
         result = await conn.run(command, check=True, timeout=30)
@@ -872,6 +878,7 @@ async def _upload_packages(
     *,
     port: int = 22,
     private_key: str = "",
+    device_id,
 ) -> None:
     """Stage a complete set under non-NPK names before making it installable.
 
@@ -880,7 +887,8 @@ async def _upload_packages(
     an incomplete set left behind by a broken transfer.
     """
     attempt = uuid.uuid4().hex
-    async with asyncssh.connect(
+    async with device_ssh.connect(
+        device_id,
         ip,
         port=port,
         username=username,
@@ -889,7 +897,6 @@ async def _upload_packages(
         agent_path=None,
         config=None,
         preferred_auth=("publickey", "password"),
-        known_hosts=settings.SSH_KNOWN_HOSTS,
         connect_timeout=30,
     ) as conn:
         async with conn.start_sftp_client() as sftp:
@@ -957,11 +964,12 @@ async def _upload_packages(
 
 
 async def _check_ssh_reachable(
-    ip: str, username: str, password: str, *, port: int = 22, private_key: str = ""
+    ip: str, username: str, password: str, *, port: int = 22, private_key: str = "", device_id
 ) -> bool:
     """Check if a device is reachable via SSH."""
     try:
-        async with asyncssh.connect(
+        async with device_ssh.connect(
+            device_id,
             ip,
             port=port,
             username=username,
@@ -970,7 +978,6 @@ async def _check_ssh_reachable(
             agent_path=None,
             config=None,
             preferred_auth=("publickey", "password"),
-            known_hosts=settings.SSH_KNOWN_HOSTS,
             connect_timeout=15,
         ) as conn:
             await conn.run("/system identity print", check=True)
@@ -980,10 +987,11 @@ async def _check_ssh_reachable(
 
 
 async def _get_device_version(
-    ip: str, username: str, password: str, *, port: int = 22, private_key: str = ""
+    ip: str, username: str, password: str, *, port: int = 22, private_key: str = "", device_id
 ) -> str:
     """Get the current RouterOS version from a device via SSH."""
-    async with asyncssh.connect(
+    async with device_ssh.connect(
+        device_id,
         ip,
         port=port,
         username=username,
@@ -992,7 +1000,6 @@ async def _get_device_version(
         agent_path=None,
         config=None,
         preferred_auth=("publickey", "password"),
-        known_hosts=settings.SSH_KNOWN_HOSTS,
         connect_timeout=30,
     ) as conn:
         result = await conn.run("/system resource print", check=True)

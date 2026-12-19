@@ -146,3 +146,56 @@ def test_viewer_cannot_restore_or_roll_back(api):
     assert api.client.post(f"{api.base}/emergency-rollback").status_code == 403
     api.restore.assert_not_awaited()
     api.rollback.assert_not_awaited()
+
+
+# ---------------------------------------------------------------------------
+# A changed SSH host key (TOD-SEC-001): refused before any login, and the
+# operator is told which key was pinned, which one answered, and where to
+# accept it, instead of a bare "failed".
+# ---------------------------------------------------------------------------
+
+PINNED_KEY = "SHA256:0GU1Y99Lf6RZmw+eDmD8buZe6dZmPdGwa8wWfTDDPIo"
+PRESENTED_KEY = "SHA256:k81TZ4zLKZG9y3bl5RFFFWZ/uZ1WaZGYPSQ0d8ulHao"
+
+
+def _host_key_changed():
+    from app.services.device_ssh import HostKeyChangedError
+
+    return HostKeyChangedError("192.0.2.1", PINNED_KEY, PRESENTED_KEY)
+
+
+def test_manual_backup_refused_for_a_changed_host_key_is_409_with_both_fingerprints(
+    api, monkeypatch
+):
+    run_backup = AsyncMock(side_effect=_host_key_changed())
+    monkeypatch.setattr(config_backups.backup_service, "run_backup", run_backup)
+
+    response = api.client.post(f"{api.base}/backups")
+
+    assert response.status_code == 409, response.text
+    detail = response.json()["detail"]
+    assert PINNED_KEY in detail and PRESENTED_KEY in detail
+    assert "accept" in detail.lower()
+
+
+def test_any_other_backup_failure_stays_a_bare_502(api, monkeypatch):
+    run_backup = AsyncMock(side_effect=RuntimeError("password=hunter2 rejected"))
+    monkeypatch.setattr(config_backups.backup_service, "run_backup", run_backup)
+
+    response = api.client.post(f"{api.base}/backups")
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "Backup failed."}
+
+
+def test_restore_and_rollback_refused_for_a_changed_host_key_are_409(api):
+    api.restore.side_effect = _host_key_changed()
+    response = api.client.post(f"{api.base}/restore", json={"commit_sha": SHA})
+    assert response.status_code == 409 and PRESENTED_KEY in response.json()["detail"]
+    api.alert.assert_not_awaited()
+
+    api.rollback.side_effect = _host_key_changed()
+    response = api.client.post(f"{api.base}/emergency-rollback")
+    assert response.status_code == 409 and PRESENTED_KEY in response.json()["detail"]
+    # Emergency rollback is called when a device is already in trouble.
+    api.alert.assert_awaited_once()

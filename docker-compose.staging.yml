@@ -89,7 +89,6 @@ services:
       WINBOX_WORKER_TOKEN: ${WINBOX_WORKER_TOKEN:?WINBOX_WORKER_TOKEN is missing; run python3 scripts/upgrade_env.py .env.staging}
     command: ["gunicorn", "app.main:app", "--config", "gunicorn.conf.py"]
     volumes:
-      - ./docker-data/ssh-trust:/etc/tod/ssh-trust:ro
       - bao_api:/run/tod-transit:ro
       - ./docker-data/staging-git-store:/data/git-store
       - ./docker-data/staging-wireguard:/data/wireguard

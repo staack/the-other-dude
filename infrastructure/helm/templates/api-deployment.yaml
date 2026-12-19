@@ -124,11 +124,6 @@ spec:
                   name: {{ include "tod.fullname" . }}-secrets
                   key: SMTP_PASSWORD
           volumeMounts:
-            {{- if .Values.api.sshKnownHostsConfigMap }}
-            - name: ssh-trust
-              mountPath: /etc/tod/ssh-trust
-              readOnly: true
-            {{- end }}
             - name: git-store
               mountPath: /data/git-store
             - name: firmware-cache
@@ -161,11 +156,6 @@ spec:
             capabilities:
               drop: ["ALL"]
       volumes:
-        {{- if .Values.api.sshKnownHostsConfigMap }}
-        - name: ssh-trust
-          configMap:
-            name: {{ .Values.api.sshKnownHostsConfigMap | quote }}
-        {{- end }}
         - name: git-store
           persistentVolumeClaim:
             claimName: {{ include "tod.fullname" . }}-git-store

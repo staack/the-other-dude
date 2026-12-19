@@ -14,7 +14,7 @@ from app.services.template_service import _run_single_push
 
 
 class _ConnectResult:
-    """asyncssh.connect() is both awaitable and an async context manager."""
+    """device_ssh.connect() is both awaitable and an async context manager."""
 
     def __init__(self, conn):
         self._conn = conn
@@ -94,7 +94,7 @@ async def test_committed_template_push_is_recorded_for_rollback():
             return_value={"commit_sha": backup_sha},
         ),
         patch(
-            "app.services.template_service.asyncssh.connect",
+            "app.services.template_service.device_ssh.connect",
             MagicMock(return_value=_ConnectResult(conn)),
         ),
         patch(

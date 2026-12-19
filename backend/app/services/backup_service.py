@@ -8,7 +8,9 @@ This service handles:
 All functions are async (asyncssh is asyncio-native).
 
 Security policy:
-    Automated SSH jobs require an administrator-verified OpenSSH known_hosts file.
+    Every SSH connection is verified against the host key pinned for the
+    device in the database (app/services/device_ssh.py), the same pin the
+    poller uses. A changed key is refused before authentication.
 
 pygit2 calls are synchronous C bindings and MUST be wrapped in run_in_executor.
 See Pitfall 3 in 04-RESEARCH.md.
@@ -34,7 +36,7 @@ from app.config import settings
 from app.database import AdminAsyncSessionLocal, set_tenant_context
 from app.models.config_backup import ConfigBackupRun
 from app.models.device import Device
-from app.services import git_store
+from app.services import device_ssh, git_store
 from app.services.crypto import decrypt_credentials_hybrid
 
 logger = logging.getLogger(__name__)
@@ -114,6 +116,8 @@ async def capture_export(
     username: str = "",
     password: str = "",
     private_key: str = "",
+    *,
+    device_id,
 ) -> str:
     """SSH to a RouterOS device and capture /export compact output.
 
@@ -122,6 +126,7 @@ async def capture_export(
         port:     SSH port (default 22; RouterOS default is 22).
         username: SSH login username.
         password: SSH login password.
+        device_id: The device, whose pinned host key the connection is verified against.
 
     Returns:
         The raw RSC text from /export compact (may include RouterOS header line).
@@ -129,7 +134,8 @@ async def capture_export(
     Raises:
         asyncssh.Error: On SSH connection or command execution failure.
     """
-    async with asyncssh.connect(
+    async with device_ssh.connect(
+        device_id,
         ip,
         port=port,
         username=username,
@@ -138,7 +144,6 @@ async def capture_export(
         agent_path=None,
         config=None,
         preferred_auth=("publickey", "password"),
-        known_hosts=settings.SSH_KNOWN_HOSTS,
         connect_timeout=30,
     ) as conn:
         result = await conn.run("/export compact", check=True)
@@ -151,6 +156,8 @@ async def capture_binary_backup(
     username: str = "",
     password: str = "",
     private_key: str = "",
+    *,
+    device_id,
 ) -> bytes:
     """SSH to a RouterOS device, create a binary backup, SFTP-download it, then clean up.
 
@@ -173,7 +180,8 @@ async def capture_binary_backup(
     Raises:
         asyncssh.Error: On SSH connection, command, or SFTP failure.
     """
-    async with asyncssh.connect(
+    async with device_ssh.connect(
+        device_id,
         ip,
         port=port,
         username=username,
@@ -182,7 +190,6 @@ async def capture_binary_backup(
         agent_path=None,
         config=None,
         preferred_auth=("publickey", "password"),
-        known_hosts=settings.SSH_KNOWN_HOSTS,
         connect_timeout=30,
     ) as conn:
         # Step 1: Trigger backup creation on device flash.
@@ -346,6 +353,7 @@ async def run_backup(
                 username=ssh_username,
                 password=ssh_password,
                 private_key=ssh_private_key,
+                device_id=device_id,
             ),
             capture_binary_backup(
                 ip,
@@ -353,6 +361,7 @@ async def run_backup(
                 username=ssh_username,
                 password=ssh_password,
                 private_key=ssh_private_key,
+                device_id=device_id,
             ),
         )
 

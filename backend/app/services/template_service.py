@@ -18,12 +18,11 @@ import logging
 import sys
 from datetime import datetime, timezone
 
-import asyncssh
 from jinja2 import meta
 from jinja2.sandbox import SandboxedEnvironment
 from sqlalchemy import text
 
-from app.config import settings
+from app.services import device_ssh
 from app.database import AdminAsyncSessionLocal
 from app.services.safe_mode import (
     SAFE_MODE_USERNAME_SUFFIX,
@@ -431,12 +430,12 @@ async def _run_single_push(job_id: str) -> None:
     )
 
     try:
-        async with asyncssh.connect(
+        async with device_ssh.connect(
+            device_id,
             ip_address,
             port=ssh_port,
             username=ssh_username,
             password=ssh_password,
-            known_hosts=settings.SSH_KNOWN_HOSTS,
             connect_timeout=30,
         ) as conn:
             # 5a: Save the rollback point on the device. Safe mode undoes a
@@ -460,12 +459,12 @@ async def _run_single_push(job_id: str) -> None:
             #     If the template severs the management path, the session dies
             #     and RouterOS undoes the import by itself — without a reboot.
             #     See app/services/safe_mode.py.
-            safe_conn = await asyncssh.connect(
+            safe_conn = await device_ssh.connect(
+                device_id,
                 ip_address,
                 port=ssh_port,
                 username=ssh_username + SAFE_MODE_USERNAME_SUFFIX,
                 password=ssh_password,
-                known_hosts=settings.SSH_KNOWN_HOSTS,
                 connect_timeout=30,
             )
             async with SafeModeSession(safe_conn) as session:
@@ -483,7 +482,7 @@ async def _run_single_push(job_id: str) -> None:
                 )
                 await asyncio.sleep(_SETTLE_SECONDS)
                 reachable = await _check_reachability(
-                    ip_address, ssh_username, ssh_password, ssh_port
+                    ip_address, ssh_username, ssh_password, ssh_port, device_id=device_id
                 )
                 if reachable:
                     await session.commit()
@@ -523,12 +522,12 @@ async def _run_single_push(job_id: str) -> None:
         )
 
         try:
-            async with asyncssh.connect(
+            async with device_ssh.connect(
+                device_id,
                 ip_address,
                 port=ssh_port,
                 username=ssh_username,
                 password=ssh_password,
-                known_hosts=settings.SSH_KNOWN_HOSTS,
                 connect_timeout=30,
             ) as conn:
                 await conn.run(f"/file remove {_TEMPLATE_RSC}", check=False)

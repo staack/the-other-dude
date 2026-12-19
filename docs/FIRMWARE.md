@@ -25,7 +25,7 @@ MikroTik documents package installation and downgrade behavior in its [RouterOS 
 
 ## SSH authentication
 
-Before scheduling an upgrade, have the operator verify the router fingerprint independently and install its OpenSSH public host key in `docker-data/ssh-trust/known_hosts`. For nonstandard ports use `[hostname]:port`. If a key changes, verify the replacement before updating the file. See [Compose and Helm trust settings](DEPLOYMENT.md#trust-settings-for-the-9124-security-patch).
+Upgrades run over SSH and verify the router against the host key pinned for it on first use (shown on the device page under **Pinned identity**). If the key has changed, the upgrade is refused before any login; compare the fingerprint the device page shows with the router and choose **Accept new host key** there. See [Compose and Helm trust settings](DEPLOYMENT.md#trust-settings-for-the-9124-security-patch).
 
 Backups and firmware operations use the device's configured **SSH Port** (default 22). A device that disables SSH password authentication needs a stored private key with its matching public key installed on the RouterOS account.
 

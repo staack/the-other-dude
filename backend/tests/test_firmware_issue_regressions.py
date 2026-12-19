@@ -118,7 +118,7 @@ def upgrade_mocks(monkeypatch, tmp_path):
     sftp.__aenter__.return_value = sftp
     file.__aenter__.return_value = file
     connect = MagicMock(return_value=conn)
-    monkeypatch.setattr(upgrade.asyncssh, "connect", connect)
+    monkeypatch.setattr(upgrade.device_ssh, "connect", connect)
     monkeypatch.setattr(upgrade.asyncio, "sleep", AsyncMock())
     monkeypatch.setattr(upgrade, "_check_ssh_reachable", AsyncMock(return_value=True))
     monkeypatch.setattr(upgrade, "_get_device_version", AsyncMock(return_value="7.24.5 (stable)"))
@@ -240,11 +240,17 @@ async def test_upgrade_carries_key_and_custom_port_through_every_stage(
     session.execute.return_value.fetchone.return_value = tuple(row)
     await upgrade.start_upgrade("job")
     assert upgrade._update_job.call_args.kwargs["status"] == "completed"
+    assert upgrade_mocks.connect.call_args_list
     for call in upgrade_mocks.connect.call_args_list:
+        # Every stage names the device, so the connection is verified against
+        # that device's pinned host key and nothing else.
+        assert call.args[0] == str(row[1])
+        assert "known_hosts" not in call.kwargs
         assert call.kwargs["port"] == 65211
         assert call.kwargs["client_keys"]
         assert call.kwargs["password"] is None
-    assert upgrade._check_ssh_reachable.await_args.kwargs == {"port": 65211, "private_key": key}
-    assert upgrade._get_device_version.await_args.kwargs == {"port": 65211, "private_key": key}
+    stage_options = {"port": 65211, "private_key": key, "device_id": str(row[1])}
+    assert upgrade._check_ssh_reachable.await_args.kwargs == stage_options
+    assert upgrade._get_device_version.await_args.kwargs == stage_options
     if profile_only:
         assert decrypt.await_args.args[1] == b"profile-ciphertext"

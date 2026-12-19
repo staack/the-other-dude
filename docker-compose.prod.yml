@@ -80,7 +80,6 @@ services:
       # Loopback-only: reach the API through the edge proxy, not directly.
       - "127.0.0.1:8001:8000"
     volumes:
-      - ./docker-data/ssh-trust:/etc/tod/ssh-trust:ro
       - bao_api:/run/tod-transit:ro
       - ./docker-data/git-store:/data/git-store
       - ./docker-data/firmware-cache:/data/firmware-cache

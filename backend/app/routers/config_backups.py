@@ -39,6 +39,7 @@ from app.middleware.tenant_context import CurrentUser, get_current_user
 from app.models.config_backup import ConfigBackupRun, ConfigBackupSchedule
 from app.models.device import Device
 from app.services import backup_service
+from app.services import device_ssh
 from app.services import restore_service
 from app.services.rsc_parser import parse_rsc, validate_rsc, compute_impact
 
@@ -172,6 +173,10 @@ async def trigger_backup(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
+    except device_ssh.HostKeyChangedError as exc:
+        # Refused before any login. The message names both fingerprints and
+        # says where to accept the new one; there is nothing secret in it.
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except Exception as exc:
         logger.error(
             "Manual backup failed for device %s tenant %s: %s",
@@ -347,6 +352,7 @@ async def preview_restore(
                 port=device.ssh_port or 22,
                 username=creds.get("username", "admin"),
                 password=creds.get("password", ""),
+                device_id=device.id,
             )
     except Exception:
         # Fallback to latest backup in git
@@ -443,6 +449,8 @@ async def restore_config_endpoint(
     except restore_service.RestoreRefused as exc:
         # Nothing was changed, and the operator is looking at the reason.
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except device_ssh.HostKeyChangedError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except Exception as exc:
         logger.error(
             "Restore failed for device %s tenant %s commit %s: %s",
@@ -517,6 +525,9 @@ async def emergency_rollback(
     except restore_service.RestoreBusy as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except restore_service.RestoreRefused as exc:
+        await _alert_unfinished(device_id, tenant_id, f"Emergency rollback refused: {exc}")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except device_ssh.HostKeyChangedError as exc:
         await _alert_unfinished(device_id, tenant_id, f"Emergency rollback refused: {exc}")
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except Exception as exc:

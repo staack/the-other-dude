@@ -55,9 +55,11 @@ class FakeRouter:
         self.uploads: dict[str, bytes] = {}
         self.refuse: dict[str, str] = {}
         self.export = EXPORT
+        self.connects: list[bool] = []  # record_mismatch of every connection
 
-    def connect(self, target, timeout=30):
+    def connect(self, target, timeout=30, record_mismatch=True):
         router = self
+        self.connects.append(record_mismatch)
 
         class _Ctx:
             async def __aenter__(self):
@@ -288,13 +290,69 @@ async def test_rollback_does_not_load_another_push_s_backup(env):
 
 
 async def test_rollback_refuses_when_the_router_cannot_be_reached(env, monkeypatch):
-    def unreachable(target, timeout=30):
+    def unreachable(target, timeout=30, record_mismatch=True):
         raise OSError("no route")
 
     monkeypatch.setattr(restore_service, "_connect", unreachable)
     with pytest.raises(RestoreRefused, match="Could not reach r-a"):
         await _rollback(env)
     env.open_op.assert_not_awaited()
+
+
+async def test_rollback_refused_for_a_changed_host_key_names_both_fingerprints(env, monkeypatch):
+    """The operator is told which key answered and where to accept it."""
+    from app.services.device_ssh import HostKeyChangedError
+
+    def changed(target, timeout=30, record_mismatch=True):
+        raise HostKeyChangedError(target.ip, "SHA256:pinned", "SHA256:presented")
+
+    monkeypatch.setattr(restore_service, "_connect", changed)
+    with pytest.raises(RestoreRefused) as refused:
+        await _rollback(env)
+    message = str(refused.value)
+    assert "SHA256:pinned" in message and "SHA256:presented" in message
+    assert "Nothing was changed." in message
+    env.open_op.assert_not_awaited()
+
+
+async def test_waiting_for_a_rebooting_router_does_not_record_a_changed_host_key(monkeypatch):
+    """A reset router answers with a fresh host key until it is given its own
+    back. That is refused like any foreign key, but it is the restore's own
+    doing, so the wait must not put it on the device page as a change."""
+    asked = []
+
+    class _Conn:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return False
+
+        async def run(self, command, check=False, timeout=None):
+            return SimpleNamespace(exit_status=0, stdout="uptime=00:00:08\nidentity=r-a\n")
+
+    def connect(device_id, host, **options):
+        asked.append((device_id, host, options.get("record_mismatch")))
+        return _Conn()
+
+    monkeypatch.setattr(restore_service.device_ssh, "connect", connect)
+    target = _Target(
+        device_id="device-1",
+        tenant_id="tenant-1",
+        hostname="r-a",
+        ip="192.0.2.1",
+        port=22,
+        username="admin",
+        password="pw",
+    )
+
+    probe = await restore_service._probe(target)
+    assert probe.uptime_seconds == 8 and probe.identity == "r-a"
+    # Every other step of a restore records a changed key (the default).
+    async with restore_service._connect(target):
+        pass
+
+    assert asked == [("device-1", "192.0.2.1", False), ("device-1", "192.0.2.1", True)]
 
 
 async def test_rollback_refuses_when_the_current_config_cannot_be_saved(env):

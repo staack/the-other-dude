@@ -109,7 +109,7 @@
 
       <p>The Go poller collects <code>/export show-sensitive</code> over SSH every six hours by default. Set <code>CONFIG_BACKUP_INTERVAL</code> in seconds to change this interval. These snapshots can contain secrets. They are encrypted with OpenBao Transit and stored in PostgreSQL, separately from Git history.</p>
 
-      <p>Check the SSH port and credentials for each router. The poller remembers the host fingerprint on first use. API-run SSH jobs require independently verified keys in <code>docker-data/ssh-trust/known_hosts</code>. Investigate a changed fingerprint before replacing it.</p>
+      <p>Check the SSH port and credentials for each router. The poller remembers the host fingerprint on first use. API-run SSH jobs verify against the same pinned fingerprint. Investigate a changed fingerprint before accepting it on the device page.</p>
 
       <h3>Git-Backed Version History</h3>
 

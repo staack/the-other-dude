@@ -101,7 +101,7 @@ async def test_restore_stops_before_prebackup_or_ssh_on_bad_revision(lab, monkey
     prebackup = AsyncMock()
     ssh = MagicMock()
     monkeypatch.setattr(backup, "run_backup", prebackup)
-    monkeypatch.setattr(restore_service.asyncssh, "connect", ssh)
+    monkeypatch.setattr(restore_service.device_ssh, "connect", ssh)
     with pytest.raises(backup.BackupProtectionError):
         await restore_service.restore_config(device, tenant, sha, db)
     prebackup.assert_not_awaited()

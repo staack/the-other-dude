@@ -55,7 +55,7 @@ import logging
 
 import asyncssh
 
-from app.config import settings
+from app.services import device_ssh
 
 logger = logging.getLogger(__name__)
 
@@ -94,15 +94,17 @@ _ACTION_VERBS = frozenset(
 )
 
 
-async def check_reachability(ip: str, username: str, password: str, ssh_port: int) -> bool:
+async def check_reachability(
+    ip: str, username: str, password: str, ssh_port: int, *, device_id
+) -> bool:
     """Verify the configured endpoint on a fresh connection before releasing safe mode."""
     try:
-        async with asyncssh.connect(
+        async with device_ssh.connect(
+            device_id,
             ip,
             port=ssh_port,
             username=username,
             password=password,
-            known_hosts=settings.SSH_KNOWN_HOSTS,
             connect_timeout=30,
         ) as conn:
             await conn.run("/system identity print", check=True)

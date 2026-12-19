@@ -44,7 +44,7 @@ Provide URL-encoded credentials and explicit login names containing letters, dig
 
 Run `helm lint --strict .` and `python3 tests/check_chart.py` from this directory with Helm and PyYAML installed. The tests render synthetic values only and do not contact a cluster. They do not exercise PostgreSQL initialization, OpenBao policies or WireGuard startup.
 
-For this patch, supply distinct `nats.apiPassword` and `nats.pollerPassword` on the bundled bus or separate external client URLs. Use `api.sshKnownHostsConfigMap` for verified SSH host keys, `api.vpnSiteRoutes` for delegated site prefixes, and `api.notificationDestinations` for approved tenant receivers. See [trust settings in the deployment guide](../../docs/DEPLOYMENT.md#trust-settings-for-the-9124-security-patch).
+For this patch, supply distinct `nats.apiPassword` and `nats.pollerPassword` on the bundled bus or separate external client URLs. Use `api.vpnSiteRoutes` for delegated site prefixes and `api.notificationDestinations` for approved tenant receivers. SSH host keys are pinned per device in the database; `api.sshKnownHostsConfigMap` is no longer read and can be removed from your values. See [trust settings in the deployment guide](../../docs/DEPLOYMENT.md#trust-settings-for-the-9124-security-patch).
 
 ### WireGuard recovery
 

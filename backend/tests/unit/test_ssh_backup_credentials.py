@@ -117,16 +117,23 @@ async def test_capture_over_ssh_with_custom_port(tmp_path, mode, monkeypatch):
         process_factory=process,
         sftp_factory=lambda conn: asyncssh.SFTPServer(conn, chroot=str(tmp_path)),
     ) as server:
-        known_hosts = tmp_path / "known_hosts"
-        known_hosts.write_bytes(
-            f"[127.0.0.1]:{server.get_port()} ".encode() + host_key.export_public_key()
-        )
-        monkeypatch.setattr(backup.settings, "SSH_KNOWN_HOSTS", str(known_hosts))
+        # The device's pinned host key is the trust store (device_ssh).
+        pinned = host_key.convert_to_public().get_fingerprint()
+
+        async def read_pin(device_id):
+            return pinned
+
+        async def clear_mismatch(device_id, fingerprint):
+            return None
+
+        monkeypatch.setattr(backup.device_ssh, "_read_pin", read_pin)
+        monkeypatch.setattr(backup.device_ssh, "_clear_mismatch", clear_mismatch)
         options = dict(
             port=server.get_port(),
             username="test",
             password="test-password",
             private_key="" if mode == "password-only" else key.export_private_key().decode(),
+            device_id=uuid.uuid4(),
         )
         text, binary = await asyncio.gather(
             backup.capture_export("127.0.0.1", **options),

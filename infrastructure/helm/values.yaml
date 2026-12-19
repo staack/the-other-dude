@@ -13,7 +13,6 @@ fullnameOverride: ""
 api:
   vpnSiteRoutes: {}
   notificationDestinations: {}
-  sshKnownHostsConfigMap: ""
   replicaCount: 1
 
   image:

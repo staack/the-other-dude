@@ -183,7 +183,7 @@ async def test_inventory_excludes_available_but_includes_disabled(upgrade_mocks)
         "container|7.20.6|false|false|\n"  # disabled isn't a reason to omit it
         "zerotier|7.20.6|true|false|\n"
     )
-    inventory = await upgrade._get_installed_packages("ip", "user", "password")
+    inventory = await upgrade._get_installed_packages("ip", "user", "password", device_id="device")
     assert set(inventory) == {"routeros", "container"}
 
 
@@ -357,7 +357,9 @@ async def test_promotion_failure_removes_already_promoted_and_uncertain_destinat
         path.write_bytes(b"test-package")
     upgrade_mocks.sftp.rename.side_effect = [None, OSError("connection dropped after rename")]
     with pytest.raises(OSError):
-        await upgrade._upload_packages("ip", "user", "password", [str(p) for p in paths])
+        await upgrade._upload_packages(
+            "ip", "user", "password", [str(p) for p in paths], device_id="device"
+        )
     removed = {call.args[0] for call in upgrade_mocks.sftp.remove.await_args_list}
     assert "/first.npk" in removed and "/second.npk" in removed
     assert any(name.endswith(".part") for name in removed)

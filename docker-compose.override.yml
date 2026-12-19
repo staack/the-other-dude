@@ -93,7 +93,6 @@ services:
         exec su -s /bin/sh appuser -c 'gunicorn app.main:app --config gunicorn.conf.py'
       "
     volumes:
-      - ./docker-data/ssh-trust:/etc/tod/ssh-trust:ro
       - bao_api:/run/tod-transit:ro
       - ./backend:/app
       - ./docker-data/git-store:/data/git-store

@@ -39,9 +39,10 @@ users and their passwords (kept as they are), passwords and keys RouterOS
 hides in an export, and certificates that are not on the router any more.
 
 Security policy:
-  SSH connections verify the device against SSH_KNOWN_HOSTS. A router that
-  answers with another host key while it is rebooting is treated as not back
-  yet; no key is accepted on the way.
+  SSH connections verify the device against the host key pinned for it in
+  the database (app/services/device_ssh.py), like every other SSH job. A
+  router that answers with another host key while it is rebooting is treated
+  as not back yet; no key is accepted on the way.
 """
 
 import asyncio
@@ -54,7 +55,6 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-import asyncssh
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -63,7 +63,7 @@ from app.database import AdminAsyncSessionLocal
 from app.models.alert import AlertEvent
 from app.models.config_backup import ConfigPushOperation
 from app.models.device import Device
-from app.services import backup_service, routeros_proxy
+from app.services import backup_service, device_ssh, routeros_proxy
 from app.services.event_publisher import publish_event
 from app.services.push_tracker import (
     OPERATION_TTL_SECONDS,
@@ -193,9 +193,12 @@ def pre_push_backup_name(commit_sha: str) -> str:
     return f"{_PRE_PUSH_PREFIX}{commit_sha[:8]}"
 
 
-def _connect(target: _Target, timeout: int = 30):
-    return asyncssh.connect(
+def _connect(target: _Target, timeout: int = 30, record_mismatch: bool = True):
+    """SSH to the router, verified against its pinned host key (device_ssh)."""
+    return device_ssh.connect(
+        target.device_id,
         target.ip,
+        record_mismatch=record_mismatch,
         port=target.port,
         username=target.username,
         password=target.password or None,
@@ -203,7 +206,6 @@ def _connect(target: _Target, timeout: int = 30):
         agent_path=None,
         config=None,
         preferred_auth=("publickey", "password"),
-        known_hosts=settings.SSH_KNOWN_HOSTS,
         connect_timeout=timeout,
     )
 
@@ -306,7 +308,10 @@ def _parse_uptime(value: str) -> int:
 
 async def _probe(target: _Target) -> _Probe:
     """Ask the router who it is, how long it has been up, and for a restore result."""
-    async with _connect(target, timeout=10) as conn:
+    # While a reset router has not been given its host key back yet it answers
+    # with a fresh one. That is refused like any other foreign key, but it is
+    # not a changed host key to show on the device page.
+    async with _connect(target, timeout=10, record_mismatch=False) as conn:
         output = await _run(
             conn,
             ':put ("uptime=" . [/system resource get uptime]); '
@@ -632,6 +637,9 @@ async def rollback_to_pre_push(
             async with _connect(target) as conn:
                 backup_file = f"{await storage_prefix(conn)}{backup_name}.backup"
                 present = await _file_exists(conn, backup_file)
+        except device_ssh.HostKeyChangedError as exc:
+            # Say which key answered and where to accept it, not just a class name.
+            raise RestoreRefused(f"{exc} Nothing was changed.") from exc
         except Exception as exc:
             raise RestoreRefused(
                 f"Could not reach {target.hostname} over SSH to roll it back "
@@ -972,6 +980,9 @@ async def restore_config(
         try:
             async with _connect(target) as conn:
                 facts, certificates, problems = await _gather_facts(conn, device, target)
+        except device_ssh.HostKeyChangedError as exc:
+            # Say which key answered and where to accept it, not just a class name.
+            raise RestoreRefused(f"{exc} Nothing was changed.") from exc
         except Exception as exc:
             raise RestoreRefused(
                 f"Could not reach {target.hostname} over SSH to prepare the restore "
@@ -1134,7 +1145,7 @@ async def restore_config(
 
 
 async def _remove_panic_scheduler(
-    ip: str, username: str, password: str, scheduler_name: str
+    ip: str, username: str, password: str, scheduler_name: str, *, device_id
 ) -> bool:
     """Remove a legacy panic-revert scheduler left behind by an older version.
 
@@ -1147,11 +1158,11 @@ async def _remove_panic_scheduler(
         True if a scheduler was found and removed, False otherwise.
     """
     try:
-        async with asyncssh.connect(
+        async with device_ssh.connect(
+            device_id,
             ip,
             username=username,
             password=password,
-            known_hosts=settings.SSH_KNOWN_HOSTS,
             connect_timeout=30,
         ) as conn:
             result = await conn.run(
@@ -1224,10 +1235,18 @@ async def recover_stale_push_operations(db_session: AsyncSession) -> None:
                 # Legacy op from a pre-safe-mode build: the device may still
                 # hold a scheduler that will reboot it. Disarm it first.
                 if await _check_reachability(
-                    target.ip, target.username, target.password, target.port
+                    target.ip,
+                    target.username,
+                    target.password,
+                    target.port,
+                    device_id=target.device_id,
                 ):
                     removed = await _remove_panic_scheduler(
-                        target.ip, target.username, target.password, op.scheduler_name
+                        target.ip,
+                        target.username,
+                        target.password,
+                        op.scheduler_name,
+                        device_id=target.device_id,
                     )
                     logger.info(
                         "Recovery: op %s — legacy panic-revert scheduler %s",
