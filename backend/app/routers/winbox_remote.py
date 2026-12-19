@@ -155,6 +155,22 @@ def _valid_xpra_port(port: object) -> bool:
     return type(port) is int and 10100 <= port <= 10119
 
 
+async def _live_xpra_port(session_id: uuid.UUID, sess: dict) -> Optional[int]:
+    """A Redis record can outlive the worker's assignment of a port."""
+    try:
+        info = await worker_get_session(str(session_id))
+        if not info or info.get("worker_session_id") != str(session_id):
+            return None
+        if info.get("status") not in ("active", "grace"):
+            return None
+        port = info.get("ws_port")
+        if _valid_xpra_port(port) and sess.get("xpra_ws_port") in (None, port):
+            return port
+    except Exception as exc:
+        logger.warning("Cannot confirm desktop binding (%s)", type(exc).__name__)
+    return None
+
+
 async def _get_session_from_redis(session_id: str) -> Optional[dict]:
     rd = await _get_redis()
     raw = await rd.get(f"{REDIS_PREFIX}{session_id}")
@@ -672,9 +688,15 @@ async def proxy_xpra_html(
     if sess.get("tenant_id") != str(tenant_id) or sess.get("device_id") != str(device_id):
         raise HTTPException(status_code=404, detail="Session not found")
 
-    xpra_ws_port = sess.get("xpra_ws_port")
-    if not _valid_xpra_port(xpra_ws_port):
-        raise HTTPException(status_code=503, detail="Xpra port unavailable")
+    if not current_user.is_super_admin and sess.get("user_id") != str(current_user.user_id):
+        raise HTTPException(403, "Not your session")
+    if sess.get("status") not in ("active", "grace") or (
+        datetime.now(timezone.utc) >= datetime.fromisoformat(sess["max_expires_at"])
+    ):
+        raise HTTPException(404, "Session not active")
+    xpra_ws_port = await _live_xpra_port(session_id, sess)
+    if xpra_ws_port is None:
+        raise HTTPException(503, "Xpra port unavailable")
 
     # Proxy the request to Xpra's built-in HTTP server
     if any(part in {".", ".."} for part in path.split("/")) or "\\" in path:
@@ -694,6 +716,9 @@ async def proxy_xpra_html(
         logger.error("Xpra HTTP proxy error: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="Xpra server unreachable")
 
+    # The worker may have recycled the port while the request was in flight.
+    if await _live_xpra_port(session_id, sess) != xpra_ws_port:
+        raise HTTPException(503, "Desktop assignment changed")
     # httpx hands back the decoded body, so only type and caching are forwarded.
     return Response(
         content=proxy_resp.content,
@@ -798,25 +823,10 @@ async def winbox_remote_ws_proxy(
         await websocket.close(code=4004, reason="Session expired")
         return
 
-    # Resolve Xpra WebSocket port from worker
-    xpra_ws_port = sess.get("xpra_ws_port")
-    if not xpra_ws_port:
-        worker_info = await worker_get_session(str(session_id))
-        if not worker_info:
-            await websocket.close(code=4004, reason="Worker session not found")
-            return
-        xpra_ws_port = worker_info.get("xpra_ws_port") or worker_info.get("ws_port")
-
-    if not _valid_xpra_port(xpra_ws_port):
+    xpra_ws_port = await _live_xpra_port(session_id, sess)
+    if xpra_ws_port is None:
         await websocket.close(code=4004, reason="Xpra port unavailable")
         return
-
-    # Update last_client_connect_at in Redis
-    sess["last_client_connect_at"] = datetime.now(timezone.utc).isoformat()
-    try:
-        await _save_session_to_redis(str(session_id), sess)
-    except Exception as exc:
-        logger.debug("WinBox connect timestamp update failed (%s)", type(exc).__name__)
 
     # Connect to worker Xpra WebSocket, carrying the browser's requested
     # subprotocol (the xpra HTML5 client speaks "binary"), then accept the
@@ -830,6 +840,9 @@ async def winbox_remote_ws_proxy(
         async with websockets.connect(
             worker_ws_url, subprotocols=requested or None, max_size=None
         ) as worker_ws:
+            # Check again with the upstream socket pinned, before relaying any frames.
+            if await _live_xpra_port(session_id, sess) != xpra_ws_port:
+                return
             await websocket.accept(subprotocol=worker_ws.subprotocol)
 
             async def browser_to_worker() -> None:
