@@ -148,7 +148,7 @@ async def test_recovery_marks_safe_mode_op_reverted_not_committed():
     push_op.device_id = uuid4()
     push_op.tenant_id = uuid4()
     push_op.status = "pending_verification"
-    push_op.scheduler_name = None  # no scheduler is installed any more
+    push_op.scheduler_name = ""  # safe-mode operations have no legacy timer
     push_op.started_at = datetime.now(timezone.utc) - timedelta(minutes=10)
 
     device = MagicMock()
@@ -191,3 +191,67 @@ async def test_recovery_marks_safe_mode_op_reverted_not_committed():
     assert mock_update.call_args[0][1] == "reverted"
     # Nothing to disarm: no scheduler was ever installed.
     mock_remove.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_restore_records_a_scheduler_name_the_schema_accepts():
+    """config_push_operations.scheduler_name is NOT NULL (revision 004).
+
+    Safe-mode restores install no scheduler, so the operation row carries an
+    empty name. A NULL here fails the insert before anything is pushed.
+    """
+    from app.models.config_backup import ConfigPushOperation
+    from app.services import restore_service
+
+    assert ConfigPushOperation.__table__.c.scheduler_name.nullable is False
+
+    device = MagicMock()
+    device.id = uuid4()
+    device.tenant_id = uuid4()
+    device.ip_address = "192.168.1.1"
+    device.hostname = "test-router"
+    device.ssh_port = 22
+    dev_result = MagicMock()
+    dev_result.scalar_one_or_none.return_value = device
+
+    class StopAfterInsert(Exception):
+        pass
+
+    session = AsyncMock()
+    session.execute = AsyncMock(return_value=dev_result)
+    session.add = MagicMock()
+    session.flush = AsyncMock(side_effect=StopAfterInsert)
+
+    credentials = {"username": "admin", "password": "test123"}
+    with (
+        patch.object(
+            restore_service.backup_service,
+            "_backup_credentials",
+            AsyncMock(return_value=credentials),
+        ),
+        patch(
+            "app.services.crypto.decrypt_credentials_hybrid",
+            new_callable=AsyncMock,
+            return_value='{"username": "admin", "password": "test123"}',
+        ),
+        patch.object(
+            restore_service.backup_service,
+            "read_backup_file",
+            AsyncMock(return_value=b"/system identity set name=test\n"),
+        ),
+        patch.object(
+            restore_service.backup_service,
+            "run_backup",
+            AsyncMock(return_value={"commit_sha": "a" * 40}),
+        ),
+        patch("app.services.restore_service._publish_push_progress", new_callable=AsyncMock),
+        pytest.raises(StopAfterInsert),
+    ):
+        await restore_service.restore_config(
+            str(device.id), str(device.tenant_id), "b" * 40, session
+        )
+
+    push_op = session.add.call_args[0][0]
+    assert isinstance(push_op, ConfigPushOperation)
+    assert push_op.scheduler_name == ""
+    assert push_op.status == "pending_verification"

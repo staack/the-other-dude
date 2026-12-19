@@ -199,8 +199,8 @@ async def restore_config(
         device_id=device.id,
         tenant_id=device.tenant_id,
         pre_push_commit_sha=pre_backup_sha,
-        # Retained for schema compatibility; no scheduler is installed any more.
-        scheduler_name=None,
+        # Revision 004 requires text. Only a nonempty name identifies a legacy timer.
+        scheduler_name="",
         status="pending_verification",
     )
     db_session.add(push_op)
