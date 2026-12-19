@@ -942,6 +942,8 @@ async def create_sse_token(
                 "user_id": str(current_user.user_id),
                 "tenant_id": str(current_user.tenant_id) if current_user.tenant_id else None,
                 "role": current_user.role,
+                "iat": current_user.issued_at,
+                "exp": current_user.expires_at,
             }
         ),
         ex=30,

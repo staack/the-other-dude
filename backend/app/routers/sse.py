@@ -8,6 +8,7 @@ to avoid exposing the full JWT in query parameters.
 
 import asyncio
 import json
+import time
 import uuid
 from typing import AsyncGenerator, Optional
 
@@ -18,6 +19,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 from sse_starlette.sse import EventSourceResponse, ServerSentEvent
 from starlette.background import BackgroundTask
 
+from app.services.auth import is_token_revoked
 from app.services.sse_manager import SSEConnectionManager
 
 logger = structlog.get_logger(__name__)
@@ -101,6 +103,14 @@ async def event_stream(
             detail="Not authorized for this tenant",
         )
 
+    # Retain the parent access grant's lifetime. Reject old tickets without it.
+    issued, expires = user_context.get("iat"), user_context.get("exp")
+    if not user_id or not issued or not expires or time.time() >= expires:
+        raise HTTPException(401, "Expired stream authorization")
+    redis = await _get_sse_redis()
+    if await is_token_revoked(redis, user_id, issued):
+        raise HTTPException(401, "Session revoked")
+
     # super_admin receives events from ALL tenants (tenant_id filter = None)
     filter_tenant_id: Optional[str] = None if user_role == "super_admin" else str(tenant_id)
 
@@ -142,11 +152,25 @@ async def event_stream(
     async def event_generator() -> AsyncGenerator[ServerSentEvent, None]:
         """Yield SSE events from the queue with 15s heartbeat on idle."""
         try:
+            heartbeat = object()
+            check_at = time.monotonic() + 15
             while True:
+                remaining = expires - time.time()
+                if remaining <= 0:
+                    break
                 try:
-                    event = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    delay = min(remaining, max(0.01, check_at - time.monotonic()))
+                    event = await asyncio.wait_for(queue.get(), timeout=delay)
                 except asyncio.TimeoutError:
-                    # Send heartbeat comment to keep connection alive
+                    event = heartbeat
+                if time.time() >= expires:
+                    break
+                # A busy queue must also reach this check.
+                if time.monotonic() >= check_at:
+                    if await is_token_revoked(redis, user_id, issued):
+                        break
+                    check_at = time.monotonic() + 15
+                if event is heartbeat:
                     yield ServerSentEvent(comment="heartbeat")
                     continue
                 if event is None:

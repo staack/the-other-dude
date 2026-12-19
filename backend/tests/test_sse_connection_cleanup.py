@@ -9,6 +9,7 @@ drives the real router endpoint and the real ``EventSourceResponse``.
 """
 
 import asyncio
+import time
 import uuid
 from unittest.mock import AsyncMock
 
@@ -174,6 +175,27 @@ def _manager_pending_tasks() -> list[asyncio.Task]:
     ]
 
 
+def _ticket(tenant_id, **overrides) -> dict:
+    """A redeemed stream ticket carrying the lifetime of the session that issued it."""
+    now = time.time()
+    ticket = {
+        "role": "admin",
+        "tenant_id": str(tenant_id),
+        "user_id": "u",
+        "iat": now,
+        "exp": now + 900,
+    }
+    ticket.update(overrides)
+    return ticket
+
+
+@pytest.fixture(autouse=True)
+def _isolated_worker(monkeypatch):
+    """Give each test a session that is not revoked."""
+    monkeypatch.setattr(sse_router, "_get_sse_redis", AsyncMock(return_value=None))
+    monkeypatch.setattr(sse_router, "is_token_revoked", AsyncMock(return_value=False))
+
+
 @pytest.mark.asyncio
 async def test_client_disconnect_closes_nats_connection(monkeypatch):
     """Dropping the HTTP connection must close the stream's NATS connection."""
@@ -183,7 +205,7 @@ async def test_client_disconnect_closes_nats_connection(monkeypatch):
     monkeypatch.setattr(
         sse_router,
         "_validate_sse_token",
-        AsyncMock(return_value={"role": "admin", "tenant_id": str(tenant_id), "user_id": "u"}),
+        AsyncMock(return_value=_ticket(tenant_id)),
     )
     scope = {
         "type": "http",
@@ -262,7 +284,7 @@ async def test_broker_loss_ends_stream_and_closes_connection(monkeypatch):
     monkeypatch.setattr(
         sse_router,
         "_validate_sse_token",
-        AsyncMock(return_value={"role": "admin", "tenant_id": str(tenant_id), "user_id": "u"}),
+        AsyncMock(return_value=_ticket(tenant_id)),
     )
     scope = {
         "type": "http",
@@ -433,7 +455,7 @@ async def test_broker_unavailable_is_a_503(monkeypatch):
     monkeypatch.setattr(
         sse_router,
         "_validate_sse_token",
-        AsyncMock(return_value={"role": "admin", "tenant_id": str(tenant_id), "user_id": "u"}),
+        AsyncMock(return_value=_ticket(tenant_id)),
     )
     scope = {"type": "http", "method": "GET", "path": "/", "headers": [], "query_string": b""}
 
@@ -458,3 +480,71 @@ async def test_events_on_every_subscription_arrive_promptly(monkeypatch):
     event = await asyncio.wait_for(queue.get(), timeout=0.4)
 
     assert event["event"] == "firmware_progress"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("missing", ["iat", "exp", "user_id"])
+async def test_ticket_without_session_lifetime_is_refused(monkeypatch, missing):
+    """A ticket that does not carry its session's lifetime cannot open a stream."""
+    tenant_id = uuid.uuid4()
+    ticket = _ticket(tenant_id)
+    del ticket[missing]
+    monkeypatch.setattr(sse_router, "_validate_sse_token", AsyncMock(return_value=ticket))
+    scope = {"type": "http", "method": "GET", "path": "/", "headers": [], "query_string": b""}
+
+    with pytest.raises(HTTPException) as info:
+        await sse_router.event_stream(Request(scope), tenant_id, token="t")
+    assert info.value.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_revoked_session_cannot_open_a_stream(monkeypatch):
+    """A ticket issued before the user's sessions were revoked is refused."""
+    tenant_id = uuid.uuid4()
+    monkeypatch.setattr(
+        sse_router, "_validate_sse_token", AsyncMock(return_value=_ticket(tenant_id))
+    )
+    monkeypatch.setattr(sse_router, "is_token_revoked", AsyncMock(return_value=True))
+    scope = {"type": "http", "method": "GET", "path": "/", "headers": [], "query_string": b""}
+
+    with pytest.raises(HTTPException) as info:
+        await sse_router.event_stream(Request(scope), tenant_id, token="t")
+    assert info.value.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_stream_ends_when_the_session_expires(monkeypatch):
+    """Delivery stops at the session's expiry even if the client stays connected."""
+    fake = FakeNATS()
+    _install_fake_nats(monkeypatch, fake)
+    tenant_id = uuid.uuid4()
+    monkeypatch.setattr(
+        sse_router,
+        "_validate_sse_token",
+        AsyncMock(return_value=_ticket(tenant_id, exp=time.time() + 0.3)),
+    )
+    scope = {
+        "type": "http",
+        "method": "GET",
+        "path": f"/api/tenants/{tenant_id}/events/stream",
+        "headers": [],
+        "query_string": b"",
+    }
+    response = await sse_router.event_stream(Request(scope), tenant_id, token="t")
+
+    messages = [{"type": "http.request"}]
+
+    async def receive():
+        if messages:
+            return messages.pop()
+        await asyncio.sleep(30)  # the client never disconnects on its own
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        pass
+
+    await asyncio.wait_for(response(scope, receive, send), timeout=5)
+    await asyncio.sleep(0.1)
+
+    assert fake.closed, "NATS connection left open after the session expired"
+    assert _manager_pending_tasks() == []

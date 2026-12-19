@@ -32,11 +32,15 @@ class CurrentUser:
         tenant_id: Optional[uuid.UUID],
         role: str,
         scopes: Optional[list[str]] = None,
+        issued_at: float | None = None,
+        expires_at: float | None = None,
     ) -> None:
         self.user_id = user_id
         self.tenant_id = tenant_id
         self.role = role
         self.scopes = scopes
+        self.issued_at = issued_at
+        self.expires_at = expires_at
 
     @property
     def is_super_admin(self) -> bool:
@@ -177,4 +181,6 @@ async def get_current_user(
         user_id=user_id,
         tenant_id=tenant_id,
         role=role,
+        issued_at=float(payload["iat"]),
+        expires_at=float(payload["exp"]),
     )
