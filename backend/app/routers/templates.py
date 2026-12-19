@@ -547,6 +547,7 @@ async def push_template(
 
         # Create push job
         job = TemplatePushJob(
+            id=uuid.uuid4(),
             tenant_id=tenant_id,
             template_id=template_id,
             device_id=device.id,
@@ -563,7 +564,8 @@ async def push_template(
             }
         )
 
-    await db.flush()
+    # The rollout reader runs in a separate session and cannot see a flush.
+    await db.commit()
 
     # Start background push task
     asyncio.create_task(template_service.push_to_devices(str(rollout_id)))
