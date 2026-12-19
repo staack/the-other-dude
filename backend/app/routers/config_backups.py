@@ -11,8 +11,8 @@ Provides:
     - GET  /backups/{sha}/export — retrieve export.rsc text
     - GET  /backups/{sha}/binary — download backup.bin
     - POST /preview-restore      — preview impact analysis before restore
-    - POST /restore              — restore a config version (two-phase panic-revert)
-    - POST /emergency-rollback   — rollback to most recent pre-push backup
+    - POST /restore              — restore a config version (reset + run the export; reboots)
+    - POST /emergency-rollback   — load the binary backup saved before the last push (reboots)
     - GET  /schedules            — view effective backup schedule
     - PUT  /schedules            — create/update device-specific schedule override
     - POST /config-snapshot/trigger — trigger Go poller config snapshot via NATS
@@ -382,9 +382,19 @@ async def preview_restore(
     }
 
 
+async def _alert_unfinished(device_id: uuid.UUID, tenant_id: uuid.UUID, message: str) -> None:
+    """Raise the critical alert for a restore or rollback that did not commit."""
+    try:
+        await restore_service.raise_restore_alert(str(device_id), str(tenant_id), message)
+    except Exception as exc:
+        logger.error(
+            "Could not write the restore alert for device %s (%s)", device_id, type(exc).__name__
+        )
+
+
 @router.post(
     "/tenants/{tenant_id}/devices/{device_id}/config/restore",
-    summary="Restore a config version (two-phase push with panic-revert)",
+    summary="Restore a config version from history (resets and reboots the router)",
     dependencies=[require_scope("config:write")],
 )
 @limiter.limit("5/minute")
@@ -397,18 +407,24 @@ async def restore_config_endpoint(
     _role: CurrentUser = Depends(require_min_role("operator")),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    """Restore a device config to a specific backup version.
+    """Restore a device to a backup version from history.
 
-    Implements two-phase push with safe-mode rollback:
-    1. Pre-backup is taken on device (mandatory before any push)
-    2. Config is pushed via /import inside a RouterOS safe-mode session
-    3. Wait 60s for config to settle
-    4. Reachability check on a NEW connection, independent of the safe-mode one
-    5. Reachable: release safe mode, keeping the change. Unreachable: drop the
-       session, and RouterOS reverts the push by itself — without rebooting
-    6. Return committed/reverted/failed status
+    The router is reset and reboots; its whole configuration is replaced:
+    1. The stored export is checked: it must configure the address TOD
+       connects to, a route back, the SSH and API services and certificates
+       the router still has. Otherwise the request is refused with 409 and
+       nothing is changed.
+    2. The current configuration is saved to history and as a binary backup on
+       the router.
+    3. ``/system reset-configuration ... run-after-reset=`` runs the export on
+       the empty configuration. If it fails to import, the router loads the
+       binary backup from step 2.
+    4. TOD waits for the router, checks SSH and the RouterOS API login, and
+       records the result. A result other than ``committed`` raises a critical
+       alert.
 
-    Returns: {"status": str, "message": str, "pre_backup_sha": str}
+    Returns: {"status": "committed" | "reverted" | "failed", "message": str,
+    "pre_backup_sha": str, "method": "reset"}
     """
     await _check_tenant_access(current_user, tenant_id, db)
 
@@ -424,6 +440,9 @@ async def restore_config_endpoint(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
+    except restore_service.RestoreRefused as exc:
+        # Nothing was changed, and the operator is looking at the reason.
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except Exception as exc:
         logger.error(
             "Restore failed for device %s tenant %s commit %s: %s",
@@ -437,12 +456,14 @@ async def restore_config_endpoint(
             detail="Restore failed.",
         ) from exc
 
+    if result["status"] != "committed":
+        await _alert_unfinished(device_id, tenant_id, f"Config restore: {result['message']}")
     return result
 
 
 @router.post(
     "/tenants/{tenant_id}/devices/{device_id}/config/emergency-rollback",
-    summary="Emergency rollback to most recent pre-push backup",
+    summary="Emergency rollback to the state before the last push (reboots the router)",
     dependencies=[require_scope("config:write")],
 )
 @limiter.limit("5/minute")
@@ -454,11 +475,13 @@ async def emergency_rollback(
     _role: CurrentUser = Depends(require_min_role("operator")),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    """Emergency rollback: restore the most recent pre-push backup.
+    """Emergency rollback: load the binary backup saved before the last push.
 
-    Used when a device goes offline after a config push.
-    Finds the latest 'pre-restore', 'checkpoint', or 'pre-template-push'
-    backup and restores it via the two-phase panic-revert process.
+    Finds the most recent push (a 'pre-restore' or 'pre-template-push' backup)
+    and has the router load the binary backup it saved at that moment with
+    ``/system backup load``. The router reboots. If that file is not on the
+    router the request is refused with 409, a critical alert is raised and
+    nothing is changed.
     """
     await _check_tenant_access(current_user, tenant_id, db)
 
@@ -467,7 +490,7 @@ async def emergency_rollback(
         .where(
             ConfigBackupRun.device_id == device_id,  # type: ignore[arg-type]
             ConfigBackupRun.tenant_id == tenant_id,  # type: ignore[arg-type]
-            ConfigBackupRun.trigger_type.in_(["pre-restore", "checkpoint", "pre-template-push"]),
+            ConfigBackupRun.trigger_type.in_(restore_service.PRE_PUSH_TRIGGERS),
         )
         .order_by(ConfigBackupRun.created_at.desc())
         .limit(1)
@@ -480,7 +503,7 @@ async def emergency_rollback(
         )
 
     try:
-        restore_result = await restore_service.restore_config(
+        restore_result = await restore_service.rollback_to_pre_push(
             device_id=str(device_id),
             tenant_id=str(tenant_id),
             commit_sha=backup.commit_sha,
@@ -491,6 +514,11 @@ async def emergency_rollback(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
+    except restore_service.RestoreBusy as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except restore_service.RestoreRefused as exc:
+        await _alert_unfinished(device_id, tenant_id, f"Emergency rollback refused: {exc}")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except Exception as exc:
         logger.error(
             "Emergency rollback failed for device %s tenant %s: %s",
@@ -498,11 +526,18 @@ async def emergency_rollback(
             tenant_id,
             type(exc).__name__,
         )
+        await _alert_unfinished(
+            device_id, tenant_id, f"Emergency rollback stopped with {type(exc).__name__}"
+        )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Emergency rollback failed.",
         ) from exc
 
+    if restore_result["status"] != "committed":
+        await _alert_unfinished(
+            device_id, tenant_id, f"Emergency rollback: {restore_result['message']}"
+        )
     return {
         **restore_result,
         "rolled_back_to": backup.commit_sha,

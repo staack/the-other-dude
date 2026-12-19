@@ -105,6 +105,7 @@ Automatic extra-package downloads require no additional setting. The API needs a
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `CONFIG_RETENTION_DAYS` | `90` | How long config snapshots are retained |
+| `CONFIG_RESTORE_REBOOT_TIMEOUT_SECONDS` | `210` | Longest wait for a router to come back after a restore or rollback reboots it. The request stays open this long plus about a minute; keep it under the reverse proxy's read timeout (300 s in the shipped nginx config) |
 
 ### Storage Paths
 

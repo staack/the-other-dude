@@ -19,6 +19,12 @@ logger = logging.getLogger(__name__)
 
 PUSH_TTL_SECONDS = 300  # 5 minutes
 
+# A restore or rollback reboots the router. While one runs, this key marks the
+# device so that a second one is refused and the expected minute offline does
+# not raise an offline alert. The TTL outlives the longest operation and is
+# only a backstop for an API process that dies holding it.
+OPERATION_TTL_SECONDS = 900
+
 _redis: Optional[redis.Redis] = None
 
 
@@ -70,3 +76,37 @@ async def clear_push(device_id: str) -> None:
     r = await _get_redis()
     await r.delete(f"push:recent:{device_id}")
     logger.debug("Cleared push tracking for device %s", device_id)
+
+
+def _operation_key(device_id: str) -> str:
+    return f"restore:active:{device_id}"
+
+
+async def begin_device_operation(device_id: str, offline_expected: bool = True) -> bool:
+    """Mark a restore or rollback as running. False if one already is.
+
+    ``offline_expected`` is False for an automatic rollback: that device went
+    offline before the rollback began, and its offline alert is a real one.
+    """
+    r = await _get_redis()
+    value = "expected" if offline_expected else "unexpected"
+    return bool(await r.set(_operation_key(device_id), value, nx=True, ex=OPERATION_TTL_SECONDS))
+
+
+async def end_device_operation(device_id: str) -> None:
+    """Clear the running mark set by begin_device_operation."""
+    r = await _get_redis()
+    await r.delete(_operation_key(device_id))
+
+
+async def offline_expected(device_id: str) -> bool:
+    """Whether an operator-started restore or rollback is rebooting this device now."""
+    try:
+        r = await _get_redis()
+        value = await r.get(_operation_key(device_id))
+    except Exception:
+        # Never let a Redis problem hide an offline alert.
+        return False
+    if isinstance(value, bytes):
+        value = value.decode()
+    return value == "expected"

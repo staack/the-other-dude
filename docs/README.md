@@ -28,7 +28,7 @@ The [operations workspace](USER-GUIDE.md#operations-workspace) adds Line map, Sh
 
 - **Router Fleet Monitoring** -- Real-time CPU, memory, disk, traffic, and wireless metrics across every device. Configurable alerts with email, Slack, and webhook notifications.
 - **Configuration Drift Detection** -- Automated config snapshots with full version history and side-by-side diffs. Know when configs change and what changed.
-- **Configuration pushes** — Restore and template pushes require RouterOS to confirm a successful import and pass a fresh connection check before commit. TOD refuses imports estimated above 100 Safe Mode actions. Direct edits bypass Safe Mode.
+- **Configuration pushes** — Template pushes require RouterOS to confirm a successful import and pass a fresh connection check before commit. TOD refuses imports estimated above 100 Safe Mode actions. Direct edits bypass Safe Mode. Restore and rollback reboot the router.
 - **Backup management** — Compare revisions and import a compatible text export. [Check restore limits](website/docs/mikrotik-backup-solution.html#restore) before recovery.
 - **Network Topology Visibility** -- Interactive topology map showing device interconnections and shared subnets.
 
@@ -53,7 +53,7 @@ The [operations workspace](USER-GUIDE.md#operations-workspace) adds Line map, Sh
 - **Bulk Commands** -- Execute arbitrary RouterOS commands across device groups.
 - **Templates** -- Reusable configuration templates with variable substitution.
 - **Simple Config** -- A Linksys/Ubiquiti-style simplified interface covering Internet, LAN/DHCP, WiFi, Port Forwarding, Firewall, DNS, and System settings. No RouterOS CLI knowledge required.
-- **Config Backup & Diff** -- Git-backed configuration storage with full version history and side-by-side diffs. Restore any previous configuration with one click.
+- **Config Backup & Diff** -- Git-backed configuration storage with full version history and side-by-side diffs. Restore any previous configuration; a restore resets and reboots the router.
 
 ### Monitoring
 

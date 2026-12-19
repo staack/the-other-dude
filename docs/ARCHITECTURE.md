@@ -227,8 +227,9 @@ API                                    RouterOS
  └──unreachable: drop the session         │  undo tracked changes
 ```
 
-Restore and template push save an unencrypted binary backup on device flash and
-upload the script before entering Safe Mode. Once RouterOS confirms Safe Mode,
+Template push saves an unencrypted binary backup on device flash
+(`portal-pre-push-<commit>.backup`, kept as the rollback point) and uploads the
+script before entering Safe Mode. Once RouterOS confirms Safe Mode,
 `SafeModeSession.import_rsc` refuses scripts estimated above 100 actions before
 running `/import`. The estimate counts commands, not physical lines. If actual
 changes exceed the undo buffer, rollback protection can be lost.
@@ -239,10 +240,32 @@ configuration and services separately.
 
 The API encrypts both backup files with the tenant data key before committing
 either to Git. The viewer, change counts, preview and restore share a reader
-that decrypts Transit revisions and accepts older plaintext. Emergency rollback
-uses the same restore service. If the target cannot be opened or the required
-pre-restore backup fails, TOD stops before import. Restore applies `export.rsc`
-to the existing configuration. It cannot reconstruct omitted state.
+that decrypts Transit revisions and accepts older plaintext.
+
+Restore and rollback do not use Safe Mode, and both reboot the router
+(`app/services/restore_service.py`). RouterOS refuses to import an export over a
+running configuration at the first `add` for an object that exists, so:
+
+- **Emergency and automatic rollback** load the binary backup saved before the
+  push with `/system backup load`. The file name carries the pre-push commit, so
+  a rollback loads that push's backup or nothing. If the file is not on the
+  router, nothing is changed and a critical alert is raised.
+- **Restore from history** resets the router and runs the stored export on the
+  empty configuration (`/system reset-configuration no-defaults=yes
+  skip-backup=yes keep-users=yes run-after-reset=...`). First
+  `restore_script.management_problems` checks that the export configures TOD's
+  address, a route back, the SSH and API services and certificates the router
+  still has, and refuses otherwise. A reset removes certificates and the SSH
+  host key, so both are exported to flash beforehand and the post-reset script
+  puts them back before importing. If the import fails, that script loads the
+  pre-restore binary backup.
+
+After either, TOD waits for the reboot, checks SSH on the known host key and a
+RouterOS API login through the poller (which checks the pinned certificate),
+compares the running export with the target, and records `committed`,
+`reverted` or `failed` in `config_push_operations`. A restore cannot bring back
+what an export omits: users (kept as they are), and passwords and keys RouterOS
+hides in exports.
 
 ### Authentication (SRP-6a Zero-Knowledge Proof)
 

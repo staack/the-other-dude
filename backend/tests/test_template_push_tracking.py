@@ -108,6 +108,11 @@ async def test_committed_template_push_is_recorded_for_rollback():
             return_value=True,
         ),
         patch("app.services.push_tracker.record_push", new_callable=AsyncMock) as mock_record_push,
+        patch(
+            "app.services.restore_service.save_pre_push_backup",
+            new_callable=AsyncMock,
+            return_value="portal-pre-push-a1b2c3d4.backup",
+        ) as mock_save,
     ):
         await _run_single_push(job_id)
 
@@ -118,3 +123,9 @@ async def test_committed_template_push_is_recorded_for_rollback():
     assert kwargs["device_id"] == str(device_id)
     assert kwargs["tenant_id"] == str(tenant_id)
     assert kwargs["pre_push_commit_sha"] == backup_sha
+
+    # The rollback point is named after that commit and is still on the device
+    # after the commit: automatic and emergency rollback load it.
+    assert mock_save.await_args.args[1] == backup_sha
+    removed = [call.args[0] for call in conn.run.await_args_list]
+    assert removed == ["/file remove portal-template.rsc"]

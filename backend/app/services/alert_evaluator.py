@@ -713,6 +713,16 @@ async def evaluate_offline(device_id: str, tenant_id: str) -> None:
     Uses the tenant's device_offline default rule if it exists and is enabled.
     Falls back to system-level alert (rule_id=NULL) for backward compatibility.
     """
+    from app.services.push_tracker import offline_expected
+
+    if await offline_expected(device_id):
+        # An operator's restore or rollback is rebooting this router on
+        # purpose. If it does not come back, that operation raises its own
+        # critical alert, and the next offline event after it ends raises
+        # this one.
+        logger.info("Offline alert held: device %s is rebooting for a restore", device_id)
+        return
+
     if await _is_device_in_maintenance(tenant_id, device_id):
         logger.debug(
             "Offline alert suppressed by maintenance window for device %s",

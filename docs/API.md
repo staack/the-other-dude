@@ -231,8 +231,10 @@ Device config backup timeline, restore, and schedule management. All routes are 
 | Method | Endpoint | RBAC | Description |
 |--------|----------|------|-------------|
 | `POST` | `.../config/preview-restore` | operator | Preview impact analysis before restoring a config version |
-| `POST` | `.../config/restore` | operator | Restore a config version (safe-mode protected push) |
-| `POST` | `.../config/emergency-rollback` | operator | Rollback to most recent pre-push backup |
+| `POST` | `.../config/restore` | operator | Restore a config version: resets the router and runs the stored export. **Reboots the router.** `409` with the reason if the export would not bring TOD's access back |
+| `POST` | `.../config/emergency-rollback` | operator | Load the binary backup saved on the router before the most recent push. **Reboots the router.** `409` and a critical alert if that file is not on the router |
+
+Both answer `200` with `status` `committed`, `reverted` (restore only: the export did not import and the router loaded its pre-restore backup) or `failed`, and a `message`. Anything but `committed` raises a critical alert. The request stays open while the router reboots, up to `CONFIG_RESTORE_REBOOT_TIMEOUT_SECONDS` plus about a minute.
 
 ### Schedules
 

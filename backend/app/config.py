@@ -81,6 +81,11 @@ class Settings(BaseSettings):
     PROMETHEUS_URL: str = ""
     NOTIFICATION_DESTINATIONS: dict[str, list[str | dict[str, str | list[str]]]] = {}
     SSH_KNOWN_HOSTS: str = "/etc/tod/ssh-trust/known_hosts"
+    # Longest wait for a router to come back after a restore or rollback
+    # reboots it. The request stays open for this long plus about a minute, so
+    # keep it under the reverse proxy's read timeout (300 s in the shipped
+    # nginx config).
+    CONFIG_RESTORE_REBOOT_TIMEOUT_SECONDS: int = Field(default=210, ge=30)
     # Database
     DATABASE_URL: str = "postgresql+asyncpg://tod_service:service_password@localhost:5432/tod"
     # Sync URL used by Alembic only

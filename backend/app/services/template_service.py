@@ -37,7 +37,6 @@ logger = logging.getLogger(__name__)
 _env = SandboxedEnvironment()
 
 # Names used on the RouterOS device during template push
-_PRE_PUSH_BACKUP = "portal-template-pre-push"
 _TEMPLATE_RSC = "portal-template.rsc"
 # Seconds to let the pushed config settle before verifying reachability.
 _SETTLE_SECONDS = 60
@@ -440,12 +439,14 @@ async def _run_single_push(job_id: str) -> None:
             known_hosts=settings.SSH_KNOWN_HOSTS,
             connect_timeout=30,
         ) as conn:
-            # 5a: Create binary backup on device as revert point
-            await conn.run(
-                f"/system backup save name={_PRE_PUSH_BACKUP} dont-encrypt=yes",
-                check=True,
-            )
-            logger.debug("Pre-push binary backup saved on device as %s.backup", _PRE_PUSH_BACKUP)
+            # 5a: Save the rollback point on the device. Safe mode undoes a
+            #     push that cuts the session; this file is what automatic and
+            #     emergency rollback load if the device drops off later. It is
+            #     named after the pre-push commit and stays on the device.
+            from app.services.restore_service import save_pre_push_backup
+
+            pre_push_file = await save_pre_push_backup(conn, backup_sha)
+            logger.debug("Pre-push binary backup saved on device as %s", pre_push_file)
 
             # 5b: Upload rendered template as RSC file via SFTP. Writing a
             #     file is not a config action, so it stays outside safe mode
@@ -503,9 +504,8 @@ async def _run_single_push(job_id: str) -> None:
         return
 
     if committed:
-        # Step 6a: Committed - clean up the artefacts left on device flash.
-        #          Best-effort: a leftover file is inert, unlike the scheduler
-        #          this replaced.
+        # Step 6a: Committed - remove the uploaded script. The pre-push binary
+        #          backup stays: it is the rollback point.
         logger.info("Device %s (%s) is reachable after push - committing", hostname, ip_address)
 
         # Record the push so the poller can auto-rollback if the device drops off
@@ -532,10 +532,6 @@ async def _run_single_push(job_id: str) -> None:
                 connect_timeout=30,
             ) as conn:
                 await conn.run(f"/file remove {_TEMPLATE_RSC}", check=False)
-                await conn.run(
-                    f"/file remove {_PRE_PUSH_BACKUP}.backup",
-                    check=False,
-                )
         except Exception as cleanup_err:
             logger.warning(
                 "Failed to clean up push artefacts on device %s: %s",
@@ -551,10 +547,9 @@ async def _run_single_push(job_id: str) -> None:
     else:
         # Step 6b: Not committed - safe mode reverted the push, no reboot
         logger.warning(
-            "Device %s (%s) is unreachable after push - safe mode will auto-revert to %s.backup",
+            "Device %s (%s) is unreachable after push - safe mode reverts it",
             hostname,
             ip_address,
-            _PRE_PUSH_BACKUP,
         )
         await _update_job(
             job_id,
