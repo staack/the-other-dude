@@ -18,18 +18,16 @@ down_revision = "047"
 branch_labels = None
 depends_on = None
 
-UNUSED = (
-    "audit_logs, alert_rules, alert_rule_channels, alert_events, notification_channels, "
-    "firmware_versions, firmware_upgrade_jobs, config_templates, config_template_tags, "
-    "template_push_jobs, config_backup_runs, device_certificates, sites, sectors, "
-    "site_alert_rules, site_alert_events, device_interfaces, wireless_links, "
-    "interface_metrics, health_metrics, wireless_metrics, wireless_registrations, "
-    "rf_monitor_stats"
-)
-
 
 def upgrade() -> None:
-    op.execute(f"REVOKE ALL ON {UNUSED} FROM poller_user")
+    op.execute(
+        "REVOKE ALL ON audit_logs, alert_rules, alert_rule_channels, alert_events, "
+        "notification_channels, firmware_versions, firmware_upgrade_jobs, config_templates, "
+        "config_template_tags, template_push_jobs, config_backup_runs, device_certificates, "
+        "sites, sectors, site_alert_rules, site_alert_events, device_interfaces, "
+        "wireless_links, interface_metrics, health_metrics, wireless_metrics, "
+        "wireless_registrations, rf_monitor_stats FROM poller_user"
+    )
 
 
 def downgrade() -> None:

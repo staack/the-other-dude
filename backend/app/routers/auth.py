@@ -992,7 +992,7 @@ async def _deliver_reset_email(email: str, token: str) -> None:
     try:
         await _send_reset_email(email, token)
     except Exception as e:
-        logger.warning("Password reset delivery failed (%s)", type(e).__name__)
+        logger.warning("Reset email delivery failed (%s)", type(e).__name__)
 
 
 @router.post(

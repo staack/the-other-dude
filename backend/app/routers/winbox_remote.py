@@ -237,9 +237,15 @@ async def _close_tunnel(tunnel_id: str, tenant_id: uuid.UUID, device_id: uuid.UU
             return True
         if isinstance(reply, dict) and reply.get("ok") is True and "error" not in reply:
             return True
-        logger.warning("Tunnel close rejected for %s", tunnel_id)
+        logger.warning(
+            "Tunnel close rejected for %s", tunnel_id.replace("\r", "").replace("\n", "")
+        )
     except Exception as exc:
-        logger.warning("Unconfirmed tunnel close for %s (%s)", tunnel_id, type(exc).__name__)
+        logger.warning(
+            "Unconfirmed tunnel close for %s (%s)",
+            tunnel_id.replace("\r", "").replace("\n", ""),
+            type(exc).__name__,
+        )
     return False
 
 

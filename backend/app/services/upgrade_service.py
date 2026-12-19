@@ -651,7 +651,7 @@ async def cancel_upgrade(job_id: str) -> bool:
         backup_scheduler.remove_job(f"fw_upgrade_{job_id}")
     except Exception as exc:
         logger.debug("No local timer removed for %s (%s)", job_id, type(exc).__name__)
-    logger.info("Upgrade job %s cancelled", job_id)
+    logger.info("Upgrade job %s cancelled", job_id.replace("\r", "").replace("\n", ""))
     return True
 
 

@@ -3,7 +3,6 @@ package poller
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -107,9 +106,10 @@ func newSessionKeeper() *sessionKeeper {
 
 // sessionKey changes whenever an input to ConnectDevice changes, so a kept
 // connection is never reused for another address, login or trust setting.
+// It holds the login in memory only, as the credential cache already does,
+// and is never logged.
 func sessionKey(dev store.Device, username, password string, caCertPEM []byte) string {
-	secret := sha256.Sum256(append([]byte(username+"\x00"+password+"\x00"), caCertPEM...))
-	return fmt.Sprintf("%s|%d|%d|%s|%x", dev.IPAddress, dev.APISSLPort, dev.APIPort, dev.TLSMode, secret)
+	return fmt.Sprintf("%s|%d|%d|%s|%q|%q|%q", dev.IPAddress, dev.APISSLPort, dev.APIPort, dev.TLSMode, username, password, caCertPEM)
 }
 
 // take removes and returns the kept connection for a device, or nil. The

@@ -211,7 +211,7 @@ func RunCommand(ctx context.Context, ip string, port int, username, password, pr
 	case <-guard.hit:
 		// Stop reading now. Waiting for the command to end would leave the
 		// device in control of how long the connection stays open.
-		session.Close()
+		_ = session.Close()
 		return nil, observedFP, &SSHError{
 			Kind:    ErrOutputTooLarge,
 			Err:     errOutputLimit,

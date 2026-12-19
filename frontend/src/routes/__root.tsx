@@ -17,7 +17,9 @@ function RootComponent() {
   const principal = useAuth(({ user }) =>
     user ? JSON.stringify([user.id, user.tenant_id, user.role]) : 'anonymous',
   )
-  const queryClient = useMemo(createClient, [principal])
+  // A new principal gets a fresh cache; principal is the only input that matters.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const queryClient = useMemo(() => createClient(), [principal])
   return (
     <QueryClientProvider key={principal} client={queryClient}>
       <Outlet />

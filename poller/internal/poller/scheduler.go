@@ -231,9 +231,9 @@ func (s *Scheduler) reconcileDevices(ctx context.Context, wg *sync.WaitGroup) er
 func (s *Scheduler) runDeviceLoop(ctx context.Context, dev store.Device, ds *deviceState) {
 	// Spread the first poll across one interval, with the same offset for a
 	// given device on every replica. Subsequent ticks keep the usual period.
-	h := fnv.New64a()
+	h := fnv.New32a()
 	_, _ = h.Write([]byte(dev.ID))
-	first := time.Duration(h.Sum64()%uint64(s.pollInterval)) + time.Nanosecond
+	first := time.Duration(float64(s.pollInterval)*(float64(h.Sum32())/(1<<32))) + time.Nanosecond
 	ticker := time.NewTicker(first)
 	initial := true
 	defer ticker.Stop()
