@@ -27,6 +27,10 @@ ALLOWED_SCOPES: set[str] = {
     "firmware:write",
 }
 
+# last_used_at is shown to administrators as "last used"; minute resolution is
+# enough, and it keeps a busy key from committing a row write on every request.
+LAST_USED_RESOLUTION_SECONDS = 60
+
 
 def generate_raw_key() -> str:
     """Generate a raw API key with mktp_ prefix + 32 URL-safe random chars."""
@@ -104,7 +108,8 @@ async def validate_api_key(raw_key: str) -> Optional[dict]:
         # the same as the refresh-token path.
         result = await session.execute(
             text("""
-                SELECT k.id, k.tenant_id, k.user_id, k.scopes, k.expires_at, k.revoked_at
+                SELECT k.id, k.tenant_id, k.user_id, k.scopes, k.expires_at, k.revoked_at,
+                       k.last_used_at
                 FROM api_keys k
                 JOIN users u ON u.id = k.user_id
                 WHERE k.key_hash = :key_hash
@@ -122,18 +127,26 @@ async def validate_api_key(raw_key: str) -> Optional[dict]:
             return None
 
         # Check expired
-        if row.expires_at is not None and row.expires_at <= datetime.now(timezone.utc):
+        now = datetime.now(timezone.utc)
+        if row.expires_at is not None and row.expires_at <= now:
             return None
 
-        # Update last_used_at
-        await session.execute(
-            text("""
-                UPDATE api_keys SET last_used_at = now()
-                WHERE id = :key_id
-            """),
-            {"key_id": str(row.id)},
-        )
-        await session.commit()
+        # Refresh last_used_at only when it is stale. The predicate is repeated
+        # in SQL so concurrent requests on one key do not queue on the row lock.
+        if (
+            row.last_used_at is None
+            or (now - row.last_used_at).total_seconds() >= LAST_USED_RESOLUTION_SECONDS
+        ):
+            await session.execute(
+                text("""
+                    UPDATE api_keys SET last_used_at = now()
+                    WHERE id = :key_id
+                      AND (last_used_at IS NULL
+                           OR last_used_at < now() - make_interval(secs => :resolution))
+                """),
+                {"key_id": str(row.id), "resolution": LAST_USED_RESOLUTION_SECONDS},
+            )
+            await session.commit()
 
         return {
             "tenant_id": row.tenant_id,
