@@ -4,7 +4,7 @@ Responsibilities:
 - check_latest_versions(): fetch latest RouterOS versions from download.mikrotik.com
 - download_firmware(): download NPK packages to local PVC cache
 - get_firmware_overview(): return fleet firmware status for a tenant
-- schedule_firmware_checks(): register daily firmware check job with APScheduler
+- schedule_firmware_checks(): register the firmware check job with APScheduler
 
 Version discovery comes from two sources:
 1. Go poller runs /system/package/update per device (rate-limited to once/day)
@@ -423,21 +423,22 @@ async def get_cached_firmware() -> list[dict]:
 
 
 def schedule_firmware_checks() -> None:
-    """Register daily firmware version check with APScheduler.
+    """Keep the 03:00 UTC default and anchor other intervals across restarts."""
+    from datetime import datetime, timezone
 
-    Called from FastAPI lifespan startup to schedule check_latest_versions()
-    at 3am UTC daily.
-    """
-    from apscheduler.triggers.cron import CronTrigger
+    from apscheduler.triggers.interval import IntervalTrigger
     from app.services.backup_scheduler import backup_scheduler
 
+    hours = settings.FIRMWARE_CHECK_INTERVAL_HOURS
     backup_scheduler.add_job(
         check_latest_versions,
-        trigger=CronTrigger(hour=3, minute=0, timezone="UTC"),
+        trigger=IntervalTrigger(
+            hours=hours, start_date=datetime(1970, 1, 1, 3, tzinfo=timezone.utc), timezone="UTC"
+        ),
         id="firmware_version_check",
         name="Check for new RouterOS firmware versions",
         max_instances=1,
         replace_existing=True,
     )
 
-    logger.info("Firmware version check scheduled — daily at 3am UTC")
+    logger.info("Firmware version check scheduled every %d hours", hours)

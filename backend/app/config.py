@@ -140,7 +140,7 @@ class Settings(BaseSettings):
 
     # Firmware cache
     FIRMWARE_CACHE_DIR: str = "/data/firmware-cache"  # PVC mount path
-    FIRMWARE_CHECK_INTERVAL_HOURS: int = 24  # How often to check for new versions
+    FIRMWARE_CHECK_INTERVAL_HOURS: int = Field(default=24, ge=1)
 
     # SMTP settings for transactional email (password reset, etc.)
     GROUP_OFFLINE_NOTIFICATIONS: bool = False

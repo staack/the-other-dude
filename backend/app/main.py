@@ -143,7 +143,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception as exc:
         logger.warning("backup scheduler could not start", error=str(exc))
 
-    # Register daily firmware version check (3am UTC) on the same scheduler.
+    # Register the firmware version check (default 03:00 UTC daily) on the same scheduler.
     try:
         from app.services.firmware_service import schedule_firmware_checks
 
