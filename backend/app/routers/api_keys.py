@@ -13,7 +13,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,6 +26,7 @@ from app.services.api_key_service import (
     list_api_keys,
     revoke_api_key,
 )
+from app.services.audit_service import log_action
 
 router = APIRouter(tags=["api-keys"])
 
@@ -107,6 +108,7 @@ async def list_keys(
 async def create_key(
     tenant_id: uuid.UUID,
     body: ApiKeyCreate,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
     _role: CurrentUser = Depends(require_min_role("tenant_admin")),
@@ -138,6 +140,24 @@ async def create_key(
         expires_at=body.expires_at,
     )
 
+    # A key is a standing credential that outlives the session that minted it.
+    # Record who issued it and what it can do; never the key itself.
+    await log_action(
+        db,
+        tenant_id,
+        current_user.user_id,
+        "api_key_create",
+        resource_type="api_key",
+        resource_id=str(result["id"]),
+        details={
+            "name": result["name"],
+            "key_prefix": result["key_prefix"],
+            "scopes": sorted(result["scopes"]),
+            "expires_at": result["expires_at"].isoformat() if result["expires_at"] else None,
+        },
+        ip_address=request.client.host if request.client else None,
+    )
+
     return {
         "id": str(result["id"]),
         "name": result["name"],
@@ -155,6 +175,7 @@ async def create_key(
 async def revoke_key(
     tenant_id: uuid.UUID,
     key_id: uuid.UUID,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
     _role: CurrentUser = Depends(require_min_role("tenant_admin")),
@@ -168,5 +189,15 @@ async def revoke_key(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="API key not found or already revoked.",
         )
+
+    await log_action(
+        db,
+        tenant_id,
+        current_user.user_id,
+        "api_key_revoke",
+        resource_type="api_key",
+        resource_id=str(key_id),
+        ip_address=request.client.host if request.client else None,
+    )
 
     return {"status": "revoked", "key_id": str(key_id)}
