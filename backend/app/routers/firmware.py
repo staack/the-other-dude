@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db, set_tenant_context
 from app.middleware.rate_limit import limiter
-from app.middleware.rbac import require_scope
+from app.middleware.rbac import require_min_role, require_scope
 from app.middleware.tenant_context import CurrentUser, get_current_user
 from app.services.audit_service import log_action
 
@@ -119,7 +119,7 @@ async def get_firmware_overview(
 @router.patch(
     "/tenants/{tenant_id}/devices/{device_id}/preferred-channel",
     summary="Set preferred firmware channel for a device",
-    dependencies=[require_scope("firmware:write")],
+    dependencies=[Depends(require_min_role("operator")), require_scope("firmware:write")],
 )
 @limiter.limit("20/minute")
 async def set_device_preferred_channel(
@@ -155,7 +155,7 @@ async def set_device_preferred_channel(
 @router.patch(
     "/tenants/{tenant_id}/device-groups/{group_id}/preferred-channel",
     summary="Set preferred firmware channel for a device group",
-    dependencies=[require_scope("firmware:write")],
+    dependencies=[Depends(require_min_role("operator")), require_scope("firmware:write")],
 )
 @limiter.limit("20/minute")
 async def set_group_preferred_channel(
