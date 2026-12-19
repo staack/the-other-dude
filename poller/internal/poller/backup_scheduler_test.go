@@ -19,6 +19,8 @@ import (
 type mockSSHHostKeyUpdater struct {
 	mu          sync.Mutex
 	updatedKeys map[string]string // device_id -> fingerprint
+	mismatches  [][3]string       // device_id, pinned, observed
+	cleared     []string          // device_id
 	err         error
 }
 
@@ -63,6 +65,20 @@ func TestCalculateBackupBackoff(t *testing.T) {
 	assert.Equal(t, 5*time.Minute, calculateBackupBackoff(0))
 }
 
+func (m *mockSSHHostKeyUpdater) RecordSSHHostKeyMismatch(ctx context.Context, deviceID, pinned, observed string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.mismatches = append(m.mismatches, [3]string{deviceID, pinned, observed})
+	return nil
+}
+
+func (m *mockSSHHostKeyUpdater) ClearSSHHostKeyMismatch(ctx context.Context, deviceID, pinned string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.cleared = append(m.cleared, deviceID)
+	return nil
+}
+
 func TestShouldRetry_AuthFailedBlocks(t *testing.T) {
 	state := &backupDeviceState{
 		lastErrorKind: device.ErrAuthFailed,
@@ -70,11 +86,14 @@ func TestShouldRetry_AuthFailedBlocks(t *testing.T) {
 	assert.False(t, shouldRetry(state), "auth failure should block retry")
 }
 
-func TestShouldRetry_HostKeyMismatchBlocks(t *testing.T) {
+// A host key is checked before authentication, so retrying a mismatch sends
+// the device nothing. It is retried on the backoff schedule and recovers by
+// itself when the pinned key returns.
+func TestShouldRetry_HostKeyMismatchIsRetriedAfterBackoff(t *testing.T) {
 	state := &backupDeviceState{
 		lastErrorKind: device.ErrHostKeyMismatch,
 	}
-	assert.False(t, shouldRetry(state), "host key mismatch should block retry")
+	assert.True(t, shouldRetry(state), "host key mismatch must not block for good")
 }
 
 func TestShouldRetry_TransientErrorAllows(t *testing.T) {
@@ -281,34 +300,39 @@ func TestBackupScheduler_SkipsReclassifiedDeviceBeforeRedis(t *testing.T) {
 	assert.Equal(t, "skipped_unsupported", state.lastStatus)
 }
 
-// A host key mismatch blocks scheduled backups for good. Accepting the new
-// host key clears the pin on the device row, and that has to release the
-// block; before, only a poller restart did.
-func TestBackupScheduler_ClearedHostKeyPinResumesBackups(t *testing.T) {
+// A refused host key puts the device in backoff. Accepting the new key
+// replaces the pin on the device row, and that has to end the backoff: the
+// operator who just accepted should not wait up to an hour for a backup.
+func TestBackupScheduler_ChangedHostKeyPinResumesBackups(t *testing.T) {
 	pinned := "SHA256:old"
 	getter := fakeDeviceGetter{dev: store.Device{ID: "router", DeviceType: "routeros", SSHHostKeyFingerprint: &pinned}}
 	bs := &BackupScheduler{devices: getter}
 	state := &backupDeviceState{
 		lastErrorKind:       device.ErrHostKeyMismatch,
+		refusedPin:          pinned,
 		consecutiveFailures: 3,
 		backoffUntil:        time.Now().Add(time.Hour),
 	}
 	ctx := context.Background()
 
-	// The pin is still there: nobody accepted anything, stay blocked.
+	// The pin is still the refused one: nobody accepted anything, stay in backoff.
 	bs.refreshDevice(ctx, getter.dev, state)
-	assert.False(t, shouldRetry(state))
+	assert.Equal(t, device.ErrHostKeyMismatch, state.lastErrorKind)
+	assert.False(t, state.backoffUntil.IsZero())
+	assert.Equal(t, 3, state.consecutiveFailures)
 
-	// An operator cleared the pin.
-	getter.dev.SSHHostKeyFingerprint = nil
+	// An operator accepted the new key: the row now pins it.
+	accepted := "SHA256:new"
+	getter.dev.SSHHostKeyFingerprint = &accepted
 	bs.devices = getter
 	dev := bs.refreshDevice(ctx, getter.dev, state)
-	assert.Nil(t, dev.SSHHostKeyFingerprint)
-	assert.True(t, shouldRetry(state))
+	require.NotNil(t, dev.SSHHostKeyFingerprint)
+	assert.Equal(t, accepted, *dev.SSHHostKeyFingerprint)
+	assert.Empty(t, string(state.lastErrorKind))
 	assert.Zero(t, state.consecutiveFailures)
 	assert.True(t, state.backoffUntil.IsZero())
 
-	// An authentication failure is not released by a cleared pin.
+	// An authentication failure is not released by a changed pin.
 	state.lastErrorKind = device.ErrAuthFailed
 	bs.refreshDevice(ctx, getter.dev, state)
 	assert.False(t, shouldRetry(state))

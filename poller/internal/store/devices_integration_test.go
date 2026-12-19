@@ -3,6 +3,9 @@ package store_test
 import (
 	"context"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -189,6 +192,75 @@ func TestDeviceStore_UpdateSSHHostKey_PinsOnce_Integration(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, dev.SSHHostKeyFingerprint)
 	assert.Equal(t, "SHA256:first", *dev.SSHHostKeyFingerprint)
+}
+
+// A refused host key is recorded next to the pin it was refused against, and
+// nowhere else: a refusal about a pin that has since been replaced is dropped,
+// and the record goes away when the pinned key is seen again.
+func TestDeviceStore_SSHHostKeyMismatch_Integration(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	connStr, cleanup := testutil.SetupPostgres(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	id := testutil.InsertTestDevice(t, connStr, store.Device{
+		TenantID:             "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+		IPAddress:            "192.168.1.52",
+		APIPort:              8728,
+		APISSLPort:           8729,
+		EncryptedCredentials: []byte("dummy"),
+	})
+	ds, err := store.NewDeviceStore(ctx, connStr)
+	require.NoError(t, err)
+	defer ds.Close()
+
+	pool, err := pgxpool.New(ctx, connStr)
+	require.NoError(t, err)
+	defer pool.Close()
+	observed := func() (fp *string, changed bool) {
+		var at *time.Time
+		require.NoError(t, pool.QueryRow(ctx,
+			`SELECT ssh_host_key_observed_fingerprint, ssh_host_key_changed_at FROM devices WHERE id = $1`, id,
+		).Scan(&fp, &at))
+		return fp, at != nil
+	}
+
+	// No pin: there is nothing a key could differ from.
+	require.NoError(t, ds.RecordSSHHostKeyMismatch(ctx, id, "SHA256:first", "SHA256:other"))
+	fp, changed := observed()
+	assert.Nil(t, fp)
+	assert.False(t, changed)
+
+	require.NoError(t, ds.UpdateSSHHostKey(ctx, id, "SHA256:first"))
+
+	// Refused against a pin that is not the stored one: dropped.
+	require.NoError(t, ds.RecordSSHHostKeyMismatch(ctx, id, "SHA256:stale", "SHA256:other"))
+	fp, _ = observed()
+	assert.Nil(t, fp)
+
+	require.NoError(t, ds.RecordSSHHostKeyMismatch(ctx, id, "SHA256:first", "SHA256:other"))
+	fp, changed = observed()
+	require.NotNil(t, fp)
+	assert.Equal(t, "SHA256:other", *fp)
+	assert.True(t, changed)
+
+	// The pin itself is untouched by a recorded mismatch.
+	dev, err := ds.GetDevice(ctx, id)
+	require.NoError(t, err)
+	require.NotNil(t, dev.SSHHostKeyFingerprint)
+	assert.Equal(t, "SHA256:first", *dev.SSHHostKeyFingerprint)
+
+	// Clearing for another pin does nothing; for the stored pin it clears.
+	require.NoError(t, ds.ClearSSHHostKeyMismatch(ctx, id, "SHA256:stale"))
+	fp, _ = observed()
+	require.NotNil(t, fp)
+	require.NoError(t, ds.ClearSSHHostKeyMismatch(ctx, id, "SHA256:first"))
+	fp, changed = observed()
+	assert.Nil(t, fp)
+	assert.False(t, changed)
 }
 
 // The RouterOS API certificate pin follows the same rule: recorded on first

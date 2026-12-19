@@ -279,16 +279,26 @@ func (s *Server) handleSSH(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err != nil {
+		// A refused host key is recorded next to the pin for the operator
+		// to compare. Nothing was sent to it.
+		_ = device.SettleHostKey(r.Context(), s.deviceStore, dev.ID, knownFingerprint, observedFP, err)
 		slog.Error("ssh: dial failed", "device_id", payload.DeviceID, "addr", sshAddr, "err", err)
+		if _, _, changed := device.HostKeyMismatchOf(err); changed {
+			ws.Close(websocket.StatusInternalError, "ssh host key changed")
+			return
+		}
 		ws.Close(websocket.StatusInternalError, "ssh connection failed")
 		return
 	}
 
-	// TOFU: pin the host key on first connect.
-	if knownFingerprint == "" && observedFP != "" {
-		if updateErr := s.deviceStore.UpdateSSHHostKey(r.Context(), dev.ID, observedFP); updateErr != nil {
-			slog.Warn("ssh: failed to store SSH host key", "device_id", dev.ID, "err", updateErr)
-		}
+	// TOFU: pin the host key on first connect. If it cannot be pinned (a
+	// different key was pinned meanwhile, or the write failed) the terminal
+	// is not opened over a key nothing vouches for.
+	if pinErr := device.SettleHostKey(r.Context(), s.deviceStore, dev.ID, knownFingerprint, observedFP, nil); pinErr != nil {
+		slog.Warn("ssh: failed to store SSH host key", "device_id", dev.ID, "err", pinErr)
+		sshClient.Close()
+		ws.Close(websocket.StatusInternalError, "ssh host key could not be pinned")
+		return
 	}
 
 	sshSess, err := sshClient.NewSession()

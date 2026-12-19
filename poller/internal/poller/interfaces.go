@@ -21,7 +21,10 @@ type DeviceGetter interface {
 }
 
 // SSHHostKeyUpdater is the subset of store.DeviceStore used by the BackupScheduler
-// to persist TOFU SSH host key fingerprints after first successful connection.
+// to persist TOFU SSH host key fingerprints after first successful connection,
+// and to record a refused host key for the operator to compare.
 type SSHHostKeyUpdater interface {
 	UpdateSSHHostKey(ctx context.Context, deviceID string, fingerprint string) error
+	RecordSSHHostKeyMismatch(ctx context.Context, deviceID, pinned, observed string) error
+	ClearSSHHostKeyMismatch(ctx context.Context, deviceID, pinned string) error
 }

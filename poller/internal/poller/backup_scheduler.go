@@ -25,12 +25,13 @@ type backupDeviceState struct {
 	cancel              context.CancelFunc
 	lastAttemptAt       time.Time
 	lastSuccessAt       time.Time
-	lastStatus          string // success, error, skipped_offline, skipped_unsupported, auth_blocked, hostkey_blocked
+	lastStatus          string // success, error, skipped_offline, skipped_unsupported, auth_blocked, hostkey_blocked (in backoff)
 	lastError           string
 	consecutiveFailures int
 	backoffUntil        time.Time
 	lastErrorKind       device.SSHErrorKind // tracks whether error is auth/hostkey (blocks retry)
 	pinnedFingerprint   string              // pin this loop wrote; survives a failed row refresh
+	refusedPin          string              // pin a host key mismatch was refused against
 }
 
 // BackupScheduler manages periodic SSH config collection from RouterOS devices.
@@ -229,14 +230,15 @@ func (bs *BackupScheduler) refreshDevice(ctx context.Context, dev store.Device, 
 				if fresh.SSHHostKeyFingerprint != nil {
 					state.pinnedFingerprint = *fresh.SSHHostKeyFingerprint
 				}
-				// A host key mismatch stops retries until someone acts. An
-				// operator accepting the new host key clears the pin, and
-				// that is the act: let the next tick connect and pin again.
-				if state.pinnedFingerprint == "" && state.lastErrorKind == device.ErrHostKeyMismatch {
-					slog.Info("SSH host key pin was cleared; resuming backups", "device_id", dev.ID)
+				// A refused host key puts the device in backoff. If the pin
+				// has changed since (an operator accepted the new key), do
+				// not sit out the backoff: connect on the next tick.
+				if state.lastErrorKind == device.ErrHostKeyMismatch && state.pinnedFingerprint != state.refusedPin {
+					slog.Info("SSH host key pin changed; resuming backups", "device_id", dev.ID)
 					state.lastErrorKind = ""
 					state.consecutiveFailures = 0
 					state.backoffUntil = time.Time{}
+					state.refusedPin = ""
 				}
 			}
 			return fresh
@@ -286,12 +288,6 @@ func (bs *BackupScheduler) executeBackupTick(ctx context.Context, dev store.Devi
 			)
 			state.lastStatus = "auth_blocked"
 			observability.ConfigBackupTotal.WithLabelValues("skipped_auth_blocked").Inc()
-		case device.ErrHostKeyMismatch:
-			slog.Warn("backup skipped: host key mismatch blocks retry -- reset host key",
-				"device_id", dev.ID,
-			)
-			state.lastStatus = "hostkey_blocked"
-			observability.ConfigBackupTotal.WithLabelValues("skipped_hostkey_blocked").Inc()
 		}
 		return
 	}
@@ -352,11 +348,28 @@ func (bs *BackupScheduler) executeBackupTick(ctx context.Context, dev store.Devi
 		if errors.As(err, &sshErr) {
 			state.lastErrorKind = sshErr.Kind
 			switch sshErr.Kind {
-			case device.ErrAuthFailed, device.ErrHostKeyMismatch:
+			case device.ErrAuthFailed:
 				// Block retries -- no backoff timer, shouldRetry will gate
 				slog.Warn("backup blocked for device",
 					"device_id", dev.ID,
 					"reason", string(sshErr.Kind),
+				)
+			case device.ErrHostKeyMismatch:
+				// The key is checked before authentication, so a retry
+				// sends the device nothing. Back off like any other
+				// failure: backups resume by themselves if the pinned key
+				// returns, and at once when an operator accepts the new
+				// one (refreshDevice sees the pin change).
+				state.refusedPin = ""
+				if dev.SSHHostKeyFingerprint != nil {
+					state.refusedPin = *dev.SSHHostKeyFingerprint
+				}
+				state.lastStatus = "hostkey_blocked"
+				backoff := calculateBackupBackoff(state.consecutiveFailures)
+				state.backoffUntil = time.Now().Add(backoff)
+				slog.Warn("backup refused: SSH host key changed -- compare and accept it on the device page",
+					"device_id", dev.ID,
+					"retry_in", backoff,
 				)
 			default:
 				// Transient error -- apply exponential backoff
@@ -447,6 +460,9 @@ func (bs *BackupScheduler) collectAndPublish(ctx context.Context, dev store.Devi
 		"/export show-sensitive",
 	)
 	if err != nil {
+		// A refused host key is recorded next to the pin, so the operator
+		// can compare it and accept exactly that key.
+		_ = device.SettleHostKey(ctx, bs.hostKeyStore, dev.ID, knownFingerprint, observedFP, err)
 		return "", err
 	}
 
@@ -454,18 +470,12 @@ func (bs *BackupScheduler) collectAndPublish(ctx context.Context, dev store.Devi
 	// replace a pin another connection established in the meantime; treat
 	// that like a host-key mismatch rather than publishing a backup taken
 	// over an unverified key.
-	if knownFingerprint == "" && observedFP != "" {
-		if updateErr := bs.hostKeyStore.UpdateSSHHostKey(ctx, dev.ID, observedFP); updateErr != nil {
-			slog.Warn("failed to store SSH host key", "device_id", dev.ID, "error", updateErr)
-			return "", pinWriteError(dev.ID, updateErr)
-		}
-		if state != nil {
-			state.pinnedFingerprint = observedFP
-		}
-		slog.Info("stored TOFU SSH host key",
-			"device_id", dev.ID,
-			"fingerprint", observedFP,
-		)
+	if updateErr := device.SettleHostKey(ctx, bs.hostKeyStore, dev.ID, knownFingerprint, observedFP, nil); updateErr != nil {
+		slog.Warn("failed to store SSH host key", "device_id", dev.ID, "error", updateErr)
+		return "", pinWriteError(dev.ID, updateErr)
+	}
+	if knownFingerprint == "" && observedFP != "" && state != nil {
+		state.pinnedFingerprint = observedFP
 	}
 
 	// Validate output: non-empty and looks like RouterOS config.
@@ -526,14 +536,11 @@ func isDeviceOnline(ctx context.Context, rc *redis.Client, deviceID string) bool
 	return val == "online"
 }
 
-// shouldRetry returns false if the last error kind blocks retries (auth failure, host key mismatch).
+// shouldRetry returns false if the last error kind blocks retries. Only an
+// authentication failure does: repeating it can lock the account out on the
+// device. A host key mismatch is retried on the backoff schedule.
 func shouldRetry(state *backupDeviceState) bool {
-	switch state.lastErrorKind {
-	case device.ErrAuthFailed, device.ErrHostKeyMismatch:
-		return false
-	default:
-		return true
-	}
+	return state.lastErrorKind != device.ErrAuthFailed
 }
 
 // randomJitter returns a random duration between minSeconds and maxSeconds.

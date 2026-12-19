@@ -223,8 +223,8 @@ var ErrHostKeyConflict = errors.New("SSH host key already pinned to a different 
 // A pin is written once: the update only applies when no fingerprint is
 // stored yet (NULL or empty, both of which the SSH callback treats as
 // unpinned) or the stored one matches (re-verification).  A different key
-// never replaces an existing pin here; clearing a pin is an explicit
-// operator action.
+// never replaces an existing pin here; replacing a pin is an explicit
+// operator action (the API's accept-identity endpoint).
 func (s *DeviceStore) UpdateSSHHostKey(ctx context.Context, deviceID string, fingerprint string) error {
 	const query = `UPDATE devices
 		SET ssh_host_key_fingerprint = $1,
@@ -238,6 +238,46 @@ func (s *DeviceStore) UpdateSSHHostKey(ctx context.Context, deviceID string, fin
 	}
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("%w: device %s", ErrHostKeyConflict, deviceID)
+	}
+	return nil
+}
+
+// RecordSSHHostKeyMismatch stores the host key a device presented instead of
+// its pinned one, so an operator can compare it and accept exactly that key.
+//
+// It only applies while the stored pin is still the one the connection
+// compared against: a refusal that arrives after the pin was replaced says
+// nothing about the new pin. The time is kept while the same key keeps being
+// presented, and reset when a different one appears.
+func (s *DeviceStore) RecordSSHHostKeyMismatch(ctx context.Context, deviceID, pinned, observed string) error {
+	const query = `UPDATE devices
+		SET ssh_host_key_changed_at = CASE
+		        WHEN ssh_host_key_observed_fingerprint = $3::text
+		            THEN COALESCE(ssh_host_key_changed_at, NOW())
+		        ELSE NOW() END,
+		    ssh_host_key_observed_fingerprint = $3::text
+		WHERE id = $1
+		  AND ssh_host_key_fingerprint = $2::text
+		  AND $3::text <> $2::text`
+	if _, err := s.pool.Exec(ctx, query, deviceID, pinned, observed); err != nil {
+		return fmt.Errorf("recording SSH host key mismatch for device %s: %w", deviceID, err)
+	}
+	return nil
+}
+
+// ClearSSHHostKeyMismatch forgets a recorded mismatch after the device has
+// presented its pinned key again. It writes nothing when none is recorded,
+// which is the usual case.
+func (s *DeviceStore) ClearSSHHostKeyMismatch(ctx context.Context, deviceID, pinned string) error {
+	const query = `UPDATE devices
+		SET ssh_host_key_observed_fingerprint = NULL,
+		    ssh_host_key_changed_at = NULL,
+		    ssh_host_key_last_verified = NOW()
+		WHERE id = $1
+		  AND ssh_host_key_fingerprint = $2::text
+		  AND ssh_host_key_changed_at IS NOT NULL`
+	if _, err := s.pool.Exec(ctx, query, deviceID, pinned); err != nil {
+		return fmt.Errorf("clearing SSH host key mismatch for device %s: %w", deviceID, err)
 	}
 	return nil
 }

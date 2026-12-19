@@ -124,13 +124,10 @@ func (r *CertDeployResponder) handleRequest(msg *nats.Msg) {
 		creds.Username, creds.Password, creds.PrivateKey,
 		knownFingerprint, 30*time.Second,
 	)
-	if err == nil && knownFingerprint == "" && observedFP != "" {
-		// TOFU: pin the host key on first connect.
-		if updateErr := r.store.UpdateSSHHostKey(ctx, dev.ID, observedFP); updateErr != nil {
-			slog.Warn("failed to store SSH host key", "device_id", dev.ID, "error", updateErr)
-		}
-	}
 	if err != nil {
+		// A refused host key is recorded next to the pin for the operator
+		// to compare. Nothing was sent to it.
+		_ = device.SettleHostKey(ctx, r.store, dev.ID, knownFingerprint, observedFP, err)
 		slog.Warn("SSH connection failed for cert deploy",
 			"device_id", deviceID,
 			"ip", dev.IPAddress,
@@ -138,6 +135,14 @@ func (r *CertDeployResponder) handleRequest(msg *nats.Msg) {
 			"error", err,
 		)
 		r.respondError(msg, fmt.Sprintf("SSH connection failed: %s", err))
+		return
+	}
+	// TOFU: pin the host key on first connect. A key that cannot be pinned
+	// is not given a certificate and private key to import.
+	if pinErr := device.SettleHostKey(ctx, r.store, dev.ID, knownFingerprint, observedFP, nil); pinErr != nil {
+		slog.Warn("failed to store SSH host key", "device_id", dev.ID, "error", pinErr)
+		sshClient.Close()
+		r.respondError(msg, fmt.Sprintf("SSH host key could not be pinned: %s", pinErr))
 		return
 	}
 	defer sshClient.Close()

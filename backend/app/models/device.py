@@ -145,13 +145,22 @@ class Device(Base):
         foreign_keys=[credential_profile_id],
     )
 
-    # Device identity pinned on first use by the poller.
-    # SSH host key (migration 028), "SHA256:<base64>".
+    # Device identity pinned on first use.
+    # SSH host key (migration 028), "SHA256:<base64>". The one trust store for
+    # every SSH connection to the device, from the poller and from the API
+    # (app/services/device_ssh.py).
     ssh_host_key_fingerprint: Mapped[str | None] = mapped_column(Text, nullable=True)
     ssh_host_key_first_seen: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     ssh_host_key_last_verified: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Set while the device presents an SSH host key other than the pinned one
+    # (migration 051). Every SSH connection to it is refused before
+    # authentication until an operator accepts that key.
+    ssh_host_key_observed_fingerprint: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ssh_host_key_changed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     # RouterOS API certificate in "auto" TLS mode (migration 050): SHA-256 of

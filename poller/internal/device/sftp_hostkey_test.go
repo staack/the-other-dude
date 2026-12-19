@@ -1,6 +1,7 @@
 package device
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
@@ -105,4 +106,101 @@ func TestNewSSHClient_RejectsMismatchedHostKey(t *testing.T) {
 	var sshErr *SSHError
 	require.True(t, errors.As(err, &sshErr), "expected a classified SSHError, got %T", err)
 	assert.Equal(t, ErrHostKeyMismatch, sshErr.Kind)
+}
+
+// fakeHostKeyStore records what SettleHostKey asks of the store.
+type fakeHostKeyStore struct {
+	pinned    []string
+	recorded  [][2]string
+	cleared   []string
+	updateErr error
+}
+
+func (f *fakeHostKeyStore) UpdateSSHHostKey(_ context.Context, _ string, fp string) error {
+	if f.updateErr != nil {
+		return f.updateErr
+	}
+	f.pinned = append(f.pinned, fp)
+	return nil
+}
+
+func (f *fakeHostKeyStore) RecordSSHHostKeyMismatch(_ context.Context, _, pinned, observed string) error {
+	f.recorded = append(f.recorded, [2]string{pinned, observed})
+	return nil
+}
+
+func (f *fakeHostKeyStore) ClearSSHHostKeyMismatch(_ context.Context, _, pinned string) error {
+	f.cleared = append(f.cleared, pinned)
+	return nil
+}
+
+// The refusal carries the key the device presented, through the wrapping the
+// SSH library adds, so it can be recorded for the operator to accept.
+func TestHostKeyMismatch_CarriesThePresentedKey(t *testing.T) {
+	const pin = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	addr, serverFP := startTestSSHServer(t)
+	host, port := splitHostPort(t, addr)
+
+	_, observedFP, err := NewSSHClient(host, port, "u", "p", "", pin, 5*time.Second)
+	require.Error(t, err)
+	assert.Equal(t, serverFP, observedFP)
+	pinned, observed, ok := HostKeyMismatchOf(err)
+	require.True(t, ok)
+	assert.Equal(t, pin, pinned)
+	assert.Equal(t, serverFP, observed)
+
+	// RunCommand wraps the error once more; the fingerprints must survive.
+	_, _, err = RunCommand(context.Background(), host, port, "u", "p", "", 5*time.Second, pin, "/export")
+	require.Error(t, err)
+	pinned, observed, ok = HostKeyMismatchOf(err)
+	require.True(t, ok, "RunCommand lost the refused key: %v", err)
+	assert.Equal(t, pin, pinned)
+	assert.Equal(t, serverFP, observed)
+
+	_, _, ok = HostKeyMismatchOf(errors.New("dial tcp: connection refused"))
+	assert.False(t, ok)
+	_, _, ok = HostKeyMismatchOf(nil)
+	assert.False(t, ok)
+}
+
+func TestSettleHostKey_RecordsARefusedKeyAndPinsNothing(t *testing.T) {
+	const pin = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	addr, serverFP := startTestSSHServer(t)
+	host, port := splitHostPort(t, addr)
+	_, observedFP, err := NewSSHClient(host, port, "u", "p", "", pin, 5*time.Second)
+	require.Error(t, err)
+
+	hs := &fakeHostKeyStore{}
+	require.NoError(t, SettleHostKey(context.Background(), hs, "dev", pin, observedFP, err))
+	assert.Equal(t, [][2]string{{pin, serverFP}}, hs.recorded)
+	assert.Empty(t, hs.pinned, "a refused key must never be pinned by the poller")
+	assert.Empty(t, hs.cleared)
+}
+
+func TestSettleHostKey_OtherFailuresRecordNothing(t *testing.T) {
+	hs := &fakeHostKeyStore{}
+	require.NoError(t, SettleHostKey(context.Background(), hs, "dev", "SHA256:pin", "SHA256:pin",
+		&SSHError{Kind: ErrAuthFailed, Message: "auth"}))
+	assert.Empty(t, hs.recorded)
+	assert.Empty(t, hs.pinned)
+	assert.Empty(t, hs.cleared)
+}
+
+func TestSettleHostKey_FirstConnectPins(t *testing.T) {
+	hs := &fakeHostKeyStore{}
+	require.NoError(t, SettleHostKey(context.Background(), hs, "dev", "", "SHA256:seen", nil))
+	assert.Equal(t, []string{"SHA256:seen"}, hs.pinned)
+	assert.Empty(t, hs.cleared)
+
+	// A pin that cannot be stored is the caller's reason to drop the connection.
+	hs = &fakeHostKeyStore{updateErr: errors.New("another key is pinned")}
+	require.Error(t, SettleHostKey(context.Background(), hs, "dev", "", "SHA256:seen", nil))
+}
+
+func TestSettleHostKey_PinnedKeySeenAgainClearsTheRecord(t *testing.T) {
+	hs := &fakeHostKeyStore{}
+	require.NoError(t, SettleHostKey(context.Background(), hs, "dev", "SHA256:pin", "SHA256:pin", nil))
+	assert.Equal(t, []string{"SHA256:pin"}, hs.cleared)
+	assert.Empty(t, hs.pinned)
+	assert.Empty(t, hs.recorded)
 }

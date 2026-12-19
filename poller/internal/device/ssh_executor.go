@@ -40,6 +40,11 @@ type SSHError struct {
 	Kind    SSHErrorKind
 	Err     error
 	Message string
+	// Set by the host key check on ErrHostKeyMismatch: the pinned fingerprint
+	// and the one the device presented instead. The presented one is what an
+	// operator compares and accepts, so it has to survive the refusal.
+	PinnedFingerprint   string
+	ObservedFingerprint string
 }
 
 // Error implements the error interface.
@@ -284,9 +289,11 @@ func tofuHostKeyCallback(knownFingerprint string) (ssh.HostKeyCallback, chan str
 
 		if fp != knownFingerprint {
 			return &SSHError{
-				Kind:    ErrHostKeyMismatch,
-				Err:     fmt.Errorf("expected %s, got %s", knownFingerprint, fp),
-				Message: fmt.Sprintf("host key mismatch for %s", hostname),
+				Kind:                ErrHostKeyMismatch,
+				Err:                 fmt.Errorf("expected %s, got %s", knownFingerprint, fp),
+				Message:             fmt.Sprintf("host key mismatch for %s", hostname),
+				PinnedFingerprint:   knownFingerprint,
+				ObservedFingerprint: fp,
 			}
 		}
 
@@ -294,6 +301,19 @@ func tofuHostKeyCallback(knownFingerprint string) (ssh.HostKeyCallback, chan str
 	}
 
 	return cb, fpCh
+}
+
+// HostKeyMismatchOf reports whether err is a refused host key, and if so which
+// fingerprint was pinned and which one the device presented. It looks through
+// the wrapping the SSH library and RunCommand add around the callback's error.
+func HostKeyMismatchOf(err error) (pinned, observed string, ok bool) {
+	for err != nil {
+		if e, isSSH := err.(*SSHError); isSSH && e.Kind == ErrHostKeyMismatch && e.ObservedFingerprint != "" {
+			return e.PinnedFingerprint, e.ObservedFingerprint, true
+		}
+		err = errors.Unwrap(err)
+	}
+	return "", "", false
 }
 
 // computeFingerprint computes the SSH host key fingerprint in the same format as ssh-keygen:
