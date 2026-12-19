@@ -146,6 +146,8 @@ async def update_vpn_config(
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    # _commit_and_sync ended the transaction that carried the RLS context.
+    await set_tenant_context(db, str(tenant_id))
     peers = await vpn_service.get_peers(db, tenant_id)
     resp = VpnConfigResponse.model_validate(config)
     resp.peer_count = len(peers)
@@ -216,7 +218,8 @@ async def add_peer(
             raise HTTPException(status_code=422, detail=msg)
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=msg)
 
-    # Enrich with device info
+    # add_peer committed before regenerating the gateway configuration.
+    await set_tenant_context(db, str(tenant_id))
     result = await db.execute(select(Device).where(Device.id == peer.device_id))
     device = result.scalar_one_or_none()
 
