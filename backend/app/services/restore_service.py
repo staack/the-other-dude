@@ -55,6 +55,7 @@ from app.services.safe_mode import (
     SafeModeImportError,
     SafeModeOverflowRisk,
     SafeModeSession,
+    check_reachability as _check_reachability,
 )
 
 logger = logging.getLogger(__name__)
@@ -430,42 +431,6 @@ async def restore_config(
         "message": "Config restored successfully",
         "pre_backup_sha": pre_backup_sha,
     }
-
-
-async def _check_reachability(ip: str, username: str, password: str, ssh_port: int = 22) -> bool:
-    """Check if a RouterOS device is reachable via SSH.
-
-    Attempts to connect and run a simple command (/system identity print).
-    Returns True if successful, False if the connection fails or times out.
-
-    Uses asyncssh (not the poller's binary API) to avoid a circular import.
-    A 30-second timeout is used — if the device doesn't respond within that
-    window, it's considered unreachable and the safe-mode session is dropped,
-    which makes RouterOS revert the push.
-
-    Args:
-        ip:       Device IP address.
-        username: SSH username.
-        password: SSH password.
-
-    Returns:
-        True if reachable, False if unreachable.
-    """
-    try:
-        async with asyncssh.connect(
-            ip,
-            port=ssh_port,
-            username=username,
-            password=password,
-            known_hosts=settings.SSH_KNOWN_HOSTS,
-            connect_timeout=30,
-        ) as conn:
-            result = await conn.run("/system identity print", check=True)
-            logger.debug("Reachability check OK for %s: %r", ip, result.stdout[:50])
-            return True
-    except Exception as exc:
-        logger.info("Device %s unreachable after push: %s", ip, type(exc).__name__)
-        return False
 
 
 async def _update_push_op_status(

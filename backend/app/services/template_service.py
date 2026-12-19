@@ -25,7 +25,11 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import AdminAsyncSessionLocal
-from app.services.safe_mode import SAFE_MODE_USERNAME_SUFFIX, SafeModeSession
+from app.services.safe_mode import (
+    SAFE_MODE_USERNAME_SUFFIX,
+    SafeModeSession,
+    check_reachability as _check_reachability,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -329,7 +333,8 @@ async def _run_single_push(job_id: str) -> None:
                 SELECT j.id, j.device_id, j.tenant_id, j.rendered_content,
                        d.ip_address, d.hostname, d.encrypted_credentials,
                        d.encrypted_credentials_transit,
-                       cp.encrypted_credentials, cp.encrypted_credentials_transit
+                       cp.encrypted_credentials, cp.encrypted_credentials_transit,
+                       COALESCE(d.ssh_port, 22)
                 FROM template_push_jobs j
                 JOIN devices d ON d.id = j.device_id
                 LEFT JOIN credential_profiles cp
@@ -355,6 +360,7 @@ async def _run_single_push(job_id: str) -> None:
         encrypted_credentials_transit,
         profile_credentials,
         profile_credentials_transit,
+        ssh_port,
     ) = row
 
     device_id = str(device_id)
@@ -428,7 +434,7 @@ async def _run_single_push(job_id: str) -> None:
     try:
         async with asyncssh.connect(
             ip_address,
-            port=22,
+            port=ssh_port,
             username=ssh_username,
             password=ssh_password,
             known_hosts=settings.SSH_KNOWN_HOSTS,
@@ -455,7 +461,7 @@ async def _run_single_push(job_id: str) -> None:
             #     See app/services/safe_mode.py.
             safe_conn = await asyncssh.connect(
                 ip_address,
-                port=22,
+                port=ssh_port,
                 username=ssh_username + SAFE_MODE_USERNAME_SUFFIX,
                 password=ssh_password,
                 known_hosts=settings.SSH_KNOWN_HOSTS,
@@ -475,7 +481,9 @@ async def _run_single_push(job_id: str) -> None:
                     _SETTLE_SECONDS,
                 )
                 await asyncio.sleep(_SETTLE_SECONDS)
-                reachable = await _check_reachability(ip_address, ssh_username, ssh_password)
+                reachable = await _check_reachability(
+                    ip_address, ssh_username, ssh_password, ssh_port
+                )
                 if reachable:
                     await session.commit()
                     committed = True
@@ -517,7 +525,7 @@ async def _run_single_push(job_id: str) -> None:
         try:
             async with asyncssh.connect(
                 ip_address,
-                port=22,
+                port=ssh_port,
                 username=ssh_username,
                 password=ssh_password,
                 known_hosts=settings.SSH_KNOWN_HOSTS,
@@ -559,25 +567,6 @@ async def _run_single_push(job_id: str) -> None:
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
-
-
-async def _check_reachability(ip: str, username: str, password: str) -> bool:
-    """Check if a RouterOS device is reachable via SSH."""
-    try:
-        async with asyncssh.connect(
-            ip,
-            port=22,
-            username=username,
-            password=password,
-            known_hosts=settings.SSH_KNOWN_HOSTS,
-            connect_timeout=30,
-        ) as conn:
-            result = await conn.run("/system identity print", check=True)
-            logger.debug("Reachability check OK for %s: %r", ip, result.stdout[:50])
-            return True
-    except Exception as exc:
-        logger.info("Device %s unreachable after push: %s", ip, type(exc).__name__)
-        return False
 
 
 async def _update_job(job_id: str, **kwargs) -> None:

@@ -55,6 +55,9 @@ async def test_committed_template_push_is_recorded_for_rollback():
         "test-router",  # hostname
         b"legacy-blob",  # encrypted_credentials
         None,  # encrypted_credentials_transit
+        None,  # credential profile encrypted_credentials
+        None,  # credential profile encrypted_credentials_transit
+        22,  # ssh_port
     )
     result = MagicMock()
     result.fetchone.return_value = row

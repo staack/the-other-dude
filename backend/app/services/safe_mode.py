@@ -55,6 +55,8 @@ import logging
 
 import asyncssh
 
+from app.config import settings
+
 logger = logging.getLogger(__name__)
 
 # Ctrl-X — toggles RouterOS safe mode on an interactive terminal.
@@ -83,6 +85,24 @@ SAFE_MODE_USERNAME_SUFFIX = "+ct"
 _ACTION_VERBS = frozenset(
     {"add", "set", "remove", "unset", "move", "enable", "disable", "reset", "import"}
 )
+
+
+async def check_reachability(ip: str, username: str, password: str, ssh_port: int) -> bool:
+    """Verify the configured endpoint on a fresh connection before releasing safe mode."""
+    try:
+        async with asyncssh.connect(
+            ip,
+            port=ssh_port,
+            username=username,
+            password=password,
+            known_hosts=settings.SSH_KNOWN_HOSTS,
+            connect_timeout=30,
+        ) as conn:
+            await conn.run("/system identity print", check=True)
+            return True
+    except Exception as exc:
+        logger.info("Device %s unreachable after push: %s", ip, type(exc).__name__)
+        return False
 
 
 class SafeModeError(Exception):
