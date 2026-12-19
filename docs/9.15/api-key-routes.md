@@ -51,6 +51,7 @@ Use the [agent access guide](../API.md#ai-agent-access) before issuing a key. On
 ## config:write
 
 - `DELETE /api/tenants/{tenant_id}/templates/{template_id}`
+- `GET /api/tenants/{tenant_id}/devices/{device_id}/config/restore-jobs/{job_id}`
 - `POST /api/tenants/{tenant_id}/devices/{device_id}/config-editor/add`
 - `POST /api/tenants/{tenant_id}/devices/{device_id}/config-editor/execute`
 - `POST /api/tenants/{tenant_id}/devices/{device_id}/config-editor/remove`
@@ -59,6 +60,7 @@ Use the [agent access guide](../API.md#ai-agent-access) before issuing a key. On
 - `POST /api/tenants/{tenant_id}/devices/{device_id}/config/backups`
 - `POST /api/tenants/{tenant_id}/devices/{device_id}/config/checkpoint`
 - `POST /api/tenants/{tenant_id}/devices/{device_id}/config/emergency-rollback`
+- `POST /api/tenants/{tenant_id}/devices/{device_id}/config/restore-jobs`
 - `POST /api/tenants/{tenant_id}/devices/{device_id}/config/restore`
 - `POST /api/tenants/{tenant_id}/templates/{template_id}/push`
 - `POST /api/tenants/{tenant_id}/templates`

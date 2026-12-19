@@ -24,6 +24,7 @@ type Tunnel struct {
 	listener    net.Listener
 	ctx         context.Context
 	cancel      context.CancelFunc
+	admission   sync.Mutex // serialize the last Add with cancellation before Wait
 	conns       sync.WaitGroup
 	activeConns int64 // atomic
 }
@@ -31,7 +32,9 @@ type Tunnel struct {
 // Close shuts down the tunnel in the correct order.
 func (t *Tunnel) Close() {
 	t.listener.Close()
+	t.admission.Lock()
 	t.cancel()
+	t.admission.Unlock()
 	t.conns.Wait()
 	slog.Info("tunnel closed", "tunnel_id", t.ID, "device_id", t.DeviceID, "port", t.LocalPort)
 }
@@ -52,7 +55,15 @@ func (t *Tunnel) accept() {
 		if err != nil {
 			return // listener closed
 		}
+		// Accept may have returned just before Close shut the listener.
+		t.admission.Lock()
+		if t.ctx.Err() != nil {
+			t.admission.Unlock()
+			conn.Close()
+			return
+		}
 		t.conns.Add(1)
+		t.admission.Unlock()
 		atomic.AddInt64(&t.activeConns, 1)
 		go t.handleConn(conn)
 	}
@@ -64,7 +75,7 @@ func (t *Tunnel) handleConn(clientConn net.Conn) {
 
 	slog.Info("tunnel client connected", "tunnel_id", t.ID, "device_id", t.DeviceID)
 
-	routerConn, err := net.DialTimeout("tcp", t.RemoteAddr, 10*time.Second)
+	routerConn, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(t.ctx, "tcp", t.RemoteAddr)
 	if err != nil {
 		slog.Warn("tunnel dial failed", "tunnel_id", t.ID, "remote", t.RemoteAddr, "err", err)
 		clientConn.Close()

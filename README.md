@@ -10,7 +10,7 @@ the chaos of juggling WinBox sessions and SSH terminals across hundreds of route
 with a single, centralized web interface -- fleet visibility, configuration management,
 real-time monitoring, and role-based access control, all self-hosted on your infrastructure.
 
-## 9.15.3
+## 9.15.4
 
 WireGuard can now retry a recently authenticated peer after a restart. **System Health → Infrastructure** shows handshake age and recovery attempts, even without Prometheus. See [WireGuard recovery and offline alerts](docs/9.15/README.md#wireguard-recovery-in-9153).
 
@@ -20,7 +20,7 @@ WireGuard can now retry a recently authenticated peer after a restart. **System 
 
 System administrators can open **System Health** in Beacon or Sonar to monitor the API and poller across organizations. [Enable the Prometheus overlay](docs/DEPLOYMENT.md#monitoring-optional) with the API and frontend built from this branch. TOD has retired bundled Grafana. The three dashboard files remain available for external Grafana installations.
 
-Open **Fleet Health** for organization-level coverage, backup verification, baseline drift and dependency-aware incidents. System administrators can run [upgrade checks and download aggregate diagnostics](docs/DEPLOYMENT.md#915-branch-upgrade-rehearsal) without Prometheus. Run migrations through schema 047 before starting the API. See [notification settings](docs/CONFIGURATION.md#system-notifications-915) and the [9.15 roadmap](docs/ROADMAP.md).
+Open **Fleet Health** for organization-level coverage, backup verification, baseline drift and dependency-aware incidents. System administrators can run [upgrade checks and download aggregate diagnostics](docs/DEPLOYMENT.md#915-branch-upgrade-rehearsal) without Prometheus. Run migrations through schema 051 before starting the API. See [notification settings](docs/CONFIGURATION.md#system-notifications-915) and the [9.15 roadmap](docs/ROADMAP.md).
 
 ## Backup compatibility
 
@@ -80,7 +80,7 @@ Web UI
 
 ---
 
-**Upgrading to 9.15.3?** Follow the [upgrade guide](docs/DEPLOYMENT.md#updating). Sites on 9.12.4 through 9.15.2 can keep their existing storage. Older releases require additional migration steps. Scheduled SSH backups skip SNMP devices while monitoring continues.
+**Upgrading to 9.15.4?** Follow the [upgrade guide](docs/DEPLOYMENT.md#updating). Sites on 9.12.4 through 9.15.3 can keep their existing storage. Older releases require additional migration steps. Scheduled SSH backups skip SNMP devices while monitoring continues.
 
 ## Quick Start
 
@@ -88,7 +88,7 @@ For a new install, use Git, Python 3.10+ and Docker with BuildKit and Compose v2
 
 ```bash
 # Clone and run the setup wizard
-git clone --branch v9.15.3 --depth 1 https://github.com/staack/the-other-dude.git && cd the-other-dude
+git clone --branch v9.15.4 --depth 1 https://github.com/staack/the-other-dude.git && cd the-other-dude
 python3 setup.py
 ```
 

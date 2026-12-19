@@ -7,7 +7,7 @@
   <script src="appearance.js?v=915"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>The Other Dude — Self-Hosted MikroTik Operations for MSPs and WISPs</title>
-  <meta name="description" content="Self-hosted MikroTik fleet management with browser-based WinBox, monitoring, and RouterOS Safe Mode for configuration restores and template pushes.">
+  <meta name="description" content="Self-hosted MikroTik fleet management with browser-based WinBox, monitoring, and RouterOS Safe Mode for template pushes.">
   <meta name="keywords" content="MikroTik, RouterOS, SNMP monitoring, fleet management, network management, WinBox browser, MikroTik monitoring, MikroTik configuration, SNMP poller, multi-vendor NMS, router management, self-hosted, open source, source-available">
   <meta name="author" content="The Other Dude">
   <meta name="robots" content="index, follow">
@@ -19,7 +19,7 @@
   <!-- Open Graph -->
   <meta property="og:type" content="website">
   <meta property="og:title" content="The Other Dude — Self-Hosted MikroTik Operations for MSPs and WISPs">
-  <meta property="og:description" content="Self-hosted MikroTik fleet management with browser-based WinBox, monitoring, and RouterOS Safe Mode for configuration restores and template pushes.">
+  <meta property="og:description" content="Self-hosted MikroTik fleet management with browser-based WinBox, monitoring, and RouterOS Safe Mode for template pushes.">
   <meta property="og:url" content="https://theotherdude.net/">
   <meta property="og:image" content="https://theotherdude.net/assets/og-image.png">
   <meta property="og:site_name" content="The Other Dude">
@@ -28,7 +28,7 @@
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="The Other Dude — Self-Hosted MikroTik Operations for MSPs and WISPs">
-  <meta name="twitter:description" content="Self-hosted MikroTik fleet management with browser-based WinBox, monitoring, and RouterOS Safe Mode for configuration restores and template pushes.">
+  <meta name="twitter:description" content="Self-hosted MikroTik fleet management with browser-based WinBox, monitoring, and RouterOS Safe Mode for template pushes.">
   <meta name="twitter:image" content="https://theotherdude.net/assets/og-image.png">
 
   <!-- Structured Data -->
@@ -59,7 +59,7 @@
     ],
     "featureList": [
       "Monitor device state across fleet",
-      "RouterOS Safe Mode for configuration restores and template pushes",
+      "RouterOS Safe Mode for template pushes",
       "Track config changes in git",
       "Manage firmware versions",
       "WinBox in the browser",
@@ -69,7 +69,7 @@
       "Zero-knowledge authentication (SRP-6a)"
     ],
     "softwareRequirements": "Git, Python 3.10 or later, Docker with Compose v2 and BuildKit",
-    "softwareVersion": "9.15.3",
+    "softwareVersion": "9.15.4",
     "license": "https://github.com/staack/the-other-dude/blob/main/LICENSE"
   }
   </script>
@@ -124,7 +124,7 @@
         <div class="wp-hero-copy">
         <h1>Self-hosted MikroTik operations</h1>
         <p class="wp-hero-problem">Monitor your fleet, open WinBox in a browser and manage routers behind NAT.</p>
-        <p class="wp-tagline">Configuration restores and template pushes use RouterOS Safe Mode. If the connection check fails, RouterOS can undo tracked changes. Direct config-editor edits take effect immediately without automatic rollback.</p>
+        <p class="wp-tagline">Template pushes use RouterOS Safe Mode. History restores reset and reboot the router. If the connection check fails, RouterOS can undo tracked changes. Direct config-editor edits take effect immediately without automatic rollback.</p>
         <div class="wp-cta-row">
           <a class="wp-cta wp-cta--primary" href="docs.html#quickstart">Start free in your lab</a>
           <a class="wp-cta wp-cta--secondary" href="docs.html">Browse the documentation</a>
@@ -136,7 +136,7 @@
         </div>
         <a class="wp-hero-preview" href="#screenshots" aria-label="View product screenshots">
           <img src="assets/915-maps-light.png" data-sonar="assets/915-maps-dark.png" alt="Regional backbone preview with seven devices, six links and two map tabs." width="1440" height="900" fetchpriority="high">
-          <span>9.15.3 · View screenshots →</span>
+          <span>9.15.4 · View screenshots →</span>
         </a>
       </header>
 
@@ -146,7 +146,7 @@
         <ul class="wp-outcomes">
           <li class="wp-outcome">
             <h3>Check connectivity before committing</h3>
-            <p>After a restore or template push, TOD opens a fresh connection to the router. If the check fails, TOD drops the Safe Mode session so RouterOS can undo the uncommitted changes. A successful check confirms reachability only. Verify the services you changed.</p>
+            <p>After a template push, TOD opens a fresh connection to the router. If the check fails, TOD drops the Safe Mode session so RouterOS can undo the uncommitted changes. A successful check confirms reachability only. Verify the services you changed.</p>
             <p class="wp-outcome-caveat">TOD refuses imports estimated at more than 100 actions. Direct config-editor edits, including batch edits, bypass Safe Mode.</p>
           </li>
           <li class="wp-outcome">
@@ -170,7 +170,7 @@
         <h2>What it does</h2>
         <ul class="wp-list">
           <li>Monitor device state across your fleet</li>
-          <li>RouterOS Safe Mode for configuration restores and template pushes</li>
+          <li>RouterOS Safe Mode for template pushes</li>
           <li>Track config changes in git</li>
           <li>Manage firmware versions</li>
           <li>WinBox in the browser</li>
@@ -250,7 +250,7 @@
         <h2>Status</h2>
         <p><a href="blog/v9-15-3.html">What changed in 9.15.3</a> · <a href="docs.html#dude-import">Explore the 9.15 features</a></p>
         <table class="wp-status-table">
-          <tr><td>Version</td><td>9.15.3</td></tr>
+          <tr><td>Version</td><td>9.15.4</td></tr>
           <tr><td>License</td><td>BSL 1.1 (converts to Apache 2.0 in 2030)</td></tr>
           <tr><td>Self-hosted production</td><td>Free for 250 managed devices or fewer</td></tr>
           <tr><td>251 or more managed devices in production</td><td>$499 one time for a perpetual, unlimited-device licence</td></tr>
@@ -266,7 +266,7 @@
         <p><strong>At 251 managed devices, production use requires a commercial licence.</strong> The $499 licence covers unlimited devices with a one-time payment and no renewal. The About page reports when you exceed the limit. The software keeps running, but the licence requirement still applies.</p>
         <p><strong>Offering The Other Dude to third parties as a hosted or managed service requires a separate commercial agreement at any device count.</strong> The $499 device licence does not include those rights.</p>
         <p>Read the <a href="https://github.com/staack/the-other-dude/blob/main/LICENSE">Business Source License 1.1 and Additional Use Grant</a>. Email <a href="mailto:license@theotherdude.net">license@theotherdude.net</a> for a signed offline key or to discuss a service agreement.</p>
-        <p>The stated change date for version 9.15.3 is 8 March 2030, when the licence changes to Apache 2.0.</p>
+        <p>The stated change date for version 9.15.4 is 8 March 2030, when the licence changes to Apache 2.0.</p>
       </section>
 
       <!-- 6. Setup -->
@@ -276,7 +276,7 @@
         <p>New installs need Git, Python 3.10+ and Docker with BuildKit and Compose v2. The installer builds missing database, Redis, OpenBao and WireGuard images locally. For an existing installation, follow the <a href="docs.html#updating-tod">upgrade checklist</a> first. See the <a href="docs.html#quickstart" style="color:hsl(var(--tod-accent));text-decoration:underline;text-underline-offset:3px">documentation</a> for full setup instructions.</p>
         <div class="wp-quickstart">
           <code><span class="wp-comment"># clone and run the setup wizard</span>
-git clone --branch v9.15.3 --depth 1 https://github.com/staack/the-other-dude.git
+git clone --branch v9.15.4 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py</code>
         </div>

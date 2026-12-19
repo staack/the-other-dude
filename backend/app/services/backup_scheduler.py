@@ -205,6 +205,17 @@ async def start_backup_scheduler() -> None:
     """Start the APScheduler and load initial schedules from DB."""
     global _scheduler
     _scheduler = AsyncIOScheduler(timezone="UTC")
+    from app.services.alert_evaluator import reconcile_ssh_identity_alerts
+
+    _scheduler.add_job(
+        reconcile_ssh_identity_alerts,
+        "interval",
+        seconds=30,
+        id="ssh_identity_alerts",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+    )
     _scheduler.start()
 
     await sync_schedules()

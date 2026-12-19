@@ -215,8 +215,7 @@ def management_problems(export_text: str, facts: RestoreFacts) -> list[str]:
     login itself is not in any export; the reset keeps users.
 
     A setting that equals the running configuration is accepted without being
-    understood, because TOD is connected through it at this moment. Firewall
-    rules are not evaluated.
+    understood, because TOD is connected through it at this moment. Firewall changes are refused rather than simulated.
     """
     problems: list[str] = []
     target = sections(export_text)
@@ -224,6 +223,26 @@ def management_problems(export_text: str, facts: RestoreFacts) -> list[str]:
 
     if not target:
         return ["the backup contains no configuration commands"]
+
+    # Order matters. Include raw, NAT, mangle, address lists and bridge
+    # filtering, plus interface lists commonly referenced by input rules.
+    prefixes = (
+        "/ip firewall",
+        "/ipv6 firewall",
+        "/interface bridge filter",
+        "/interface bridge nat",
+        "/interface list",
+    )
+
+    def policy(config: dict[str, list[str]]) -> list[tuple[str, list[str]]]:
+        return [(path, commands) for path, commands in config.items() if path.startswith(prefixes)]
+
+    if policy(target) != policy(current):
+        problems.append(
+            "firewall or interface-list settings differ from the running configuration. "
+            "TOD cannot verify management access after this change. "
+            "Use a matching backup or restore locally with console access"
+        )
 
     major = export_routeros_major(export_text)
     if major is not None and facts.routeros_major is not None and major != facts.routeros_major:

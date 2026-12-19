@@ -1,6 +1,6 @@
 # TOD 9.15 setup guide
 
-[View the illustrated walkthrough](screenshots.md). Use a test organization and synthetic inventory. The [roadmap](../ROADMAP.md) lists features still in development. Run the standard backend migration through schema 047 for stored Dude imports and VPN monitoring. Build the frontend from this branch to see the new controls.
+[View the illustrated walkthrough](screenshots.md). Use a test organization and synthetic inventory. The [roadmap](../ROADMAP.md) lists features still in development. Run the standard backend migration through schema 051 for stored Dude imports and VPN monitoring. Build the frontend from this branch to see the new controls.
 
 ## AI Agent Access
 
@@ -143,7 +143,7 @@ Use one RouterOS 7 WireGuard peer as the gateway for a site's SNMP devices. This
 
 ### Deployment
 
-Deploy the API, poller, frontend and rebuilt WireGuard image together. Run migration 047 before starting the new poller. The Compose poller needs `WIREGUARD_GATEWAY=wireguard`, its normal network administration capability during startup, and a route for `10.10.0.0/16` through the WireGuard container. The gateway needs IP forwarding, its normal isolation rules and the same configuration volume as the API. The image starts an s6 service that reloads peers, updates a dedicated TOD-WG source NAT chain and publishes handshake status every ten seconds. Retire any external reload scripts that previously ran generated NAT commands.
+Deploy the API, poller, frontend and rebuilt WireGuard image together. Run migrations through 051 before starting the new poller. The Compose poller needs `WIREGUARD_GATEWAY=wireguard`, its normal network administration capability during startup, and a route for `10.10.0.0/16` through the WireGuard container. The gateway needs IP forwarding, its normal isolation rules and the same configuration volume as the API. The image starts an s6 service that reloads peers, updates a dedicated TOD-WG source NAT chain and publishes handshake status every ten seconds. Retire any external reload scripts that previously ran generated NAT commands.
 
 The remote gateway initiates WireGuard to the reachable TOD server UDP endpoint. Verify that the peer has a recent handshake and that the site can reach the target. Existing peers should use the generated wg-portal interface and permit their tenant tunnel subnet. Review the interface name before applying commands on an existing installation. Do not expose SNMP to the internet.
 

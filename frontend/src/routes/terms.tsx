@@ -51,9 +51,9 @@ function TermsPage() {
           <section>
             <h2 className="text-xl font-semibold text-text-primary">4. Device Management</h2>
             <p>
-              The Software connects to MikroTik devices using the RouterOS API. Configuration
-              restores and template pushes are applied using RouterOS safe mode, which reverts
-              the change if the device stops responding. Other configuration changes, including
+              The Software connects to MikroTik devices using the RouterOS API. Template
+              pushes use RouterOS Safe Mode, which can revert tracked changes if the connection
+              check fails. History restores reset and reboot the device. Other configuration changes, including
               those made in the config editor, are applied directly and are not rolled back
               automatically. You acknowledge that managing network devices carries inherent risk,
               and you are responsible for testing changes in a controlled environment before

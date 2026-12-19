@@ -827,6 +827,59 @@ async def resolve_certificate_changed(device_id: str) -> None:
     await _resolve_alert(device_id, None, CERTIFICATE_CHANGED_METRIC)
 
 
+SSH_KEY_METRIC = "ssh_host_key_changed"
+
+
+async def reconcile_ssh_identity_alerts() -> None:
+    """Both the Go poller and API write the same mismatch state."""
+    async with AdminAsyncSessionLocal() as session:
+        # Only one scheduler across API workers should dispatch a transition.
+        if not await session.scalar(text("SELECT pg_try_advisory_xact_lock(9154051)")):
+            return
+        pending = await session.execute(
+            text("""
+            SELECT d.id, d.tenant_id, d.hostname, d.ssh_host_key_changed_at IS NOT NULL
+            FROM devices d
+            WHERE (d.ssh_host_key_changed_at IS NOT NULL) <> EXISTS (
+                SELECT 1 FROM alert_events a WHERE a.device_id = d.id
+                AND a.tenant_id = d.tenant_id AND a.rule_id IS NULL
+                AND a.metric = :metric AND a.status = 'firing' AND a.resolved_at IS NULL
+            )
+        """),
+            {"metric": SSH_KEY_METRIC},
+        )
+        for device, tenant, hostname, changed in pending:
+            try:
+                await _ssh_identity_transition(str(device), str(tenant), hostname, changed)
+            except Exception:
+                logger.exception("Could not update SSH identity alert for %s", device)
+
+
+async def _ssh_identity_transition(
+    device_id: str, tenant_id: str, hostname: str, changed: bool
+) -> None:
+    if not changed:
+        await _resolve_alert(device_id, None, SSH_KEY_METRIC)
+        return
+    event = await _create_alert_event(
+        device_id=device_id,
+        tenant_id=tenant_id,
+        rule_id=None,
+        status="firing",
+        severity="critical",
+        metric=SSH_KEY_METRIC,
+        value=None,
+        threshold=None,
+        message=(
+            f"{hostname} presented a different SSH host key. SSH access was refused. "
+            "Verify the fingerprint independently before accepting it in Device Identity."
+        ),
+    )
+    channels = await _get_channels_for_tenant(tenant_id)
+    if channels:
+        asyncio.create_task(_dispatch_async(event, channels, hostname))
+
+
 async def evaluate_online(device_id: str, tenant_id: str) -> None:
     """Resolve offline alert when device comes back online."""
     if await _is_device_in_maintenance(tenant_id, device_id):

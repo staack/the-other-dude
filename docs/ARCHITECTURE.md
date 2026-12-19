@@ -175,7 +175,7 @@ The backend exposes 33 route groups under the `/api` prefix:
 
 ### WireGuard
 
-- **Image**: `tod-local/wireguard:9.15.3` (pinned LinuxServer image with Alpine security updates)
+- **Image**: `tod-local/wireguard:9.15.4` (pinned LinuxServer image with Alpine security updates)
 - **Role**: VPN gateway for reaching RouterOS devices on remote networks
 - **Port**: 51820/UDP
 - **Routing**: API and Poller containers add static routes through the WireGuard container to reach device subnets (e.g., `10.10.0.0/16`)
@@ -209,7 +209,7 @@ API        -> PostgreSQL   Store status and metrics
 
 ### Config Push (Safe Mode)
 
-Used by config restore and template push. **Not** used by the config editor, whose
+Used by template push. **Not** used by the config editor, whose
 add/set/remove calls go straight over the binary API with no rollback -- see
 `useConfigPanel.ts`.
 
@@ -255,7 +255,9 @@ running configuration at the first `add` for an object that exists, so:
   skip-backup=yes keep-users=yes run-after-reset=...`). First
   `restore_script.management_problems` checks that the export configures TOD's
   address, a route back, the SSH and API services and certificates the router
-  still has, and refuses otherwise. A reset removes certificates and the SSH
+  still has. A change to firewall sections, bridge filters, bridge NAT or interface
+  lists also stops the restore before any reset. The comparison preserves rule order.
+  The web client follows a background job with tenant-scoped status in Redis. A reset removes certificates and the SSH
   host key, so both are exported to flash beforehand and the post-reset script
   puts them back before importing. If the import fails, that script loads the
   pre-restore binary backup.

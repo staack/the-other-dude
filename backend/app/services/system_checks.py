@@ -107,7 +107,7 @@ async def report():
                     "name": "Database compatibility",
                     "ok": row["major"] == 17
                     and row["timescale"] == "2.32.3"
-                    and row["revision"] == "047",
+                    and row["revision"] == "051",
                     "detail": f"PostgreSQL {row['major']} · TimescaleDB {row['timescale']} · schema {row['revision']} · {row['db_bytes'] / GIB:.2f} GiB",
                 },
                 {

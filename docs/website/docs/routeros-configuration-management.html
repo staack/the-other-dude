@@ -7,7 +7,7 @@
   <script src="../appearance.js?v=913"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RouterOS Configuration Management — Safe Config Pushes with Rollback</title>
-  <meta name="description" content="RouterOS configuration management with a web-based config editor, safe-mode rollback on config restore and template pushes, git-backed version history, and a template system for fleet-wide config management.">
+  <meta name="description" content="RouterOS configuration management with a web-based config editor, safe-mode rollback on template pushes, git-backed version history, and a template system for fleet-wide config management.">
   <meta name="keywords" content="routeros configuration management, mikrotik config management, routeros config editor, mikrotik safe config push, routeros config rollback">
   <meta name="robots" content="index, follow">
 
@@ -17,7 +17,7 @@
   <!-- Open Graph -->
   <meta property="og:type" content="article">
   <meta property="og:title" content="RouterOS Configuration Management — Safe Config Pushes with Rollback">
-  <meta property="og:description" content="RouterOS configuration management with a web-based config editor, safe-mode rollback on config restore and template pushes, and git-backed version history.">
+  <meta property="og:description" content="RouterOS configuration management with a web-based config editor, safe-mode rollback on template pushes, and git-backed version history.">
   <meta property="og:url" content="https://theotherdude.net/docs/routeros-configuration-management.html">
   <meta property="og:site_name" content="The Other Dude">
   <meta property="og:image" content="https://theotherdude.net/assets/og-image.png">
@@ -26,7 +26,7 @@
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="RouterOS Configuration Management — Safe Config Pushes with Rollback">
-  <meta name="twitter:description" content="RouterOS configuration management with a web-based config editor, safe-mode rollback on config restore and template pushes, and git-backed version history.">
+  <meta name="twitter:description" content="RouterOS configuration management with a web-based config editor, safe-mode rollback on template pushes, and git-backed version history.">
   <meta name="twitter:image" content="https://theotherdude.net/assets/og-image.png">
 
   <!-- Structured Data -->
@@ -35,7 +35,7 @@
     "@context": "https://schema.org",
     "@type": "TechArticle",
     "headline": "RouterOS Configuration Management — Safe Config Pushes with Rollback",
-    "description": "RouterOS configuration management with a web-based config editor, safe-mode rollback on config restore and template pushes, git-backed version history, and a template system for fleet-wide config management.",
+    "description": "RouterOS configuration management with a web-based config editor, safe-mode rollback on template pushes, git-backed version history, and a template system for fleet-wide config management.",
     "datePublished": "2026-03-18",
     "author": {
       "@type": "Organization",
@@ -96,11 +96,11 @@
 
       <p>The config editor reads the current state of each path directly from the device via the RouterOS binary API. What you see in the editor is the live running configuration, not a cached snapshot. You can view entries, add new ones, modify existing ones, or remove them — the same operations WinBox provides, but through a browser.</p>
 
-      <p>The advantage over WinBox isn't the interface — WinBox is faster for single-device work. The advantage is everything that wraps around the edit: version history, audit logging, RBAC enforcement, safe-mode rollback when a change goes out as a restore or a template, and the ability to push the same change to multiple devices.</p>
+      <p>The advantage over WinBox isn't the interface — WinBox is faster for single-device work. The advantage is everything that wraps around the edit: version history, audit logging, RBAC enforcement, safe-mode rollback when a change goes out as a template, and the ability to push the same change to multiple devices.</p>
 
       <h2>Safe Mode: The Safety Net</h2>
 
-      <p><strong>Which paths this covers.</strong> Restore and template pushes use RouterOS Safe Mode. Direct and batch config-editor edits take effect immediately without automatic rollback.</p>
+      <p><strong>Which paths this covers.</strong> Template pushes use RouterOS Safe Mode. Direct and batch config-editor edits take effect immediately without automatic rollback.</p>
 
       <p>RouterOS tracks changes while Safe Mode is active. Releasing the session commits them. Losing the session before commit lets the router undo changes within its history limit.</p>
 
@@ -134,7 +134,7 @@
         <li><strong>Backup history.</strong> Review the configuration captured at each successful backup.</li>
         <li><strong>Side-by-side diffs.</strong> Compare any two versions and see exactly what changed — additions, removals, and modifications highlighted line by line.</li>
         <li><strong>Cross-device comparison.</strong> Compare the config of two different devices to identify <a href="mikrotik-configuration-drift.html">configuration drift</a> or verify consistency across a group.</li>
-        <li><strong>Text restore.</strong> TOD opens the selected Git export, decrypting it when required. Restore applies commands to the existing configuration. Review <a href="mikrotik-backup-solution.html#restore">recovery limits</a> before choosing a revision.</li>
+        <li><strong>Text restore.</strong> TOD opens the selected Git export, decrypting it when required. Restore resets and reboots the router before applying the export. Review <a href="mikrotik-backup-solution.html#restore">recovery limits</a> before choosing a revision.</li>
       </ul>
 
       <p>Changes between captures may be missing from history. Request a fresh backup before comparing versions.</p>

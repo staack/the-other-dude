@@ -83,7 +83,7 @@ describe('RestoreButton', () => {
     await user.click(screen.getByRole('checkbox', { name: /r-a will reboot/ }))
     expect(proceed).toBeEnabled()
     await user.click(proceed)
-    await waitFor(() => expect(mockRestore).toHaveBeenCalledWith('t-1', 'd-1', '0123abcd'))
+    await waitFor(() => expect(mockRestore).toHaveBeenCalledWith('t-1', 'd-1', '0123abcd', expect.any(Function)))
     await waitFor(() =>
       expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Config restored' })),
     )
@@ -93,6 +93,19 @@ describe('RestoreButton', () => {
     mockPreview.mockRejectedValue(new Error('preview down'))
     restoreDialog()
     expect(await screen.findByRole('button', { name: 'Proceed Anyway' })).toBeDisabled()
+  })
+
+  it('requires fresh acknowledgement after the background check refuses a restore', async () => {
+    const user = userEvent.setup()
+    mockRestore.mockResolvedValue({ status: 'refused', message: 'Firewall differs' })
+    restoreDialog()
+    await user.click(await screen.findByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Proceed with Restore' }))
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Restore refused', description: 'Firewall differs' }),
+    ))
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Proceed with Restore' })).toBeDisabled()
   })
 
   it('shows why a restore was refused', async () => {

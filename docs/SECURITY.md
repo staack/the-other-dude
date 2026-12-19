@@ -94,6 +94,8 @@ TOD includes on-demand WinBox tunnels and browser-based SSH terminals for device
 
 The migration job holds the schema owner credential. Shared API jobs run as `tod_service`, and tenant queries use the row-filtered `app_user` role. API and poller processes have separate NATS identities and separate OpenBao Transit tokens. Keep the bootstrap credential and unseal key in protected storage.
 
+Every 30 seconds the scheduler checks for outstanding SSH host key changes reported by the API or poller. A mismatch raises a critical ssh_host_key_changed alert through the tenant’s notification channels. It resolves after the pinned key returns or an operator accepts the verified replacement. Always compare the fingerprint through a trusted independent channel.
+
 Every SSH connection to a device uses one trust store: the host key pinned on first use and stored on the device row. The poller (config backups, the SSH relay, certificate deployment) and the Python API (manual backups, restore, rollback, template push, firmware upgrade) verify against it and refuse a changed key before authentication. The refused key's fingerprint is recorded and shown on the device page next to the pinned one. There is no `known_hosts` file.
 
 Before upgrading, review [SSH host trust, notification destinations and site route allocations](DEPLOYMENT.md#trust-settings-for-the-9124-security-patch). Test restores with a separately recorded archive digest and confirm that historical credentials and configuration bodies decrypt. See [backup and restore](DEPLOYMENT.md#backup-and-restore).

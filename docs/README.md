@@ -6,7 +6,7 @@ Monitor routers, detect configuration drift, manage backups, and safely push con
 
 The Other Dude is a self-hosted, multi-tenant platform (one installation serves multiple organizations, each with fully isolated data) that gives you centralized visibility, configuration management, real-time monitoring, and role-based access control across your entire MikroTik fleet -- from a single pane of glass.
 
-## 9.15.3
+## 9.15.4
 
 WireGuard can now retry a recently authenticated peer after a restart. **System Health → Infrastructure** shows handshake age and recovery attempts, even without Prometheus. See [WireGuard recovery and offline alerts](9.15/README.md#wireguard-recovery-in-9153).
 
@@ -48,7 +48,7 @@ The [operations workspace](USER-GUIDE.md#operations-workspace) adds Line map, Sh
 
 ### Configuration
 
-- **Config Editor** -- Browse and edit RouterOS configuration sections with a structured command interface. Edits are applied directly to the device; for automatic rollback, push the change as a template or restore a saved version, which run under safe mode.
+- **Config Editor** -- Browse and edit RouterOS configuration sections with a structured command interface. Edits are applied directly to the device; for automatic rollback, use a template push under Safe Mode. A history restore resets and reboots the router.
 - **Batch Config** -- Applies one config-editor change to each selected device in turn. This uses the config editor's path, *not* the template path: no pre-push backup, no safe mode, no automatic rollback, and it does not stop when a device fails. A change that breaks reachability lands on every device you selected and is reverted on none. Prefer a template push for anything that could affect the management path.
 - **Bulk Commands** -- Execute arbitrary RouterOS commands across device groups.
 - **Templates** -- Reusable configuration templates with variable substitution.
@@ -163,7 +163,7 @@ New installations need Git, Python 3.10+ and Docker with BuildKit and Compose v2
 
 ```bash
 # Clone and run the setup wizard
-git clone --branch v9.15.3 --depth 1 https://github.com/staack/the-other-dude.git
+git clone --branch v9.15.4 --depth 1 https://github.com/staack/the-other-dude.git
 cd the-other-dude
 python3 setup.py
 ```

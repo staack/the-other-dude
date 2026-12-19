@@ -234,7 +234,13 @@ Device config backup timeline, restore, and schedule management. All routes are 
 | `POST` | `.../config/restore` | operator | Restore a config version: resets the router and runs the stored export. **Reboots the router.** `409` with the reason if the export would not bring TOD's access back |
 | `POST` | `.../config/emergency-rollback` | operator | Load the binary backup saved on the router before the most recent push. **Reboots the router.** `409` and a critical alert if that file is not on the router |
 
-Both answer `200` with `status` `committed`, `reverted` (restore only: the export did not import and the router loaded its pre-restore backup) or `failed`, and a `message`. Anything but `committed` raises a critical alert. The request stays open while the router reboots, up to `CONFIG_RESTORE_REBOOT_TIMEOUT_SECONDS` plus about a minute.
+The synchronous restore and emergency rollback endpoints answer `200` with `status` `committed`, `reverted` (restore only: the export did not import and the router loaded its pre-restore backup) or `failed`, and a `message`. Anything but `committed` raises a critical alert. The request stays open while the router reboots, up to `CONFIG_RESTORE_REBOOT_TIMEOUT_SECONDS` plus about a minute.
+
+### Background history restore
+
+The web client uses `POST .../config/restore-jobs` with `{"commit_sha":"<revision>"}`. A `202` returns a job ID and queued status. Poll `GET .../config/restore-jobs/{job_id}` for progress. Both routes require operator access or a tenant key with `config:write`. States are `queued`, `preparing`, `backing_up`, `verifying` and a final `committed`, `reverted`, `failed` or `refused` with a message. Refusal before reset does not raise a restore failure alert.
+
+Redis retains results for 24 hours. In-progress status expires after 15 minutes without an update. The API worker runs the job once and does not replay it after restart. A missing status does not establish the outcome. Inspect the device and history before starting another job.
 
 ### Schedules
 

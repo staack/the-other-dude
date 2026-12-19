@@ -9,7 +9,7 @@ TOD uses Pydantic Settings for configuration. All values can be set via environm
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `APP_NAME` | `TOD - The Other Dude` | Application display name |
-| `APP_VERSION` | `9.15.3` | Semantic version string (see VERSION file at project root) |
+| `APP_VERSION` | `9.15.4` | Semantic version string (see VERSION file at project root) |
 | `TOD_VERSION` | From `VERSION` | Use the release tag without the leading v for all four application images. |
 | `ENVIRONMENT` | `dev` | Runtime environment: `dev`, `staging`, or `production` |
 | `DEBUG` | `false` | Enable debug mode |
@@ -105,7 +105,7 @@ Automatic extra-package downloads require no additional setting. The API needs a
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `CONFIG_RETENTION_DAYS` | `90` | How long config snapshots are retained |
-| `CONFIG_RESTORE_REBOOT_TIMEOUT_SECONDS` | `210` | Longest wait for a router to come back after a restore or rollback reboots it. The request stays open this long plus about a minute; keep it under the reverse proxy's read timeout (300 s in the shipped nginx config) |
+| `CONFIG_RESTORE_REBOOT_TIMEOUT_SECONDS` | `210` | Longest wait for a router to come back after a restore or rollback reboots it. Web restore jobs report progress separately. Synchronous restore and emergency rollback requests stay open this long plus about a minute. keep it under the reverse proxy's read timeout (300 s in the shipped nginx config) |
 
 ### Storage Paths
 

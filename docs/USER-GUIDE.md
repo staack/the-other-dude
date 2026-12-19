@@ -4,7 +4,7 @@ Fleet management platform for MikroTik RouterOS devices.
 
 ---
 
-## 9.15.3
+## 9.15.4
 
 [Follow the illustrated walkthrough](9.15/screenshots.md) to review a device list, import maps from The Dude, monitor downstream devices over WireGuard and forecast capacity. The [setup guide](9.15/README.md) covers local conversion, optional RKS search and SSH key access to the terminal.
 
@@ -155,6 +155,8 @@ Template push uses RouterOS Safe Mode. TOD refuses imports estimated above 100 a
 
 **Restore reboots the router and replaces its whole configuration.** RouterOS cannot import an export on top of a running configuration, so TOD resets the router and runs the selected export on the empty configuration. The router is offline for about a minute. Before it starts, TOD checks that the export configures the address it connects to, a route back, the SSH and API services and certificates the router still has; if not, it refuses and changes nothing. Users, passwords and certificates stay as they are now. Passwords and keys that RouterOS leaves out of an export (Wi-Fi, PPP, IPsec, SNMP and similar) are not restored and must be entered again. If the export fails to load, the router returns to the configuration it had and reboots a second time. Preview and Restore support older plaintext revisions too.
 
+The web interface runs the restore in the background. Keep the dialog open to see progress. If the connection drops, inspect the router and operation history before retrying. TOD refuses a restore if IPv4 or IPv6 firewall sections, bridge filters, bridge NAT or interface lists differ from the live export. This comparison cannot guarantee connectivity. Keep independent console access and a verified recovery backup.
+
 **Rollback** (the banner after a recent push, and the automatic rollback when a device goes offline after a template push) loads the binary backup TOD saved on the router before that push. It also reboots the router. If that file is no longer on the router, the rollback is refused, a critical alert is raised and nothing is changed; restore a backup from history instead. A checkpoint is not a rollback point. [Rehearse recovery](website/docs/mikrotik-backup-solution.html#restore) on an isolated router first.
 
 ### Simple Config
@@ -229,6 +231,8 @@ Select PDF for a printable report or CSV for a spreadsheet, then use the downloa
 ## Security
 
 **Remember this device** saves a password-encrypted copy of the Secret Key in this browser. It defaults off on new devices. Sign in once on each previously enrolled browser to update older saved keys. Use **Settings → Password & Security → Forget this device** to remove a saved key. Keep your Emergency Kit offline.
+
+Every 30 seconds the scheduler checks for outstanding SSH host key changes reported by the API or poller. A mismatch raises a critical ssh_host_key_changed alert through the tenant’s notification channels. It resolves after the pinned key returns or an operator accepts the verified replacement. Always compare the fingerprint through a trusted independent channel.
 
 TOD pins each router's SSH host key the first time it connects, and backups, restores, pushes, upgrades and the terminal all check it. A changed key stops the job before any login is sent, and the device page shows **SSH host key changed** with the fingerprint the router presented next to the pinned one. If the key was regenerated on purpose, compare that fingerprint with the router and choose **Accept new host key** (operator role); TOD then pins exactly that key. If nobody changed it, do not accept: something else may be answering on the router's address.
 
@@ -400,7 +404,7 @@ The fleet map provides a geographic view of all devices that have coordinates as
 
 - Use the **command palette** (`Cmd+K`) for the fastest way to navigate. It searches pages, devices, and actions.
 - The **Audit Trail** is immutable -- every configuration change, login, and admin action is recorded and cannot be deleted.
-- **Safe Mode** covers supported restores and template pushes. Direct config-editor changes bypass it. Arrange independent management access before making a risky change.
+- **Safe Mode** covers template pushes. History restore resets and reboots the router. Direct config-editor changes bypass it. Arrange independent management access before making a risky change.
 - **API Keys** (prefixed `mktp_`) provide scoped programmatic access within one organization. See [AI Agent Access](API.md#ai-agent-access).
 - The **Topology** view automatically arranges devices for readability. Toggle shared subnet edges to reduce visual clutter on complex networks.
 

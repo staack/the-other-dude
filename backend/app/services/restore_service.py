@@ -52,6 +52,7 @@ import logging
 import re
 import secrets
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -938,6 +939,7 @@ async def restore_config(
     tenant_id: str,
     commit_sha: str,
     db_session: AsyncSession,
+    progress: Callable[[str], Awaitable[None]] | None = None,
 ) -> dict:
     """Restore a backup from history by resetting the router onto its export.
 
@@ -1005,6 +1007,8 @@ async def restore_config(
             "backing_up",
             f"Creating pre-restore backup for {target.hostname}",
         )
+        if progress:
+            await progress("backing_up")
         pre_backup = await backup_service.run_backup(
             device_id=target.device_id,
             tenant_id=target.tenant_id,
@@ -1082,6 +1086,8 @@ async def restore_config(
         )
         timeout = settings.CONFIG_RESTORE_REBOOT_TIMEOUT_SECONDS
         deadline = issued_at + timeout
+        if progress:
+            await progress("verifying")
         outcome, detail = await _wait_for_restore_result(target, issued_at, deadline)
 
         if outcome == "timeout":

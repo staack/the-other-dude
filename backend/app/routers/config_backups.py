@@ -26,13 +26,14 @@ import logging
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import get_db
+from app.database import get_db, AsyncSessionLocal, set_tenant_context
+from app.services.auth import get_redis
 from app.middleware.rate_limit import limiter
 from app.middleware.rbac import require_min_role, require_scope
 from app.middleware.tenant_context import CurrentUser, get_current_user
@@ -396,6 +397,105 @@ async def _alert_unfinished(device_id: uuid.UUID, tenant_id: uuid.UUID, message:
         logger.error(
             "Could not write the restore alert for device %s (%s)", device_id, type(exc).__name__
         )
+
+
+def _job_key(tenant_id: uuid.UUID, device_id: uuid.UUID, job_id: uuid.UUID) -> str:
+    return f"restore:job:{tenant_id}:{device_id}:{job_id}"
+
+
+async def _run_restore_job(
+    tenant_id: uuid.UUID, device_id: uuid.UUID, job_id: uuid.UUID, sha: str
+) -> None:
+    # The request session may already be closed. Never replay a reset after a
+    # worker restart. Existing push operation recovery owns that case.
+    redis = await get_redis()
+    key = _job_key(tenant_id, device_id, job_id)
+
+    async def progress(stage: str) -> None:
+        try:
+            await redis.set(key, json.dumps({"status": stage}), ex=900)
+        except Exception:
+            logger.warning("Restore %s progress unavailable", job_id)
+
+    try:
+        async with AsyncSessionLocal() as session:
+            await set_tenant_context(session, str(tenant_id))
+            await progress("preparing")
+            result = await restore_service.restore_config(
+                device_id=str(device_id),
+                tenant_id=str(tenant_id),
+                commit_sha=sha,
+                db_session=session,
+                progress=progress,
+            )
+            await session.commit()
+    except (
+        restore_service.RestoreRefused,
+        backup_service.BackupInputError,
+        device_ssh.HostKeyChangedError,
+    ) as exc:
+        result = {"status": "refused", "message": str(exc)}
+    except Exception as exc:
+        logger.error("Restore job %s failed (%s)", job_id, type(exc).__name__)
+        result = {
+            "status": "failed",
+            "message": "Restore interrupted. Check device state before retrying.",
+        }
+    if result["status"] not in ("committed", "refused"):
+        await _alert_unfinished(device_id, tenant_id, f"Config restore: {result['message']}")
+    await redis.set(key, json.dumps(result), ex=86400)
+
+
+@router.post(
+    "/tenants/{tenant_id}/devices/{device_id}/config/restore-jobs",
+    status_code=202,
+    summary="Start a history restore",
+    dependencies=[require_scope("config:write")],
+)
+@limiter.limit("5/minute")
+async def start_restore_job(
+    request: Request,
+    tenant_id: uuid.UUID,
+    device_id: uuid.UUID,
+    body: RestoreRequest,
+    background: BackgroundTasks,
+    current_user: CurrentUser = Depends(get_current_user),
+    _role: CurrentUser = Depends(require_min_role("operator")),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    await _check_tenant_access(current_user, tenant_id, db)
+    if not await db.scalar(
+        select(Device.id).where(Device.id == device_id, Device.tenant_id == tenant_id)
+    ):
+        raise HTTPException(404, "Device not found")
+    job_id = uuid.uuid4()
+    redis = await get_redis()
+    await redis.set(
+        _job_key(tenant_id, device_id, job_id), json.dumps({"status": "queued"}), ex=900
+    )
+    background.add_task(_run_restore_job, tenant_id, device_id, job_id, body.commit_sha)
+    return {"job_id": str(job_id), "status": "queued"}
+
+
+@router.get(
+    "/tenants/{tenant_id}/devices/{device_id}/config/restore-jobs/{job_id}",
+    summary="Read history restore progress or result",
+    dependencies=[require_scope("config:write")],
+)
+async def restore_job_status(
+    tenant_id: uuid.UUID,
+    device_id: uuid.UUID,
+    job_id: uuid.UUID,
+    current_user: CurrentUser = Depends(get_current_user),
+    _role: CurrentUser = Depends(require_min_role("operator")),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    await _check_tenant_access(current_user, tenant_id, db)
+    redis = await get_redis()
+    value = await redis.get(_job_key(tenant_id, device_id, job_id))
+    if not value:
+        raise HTTPException(404, "Restore status unavailable. Check device state before retrying.")
+    return json.loads(value)
 
 
 @router.post(

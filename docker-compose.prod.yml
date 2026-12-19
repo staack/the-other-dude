@@ -19,7 +19,7 @@ services:
       retries: 5
 
   migrate:
-    image: ghcr.io/staack/the-other-dude/api:${TOD_VERSION:-9.15.3}
+    image: ghcr.io/staack/the-other-dude/api:${TOD_VERSION:-9.15.4}
     command: ["python", "-m", "app.migrate"]
     environment:
       DATABASE_URL: "${DATABASE_URL:?Missing migration database URL}"
@@ -32,7 +32,7 @@ services:
     restart: "no"
 
   api:
-    image: ghcr.io/staack/the-other-dude/api:${TOD_VERSION:-9.15.3}
+    image: ghcr.io/staack/the-other-dude/api:${TOD_VERSION:-9.15.4}
     container_name: tod_api
     ulimits:
       nofile:
@@ -116,7 +116,7 @@ services:
       - tod_remote_worker
 
   poller:
-    image: ghcr.io/staack/the-other-dude/poller:${TOD_VERSION:-9.15.3}
+    image: ghcr.io/staack/the-other-dude/poller:${TOD_VERSION:-9.15.4}
     container_name: tod_poller
     cap_add:
       - NET_ADMIN
@@ -199,7 +199,7 @@ services:
         max-file: "3"
 
   winbox-worker:
-    image: ghcr.io/staack/the-other-dude/winbox-worker:${TOD_VERSION:-9.15.3}
+    image: ghcr.io/staack/the-other-dude/winbox-worker:${TOD_VERSION:-9.15.4}
     # PID-1 init so orphaned session processes (Xvfb after an xpra crash)
     # are reaped; the worker also sweeps zombies itself as a fallback.
     init: true
@@ -214,7 +214,7 @@ services:
     restart: unless-stopped
 
   frontend:
-    image: ghcr.io/staack/the-other-dude/frontend:${TOD_VERSION:-9.15.3}
+    image: ghcr.io/staack/the-other-dude/frontend:${TOD_VERSION:-9.15.4}
     container_name: tod_frontend
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]

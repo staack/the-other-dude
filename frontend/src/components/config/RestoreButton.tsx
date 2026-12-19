@@ -47,15 +47,16 @@ export function RestoreButton({
   const handleRestore = async () => {
     setPhase('pushing')
 
-    // Saving the current config and staging the restore takes a few seconds;
-    // after that the router is rebooting.
-    const verifyTimer = setTimeout(() => {
-      setPhase('verifying')
-    }, 15_000)
-
     try {
-      const result = await configApi.restore(tenantId, deviceId, commitSha)
-      clearTimeout(verifyTimer)
+      const result = await configApi.restore(tenantId, deviceId, commitSha, (stage) => {
+        if (stage === 'verifying') setPhase('verifying')
+      })
+      if (result.status === 'refused') {
+        setPhase('preview')
+        setAcknowledged(false)
+        toast({ title: 'Restore refused', description: result.message, variant: 'destructive' })
+        return
+      }
       setPhase('done')
 
       if (result.status === 'committed') {
@@ -82,7 +83,7 @@ export function RestoreButton({
         onOpenChange(false)
       }
     } catch (err: unknown) {
-      clearTimeout(verifyTimer)
+      setAcknowledged(false)
       setPhase('preview')
       const refused =
         (err as { response?: { status?: number } })?.response?.status === 409
@@ -118,7 +119,7 @@ export function RestoreButton({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Restore Config</DialogTitle>
           <DialogDescription>
@@ -155,10 +156,9 @@ export function RestoreButton({
                   entered again.
                 </li>
                 <li>
-                  The Other Dude first checks that the saved configuration lets it reach
-                  the router again, and refuses if it does not. If the configuration
-                  fails to load, the router returns to its current configuration and
-                  restarts a second time.
+                  TOD refuses changes to firewall rules or interface lists. An import
+                  error triggers a recovery attempt and another reboot. Keep independent
+                  console access available in case the router cannot reconnect.
                 </li>
               </ul>
               <label className="flex items-start gap-2 pt-1 text-text-primary cursor-pointer">
@@ -188,7 +188,7 @@ export function RestoreButton({
         {isRunning && (
           <div className="flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning">
             <Loader2 className="h-4 w-4 animate-spin flex-shrink-0" />
-            <span>{statusText()}</span>
+            <span role="status">{statusText()}</span>
           </div>
         )}
       </DialogContent>

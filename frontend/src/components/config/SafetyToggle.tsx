@@ -9,7 +9,7 @@
  * changes over the binary API and has no rollback mechanism (see
  * useConfigPanel.ts). This control used to be labelled "Safe Apply (with
  * auto-revert)", which promised a safety net that did not exist. Automatic
- * rollback IS implemented for config restore and template push, via RouterOS
+ * rollback IS implemented for template push, via RouterOS
  * safe mode -- see backend/app/services/safe_mode.py. If that is ever wired
  * into the config editor, this label can change back.
  */

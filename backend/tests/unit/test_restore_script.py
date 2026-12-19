@@ -340,3 +340,24 @@ def test_run_script_removes_the_staged_keys_itself_on_both_paths():
     assert handler.index("failed: ") < handler.index(tidy) < handler.index("/system backup load")
     # A file that cannot be removed must not turn a good restore into a fallback.
     assert f":onerror e3 in={{ {tidy} }} do={{}}" in script
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/ip firewall filter",
+        "/ipv6 firewall raw",
+        "/interface bridge filter",
+        "/interface list member",
+    ],
+)
+def test_restore_requires_identical_firewall_policy(path):
+    live = EXPORT + path + "\nadd chain=input action=accept\nadd chain=input action=drop\n"
+    facts = _facts(current_export=live)
+    assert not management_problems(live, facts)
+    for proposed in (
+        EXPORT,
+        live.replace("accept", "drop"),
+        live + "add chain=input action=drop\n",
+    ):
+        assert any("firewall" in p for p in management_problems(proposed, facts))

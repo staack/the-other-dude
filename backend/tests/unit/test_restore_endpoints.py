@@ -199,3 +199,41 @@ def test_restore_and_rollback_refused_for_a_changed_host_key_are_409(api):
     assert response.status_code == 409 and PRESENTED_KEY in response.json()["detail"]
     # Emergency rollback is called when a device is already in trouble.
     api.alert.assert_awaited_once()
+
+
+@pytest.mark.parametrize("state", ["committed", "failed", "refused"])
+def test_background_restore_job(api, monkeypatch, state):
+    from contextlib import asynccontextmanager
+
+    storage = {}
+    redis = AsyncMock()
+
+    async def save(key, value, ex):
+        assert ex in (900, 86400)
+        storage[key] = value
+
+    redis.set.side_effect = save
+    redis.get.side_effect = storage.get
+    monkeypatch.setattr(config_backups, "get_redis", AsyncMock(return_value=redis))
+    session = AsyncMock()
+
+    @asynccontextmanager
+    async def factory():
+        yield session
+
+    monkeypatch.setattr(config_backups, "AsyncSessionLocal", factory)
+    context = AsyncMock()
+    monkeypatch.setattr(config_backups, "set_tenant_context", context)
+    if state == "refused":
+        api.restore.side_effect = RestoreRefused("firewall differs")
+    else:
+        api.restore.return_value = _result(state)
+    started = api.client.post(f"{api.base}/restore-jobs", json={"commit_sha": SHA})
+    assert started.status_code == 202
+    url = f"{api.base}/restore-jobs/{started.json()['job_id']}"
+    assert api.client.get(url).json()["status"] == state
+    assert api.client.get(url.replace(str(api.device_id), str(uuid.uuid4()))).status_code == 404
+    assert api.client.get(url.replace(str(api.tenant_id), str(uuid.uuid4()))).status_code == 403
+    context.assert_awaited_once_with(session, str(api.tenant_id))
+    assert api.restore.await_count == 1
+    assert api.alert.await_count == int(state == "failed")

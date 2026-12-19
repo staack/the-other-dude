@@ -1246,13 +1246,33 @@ export const configApi = {
       )
       .then((r) => r.data),
 
-  restore: (tenantId: string, deviceId: string, commitSha: string) =>
-    api
-      .post<RestoreResult>(
-        `/api/tenants/${tenantId}/devices/${deviceId}/config/restore`,
-        { commit_sha: commitSha },
-      )
-      .then((r) => r.data),
+  restore: async (
+    tenantId: string,
+    deviceId: string,
+    commitSha: string,
+    onStage?: (stage: string) => void,
+  ): Promise<RestoreResult | { status: 'refused'; message: string }> => {
+    const path = `/api/tenants/${tenantId}/devices/${deviceId}/config/restore-jobs`
+    const { data } = await api.post<{ job_id: string }>(path, { commit_sha: commitSha })
+    const deadline = Date.now() + 900_000
+    // Never repeat the destructive POST, even after a lost progress response.
+    let misses = 0
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      try {
+        const { data: job } = await api.get<
+          RestoreResult | { status: 'refused'; message: string } |
+          { status: 'queued' | 'preparing' | 'backing_up' | 'verifying' }
+        >(`${path}/${data.job_id}`)
+        if ('message' in job) return job
+        onStage?.(job.status)
+        misses = 0
+      } catch {
+        if (++misses >= 3) break
+      }
+    }
+    throw new Error('Restore status unavailable. Check the router and history before retrying.')
+  },
 
   previewRestore: (tenantId: string, deviceId: string, commitSha: string) =>
     api
