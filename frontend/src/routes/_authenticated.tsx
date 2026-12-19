@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { createFileRoute, Outlet, Navigate, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence } from 'framer-motion'
@@ -40,33 +40,76 @@ function AuthenticatedLayout() {
   // For regular users, use their tenant_id. For super_admin, use selectedTenantId.
   const effectiveTenantId = isSuperAdmin ? selectedTenantId : (user?.tenant_id ?? null)
 
-  // Fleet summary query key must match FleetDashboard exactly
-  const fleetSummaryKey = ['fleet-summary', isSuperAdmin ? 'all' : (effectiveTenantId ?? '')]
+  // Coalesce telemetry only. Alerts and job events still run immediately.
+  const fleet = useMemo(() => {
+    const key = ['fleet-summary', isSuperAdmin ? 'all' : (effectiveTenantId ?? '')]
+    const pending = new Map<string, { status: string; last_seen: string }>()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let metrics = false
+    let refreshing = false
+    let dirty = false
+
+    function schedule() {
+      if (timer === undefined) timer = setTimeout(flush, 1000)
+    }
+
+    function flush() {
+      timer = undefined
+      if (pending.size) {
+        const updates = new Map(pending)
+        pending.clear()
+        queryClient.setQueryData<FleetDevice[]>(key, (old) =>
+          old?.map((device) => {
+            const patch = updates.get(device.id)
+            return patch ? { ...device, ...patch } : device
+          }),
+        )
+        void queryClient.invalidateQueries({
+          predicate: ({ queryKey: k }) =>
+            k[0] === 'device' && updates.has(String(k.length > 2 ? k[2] : k[1])),
+        })
+      }
+
+      // Keep a trailing refresh for events received while the last one ran.
+      if (refreshing || !dirty) return
+      refreshing = true
+      dirty = false
+      const keys = metrics ? ['fleet-summary', 'fleet-devices'] : ['fleet-devices']
+      metrics = false
+      void Promise.all(keys.map((name) => queryClient.invalidateQueries({ queryKey: [name] })))
+        .finally(() => {
+          refreshing = false
+          if (dirty) schedule()
+        })
+    }
+
+    return {
+      enqueue(update?: { device_id: string; status: string }) {
+        if (update) {
+          pending.set(update.device_id, { status: update.status, last_seen: new Date().toISOString() })
+        } else {
+          metrics = true
+        }
+        dirty = true
+        schedule()
+      },
+      cancel() {
+        clearTimeout(timer)
+        timer = undefined
+        pending.clear()
+        metrics = dirty = false
+      },
+    }
+  }, [queryClient, effectiveTenantId, isSuperAdmin, user?.id])
+
+  useEffect(() => () => fleet.cancel(), [fleet])
 
   const onEvent = useCallback(
     (event: SSEEvent) => {
       switch (event.type) {
         // ── Device status changes (RT-02) ─────────────────────────────────
         case 'device_status': {
-          const { device_id, status, device_name } = event.data as {
-            device_id: string
-            status: string
-            device_name?: string
-          }
-          // Optimistic update in fleet summary cache
-          queryClient.setQueryData<FleetDevice[]>(fleetSummaryKey, (old) => {
-            if (!old) return old
-            return old.map((d) =>
-              d.id === device_id
-                ? { ...d, status, last_seen: new Date().toISOString() }
-                : d,
-            )
-          })
-          // Invalidate device detail queries
-          void queryClient.invalidateQueries({ queryKey: ['device', device_id] })
-          // Invalidate fleet-devices keys used by other components
-          void queryClient.invalidateQueries({ queryKey: ['fleet-devices'] })
-          void (() => device_name)() // suppress unused lint (used only in data payload)
+          fleet.enqueue(event.data as { device_id: string; status: string })
           break
         }
 
@@ -133,13 +176,12 @@ function AuthenticatedLayout() {
 
         // ── Metric updates ────────────────────────────────────────────────
         case 'metric_update': {
-          void queryClient.invalidateQueries({ queryKey: ['fleet-summary'] })
-          void queryClient.invalidateQueries({ queryKey: ['fleet-devices'] })
+          fleet.enqueue()
           break
         }
       }
     },
-    [queryClient, fleetSummaryKey],
+    [queryClient, fleet],
   )
 
   // Only connect SSE when authenticated and we have a tenant context
