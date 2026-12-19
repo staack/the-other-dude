@@ -6,6 +6,18 @@ dir=/config/wg_confs
 sync_routes() {
     wg show wg0 allowed-ips | tr ' \t' '\n' | awk -F. '
         /^10\.10\.[0-9]+\.[0-9]+\/32$/ && $3>0 && $3<256 {print $3}' | sort -un >/run/tod-tenants
+    # Peers answer TOD. They never open connections through the gateway, to
+    # another organization or to the service network. Shipped in the image so
+    # every deployment has it, ahead of any rule an init script appends.
+    iptables -w -N TOD-FWD 2>/dev/null || iptables -w -S TOD-FWD >/dev/null
+    iptables -w -C FORWARD -j TOD-FWD 2>/dev/null || iptables -w -I FORWARD -j TOD-FWD
+    {
+        echo '*filter'
+        echo '-F TOD-FWD'
+        echo '-A TOD-FWD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT'
+        echo '-A TOD-FWD -i wg0 -j DROP'
+        echo COMMIT
+    } | iptables-restore -w --noflush
     iptables -w -t nat -N TOD-WG 2>/dev/null || iptables -w -t nat -S TOD-WG >/dev/null
     iptables -w -t nat -C POSTROUTING -o wg0 -j TOD-WG 2>/dev/null ||
         iptables -w -t nat -I POSTROUTING -o wg0 -j TOD-WG

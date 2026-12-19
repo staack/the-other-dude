@@ -1428,9 +1428,9 @@ def prepare_data_dirs() -> None:
 # Idempotent: check before adding to prevent duplicates on restart
 # Allow Docker→VPN (poller/API reaching devices)
 iptables -C FORWARD -i eth0 -o wg0 -j ACCEPT 2>/dev/null || iptables -A FORWARD -i eth0 -o wg0 -j ACCEPT
-# Allow VPN→Docker ONLY (devices reaching poller/API, NOT the public internet)
-iptables -C FORWARD -i wg0 -o eth0 -d 172.16.0.0/12 -j ACCEPT 2>/dev/null || iptables -A FORWARD -i wg0 -o eth0 -d 172.16.0.0/12 -j ACCEPT
-# Block VPN→anywhere else (prevents using server as exit node)
+# Allow replies from devices to connections the poller/API opened
+iptables -C FORWARD -i wg0 -o eth0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || iptables -A FORWARD -i wg0 -o eth0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+# Block new VPN→Docker and VPN→anywhere connections (devices never call in)
 iptables -C FORWARD -i wg0 -o eth0 -j DROP 2>/dev/null || iptables -A FORWARD -i wg0 -o eth0 -j DROP
 
 # Block cross-subnet traffic on wg0 (tenant isolation)
