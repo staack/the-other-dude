@@ -200,6 +200,38 @@ async def migrate_tenant_credentials(db: AsyncSession, tenant_id: UUID) -> dict:
 
     counts = {"devices": 0, "cas": 0, "certs": 0, "channels": 0, "errors": 0}
 
+    # Rows migrated by an earlier release still carry both ciphertexts. Every
+    # reader uses Transit alone once it is set, so drop the copy that the static
+    # application key can open. (notification_channels is left alone: its reader
+    # does not use the Transit column yet -- see TOD-CLEAN-019.)
+    from sqlalchemy import update
+
+    for model, column, transit, cleared in (
+        (Device, Device.encrypted_credentials, Device.encrypted_credentials_transit, None),
+        (
+            CertificateAuthority,
+            CertificateAuthority.encrypted_private_key,
+            CertificateAuthority.encrypted_private_key_transit,
+            b"",
+        ),
+        (
+            DeviceCertificate,
+            DeviceCertificate.encrypted_private_key,
+            DeviceCertificate.encrypted_private_key_transit,
+            b"",
+        ),
+    ):
+        await db.execute(
+            update(model)
+            .where(
+                model.tenant_id == tenant_id,
+                transit.like("vault:v%"),
+                column.isnot(None),
+                column != b"",
+            )
+            .values({column.key: cleared})
+        )
+
     # --- Migrate device credentials ---
     result = await db.execute(
         select(Device).where(
@@ -217,6 +249,9 @@ async def migrate_tenant_credentials(db: AsyncSession, tenant_id: UUID) -> dict:
             device.encrypted_credentials_transit = await openbao.encrypt(
                 tid, plaintext.encode("utf-8")
             )
+            # Transit is canonical from here on; readers never fall back once it
+            # is set, so the copy under the static application key is only risk.
+            device.encrypted_credentials = None
             counts["devices"] += 1
         except Exception as e:
             logger.error("Failed to migrate device %s credentials: %s", device.id, type(e).__name__)
@@ -237,6 +272,7 @@ async def migrate_tenant_credentials(db: AsyncSession, tenant_id: UUID) -> dict:
         try:
             plaintext = decrypt_credentials(ca.encrypted_private_key, legacy_key)
             ca.encrypted_private_key_transit = await openbao.encrypt(tid, plaintext.encode("utf-8"))
+            ca.encrypted_private_key = b""  # NOT NULL column; same marker ca_service writes
             counts["cas"] += 1
         except Exception as e:
             logger.error("Failed to migrate CA %s private key: %s", ca.id, type(e).__name__)
@@ -259,6 +295,7 @@ async def migrate_tenant_credentials(db: AsyncSession, tenant_id: UUID) -> dict:
             cert.encrypted_private_key_transit = await openbao.encrypt(
                 tid, plaintext.encode("utf-8")
             )
+            cert.encrypted_private_key = b""  # NOT NULL column; same marker ca_service writes
             counts["certs"] += 1
         except Exception as e:
             logger.error("Failed to migrate cert %s private key: %s", cert.id, type(e).__name__)
