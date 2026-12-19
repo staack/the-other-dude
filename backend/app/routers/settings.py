@@ -246,9 +246,16 @@ async def _active_license():
         return None, True
 
 
-@router.get("/license", summary="Get license status")
+@router.get(
+    "/license",
+    summary="Get license status",
+    dependencies=[Depends(require_role("viewer", "operator", "tenant_admin", "super_admin"))],
+)
 async def get_license_status():
-    """Return current license tier, device limit, and actual device count."""
+    """Return current license tier, device limit, and actual device count.
+
+    Signed-in users only: the count covers every organization on the install.
+    """
     async with AdminAsyncSessionLocal() as session:
         result = await session.execute(text("SELECT count(*)::int FROM devices"))
         device_count = result.scalar() or 0
