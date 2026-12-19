@@ -3,6 +3,7 @@ package poller
 import (
 	"context"
 	"fmt"
+	"hash/fnv"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -220,7 +221,13 @@ func (s *Scheduler) reconcileDevices(ctx context.Context, wg *sync.WaitGroup) er
 // exponential backoff. Poll ticks during backoff are skipped. On success, the
 // circuit breaker resets.
 func (s *Scheduler) runDeviceLoop(ctx context.Context, dev store.Device, ds *deviceState) {
-	ticker := time.NewTicker(s.pollInterval)
+	// Spread the first poll across one interval, with the same offset for a
+	// given device on every replica. Subsequent ticks keep the usual period.
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(dev.ID))
+	first := time.Duration(h.Sum64()%uint64(s.pollInterval)) + time.Nanosecond
+	ticker := time.NewTicker(first)
+	initial := true
 	defer ticker.Stop()
 
 	slog.Debug("device poll loop started", "device_id", dev.ID, "poll_interval", s.pollInterval)
@@ -232,6 +239,10 @@ func (s *Scheduler) runDeviceLoop(ctx context.Context, dev store.Device, ds *dev
 			return
 
 		case <-ticker.C:
+			if initial {
+				ticker.Reset(s.pollInterval)
+				initial = false
+			}
 			// Circuit breaker: skip poll if device is in backoff period.
 			if time.Now().Before(ds.backoffUntil) {
 				slog.Debug("circuit breaker: skipping poll (in backoff)",
