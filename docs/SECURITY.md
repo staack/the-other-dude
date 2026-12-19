@@ -175,3 +175,11 @@ As a self-hosted application, the deployment operator is the data controller and
 ## WireGuard peer key access
 
 Operators can create and remove peers. Only a human tenant administrator or global administrator can retrieve private peer configuration and key-bearing setup commands. Operator onboarding returns device and peer identifiers so an administrator can complete router setup. Each credential disclosure records the administrator, tenant and peer before the response is sent. Audit records contain no keys or commands.
+
+## Acknowledgments
+
+Thanks to the people who report security issues privately so they can be fixed before anyone else finds them.
+
+- **@arhuman (KwalitAI)** reported four issues in November 2026: exposed and unauthenticated internal services in the Compose files ([GHSA-gwxf-45gh-5738](https://github.com/staack/the-other-dude/security/advisories/GHSA-gwxf-45gh-5738)), the sample JWT secret passing the production startup check ([GHSA-jpvm-p3vj-qrxg](https://github.com/staack/the-other-dude/security/advisories/GHSA-jpvm-p3vj-qrxg)), password changes without proof for SRP accounts ([GHSA-6wr4-pqh3-cv9r](https://github.com/staack/the-other-dude/security/advisories/GHSA-6wr4-pqh3-cv9r)) and API keys reaching routes outside their scopes ([GHSA-j59f-65cr-73f5](https://github.com/staack/the-other-dude/security/advisories/GHSA-j59f-65cr-73f5)).
+
+To report a vulnerability, use [private vulnerability reporting](https://github.com/staack/the-other-dude/security/advisories/new).
