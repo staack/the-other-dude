@@ -37,11 +37,9 @@ from app.middleware.rate_limit import limiter
 from app.middleware.rbac import require_min_role, require_scope
 from app.middleware.tenant_context import CurrentUser, get_current_user
 from app.models.config_backup import ConfigBackupRun, ConfigBackupSchedule
-from app.config import settings
 from app.models.device import Device
 from app.services import backup_service
 from app.services import restore_service
-from app.services.crypto import decrypt_credentials_hybrid
 from app.services.rsc_parser import parse_rsc, validate_rsc, compute_impact
 
 logger = logging.getLogger(__name__)
@@ -341,17 +339,9 @@ async def preview_restore(
             select(Device).where(Device.id == device_id)  # type: ignore[arg-type]
         )
         device = result.scalar_one_or_none()
-        if device and (device.encrypted_credentials_transit or device.encrypted_credentials):
-            key = settings.get_encryption_key_bytes()
-            creds_json = await decrypt_credentials_hybrid(
-                device.encrypted_credentials_transit,
-                device.encrypted_credentials,
-                str(tenant_id),
-                key,
-            )
-            import json
-
-            creds = json.loads(creds_json)
+        if device:
+            # Device credentials first, then the attached credential profile.
+            creds = await backup_service._backup_credentials(db, device)
             current_text = await backup_service.capture_export(
                 device.ip_address,
                 port=device.ssh_port or 22,

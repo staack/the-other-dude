@@ -13,7 +13,6 @@ separate file names to avoid conflicts with restore operations.
 
 import asyncio
 import ipaddress
-import json
 import logging
 from datetime import datetime, timezone
 
@@ -252,9 +251,12 @@ async def _run_single_push(job_id: str) -> None:
             text("""
                 SELECT j.id, j.device_id, j.tenant_id, j.rendered_content,
                        d.ip_address, d.hostname, d.encrypted_credentials,
-                       d.encrypted_credentials_transit
+                       d.encrypted_credentials_transit,
+                       cp.encrypted_credentials, cp.encrypted_credentials_transit
                 FROM template_push_jobs j
                 JOIN devices d ON d.id = j.device_id
+                LEFT JOIN credential_profiles cp
+                       ON cp.id = d.credential_profile_id AND cp.tenant_id = d.tenant_id
                 WHERE j.id = CAST(:job_id AS uuid)
             """),
             {"job_id": job_id},
@@ -274,6 +276,8 @@ async def _run_single_push(job_id: str) -> None:
         hostname,
         encrypted_credentials,
         encrypted_credentials_transit,
+        profile_credentials,
+        profile_credentials_transit,
     ) = row
 
     device_id = str(device_id)
@@ -284,21 +288,26 @@ async def _run_single_push(job_id: str) -> None:
     await _update_job(job_id, status="pushing", started_at=datetime.now(timezone.utc))
 
     # Step 3: Decrypt credentials (dual-read: Transit preferred, legacy fallback)
-    if not encrypted_credentials_transit and not encrypted_credentials:
+    if not (
+        encrypted_credentials_transit
+        or encrypted_credentials
+        or profile_credentials_transit
+        or profile_credentials
+    ):
         await _update_job(job_id, status="failed", error_message="Device has no stored credentials")
         return
 
     try:
-        from app.services.crypto import decrypt_credentials_hybrid
+        from app.services.backup_service import _resolve_ssh_credentials
 
-        key = settings.get_encryption_key_bytes()
-        creds_json = await decrypt_credentials_hybrid(
+        # Device credentials first, then the attached credential profile.
+        creds = await _resolve_ssh_credentials(
             encrypted_credentials_transit,
             encrypted_credentials,
+            profile_credentials_transit,
+            profile_credentials,
             tenant_id,
-            key,
         )
-        creds = json.loads(creds_json)
         ssh_username = creds.get("username", "")
         ssh_password = creds.get("password", "")
     except Exception as cred_err:

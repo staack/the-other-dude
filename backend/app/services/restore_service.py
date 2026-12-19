@@ -38,7 +38,6 @@ Security policy:
 """
 
 import asyncio
-import json
 import logging
 from datetime import datetime, timedelta, timezone
 
@@ -129,21 +128,9 @@ async def restore_config(
     if device is None:
         raise backup_service.BackupInputError(f"Device {device_id!r} not found")
 
-    if not device.encrypted_credentials_transit and not device.encrypted_credentials:
-        raise backup_service.BackupInputError(
-            f"Device {device_id!r} has no stored credentials — cannot perform restore"
-        )
-
-    key = settings.get_encryption_key_bytes()
-    from app.services.crypto import decrypt_credentials_hybrid
-
-    creds_json = await decrypt_credentials_hybrid(
-        device.encrypted_credentials_transit,
-        device.encrypted_credentials,
-        str(device.tenant_id),
-        key,
-    )
-    creds = json.loads(creds_json)
+    # Device credentials first, then the attached credential profile, exactly
+    # as the poller and the backup path do. Raises BackupInputError if neither.
+    creds = await backup_service._backup_credentials(db_session, device)
     ssh_username = creds.get("username", "")
     ssh_password = creds.get("password", "")
     ip = device.ip_address
@@ -559,7 +546,6 @@ async def recover_stale_push_operations(db_session: AsyncSession) -> None:
 
     from app.models.config_backup import ConfigPushOperation
     from app.models.device import Device
-    from app.services.crypto import decrypt_credentials_hybrid
 
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=5)
 
@@ -577,8 +563,6 @@ async def recover_stale_push_operations(db_session: AsyncSession) -> None:
 
     logger.warning("Found %d stale push operations to recover", len(stale_ops))
 
-    key = settings.get_encryption_key_bytes()
-
     for op in stale_ops:
         try:
             # Load device
@@ -589,14 +573,8 @@ async def recover_stale_push_operations(db_session: AsyncSession) -> None:
                 await _update_push_op_status(op.id, "failed", db_session)
                 continue
 
-            # Decrypt credentials
-            creds_json = await decrypt_credentials_hybrid(
-                device.encrypted_credentials_transit,
-                device.encrypted_credentials,
-                str(op.tenant_id),
-                key,
-            )
-            creds = json.loads(creds_json)
+            # Decrypt credentials (device first, then its credential profile)
+            creds = await backup_service._backup_credentials(db_session, device)
             ssh_username = creds.get("username", "admin")
             ssh_password = creds.get("password", "")
 

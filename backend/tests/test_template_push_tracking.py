@@ -80,7 +80,7 @@ async def test_committed_template_push_is_recorded_for_rollback():
         ),
         patch("app.services.template_service._update_job", new_callable=AsyncMock),
         patch(
-            "app.services.crypto.decrypt_credentials_hybrid",
+            "app.services.backup_service.decrypt_credentials_hybrid",
             new_callable=AsyncMock,
             return_value='{"username": "admin", "password": "pw"}',
         ),

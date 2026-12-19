@@ -21,6 +21,7 @@ async def test_recovery_commits_reachable_device_with_scheduler():
 
     device = MagicMock()
     device.ip_address = "192.168.1.1"
+    device.credential_profile_id = None  # own credentials, no profile lookup
     device.api_port = 8729
     device.ssh_port = 22
 
@@ -40,7 +41,7 @@ async def test_recovery_commits_reachable_device_with_scheduler():
             "app.services.restore_service._check_reachability",
             new_callable=AsyncMock,
             return_value=True,
-        ),
+        ) as mock_reachable,
         patch(
             "app.services.restore_service._remove_panic_scheduler",
             new_callable=AsyncMock,
@@ -55,7 +56,7 @@ async def test_recovery_commits_reachable_device_with_scheduler():
             new_callable=AsyncMock,
         ),
         patch(
-            "app.services.crypto.decrypt_credentials_hybrid",
+            "app.services.backup_service.decrypt_credentials_hybrid",
             new_callable=AsyncMock,
             return_value='{"username": "admin", "password": "test123"}',
         ),
@@ -65,6 +66,7 @@ async def test_recovery_commits_reachable_device_with_scheduler():
     ):
         await recover_stale_push_operations(mock_session)
 
+    mock_reachable.assert_awaited_once()
     mock_update.assert_called_once()
     call_args = mock_update.call_args
     assert call_args[0][1] == "committed" or call_args[1].get("new_status") == "committed"
@@ -83,6 +85,7 @@ async def test_recovery_marks_unreachable_device_failed():
 
     device = MagicMock()
     device.ip_address = "192.168.1.1"
+    device.credential_profile_id = None  # own credentials, no profile lookup
 
     mock_session = AsyncMock()
     mock_result = MagicMock()
@@ -96,7 +99,7 @@ async def test_recovery_marks_unreachable_device_failed():
             "app.services.restore_service._check_reachability",
             new_callable=AsyncMock,
             return_value=False,
-        ),
+        ) as mock_reachable,
         patch(
             "app.services.restore_service._update_push_op_status",
             new_callable=AsyncMock,
@@ -106,7 +109,7 @@ async def test_recovery_marks_unreachable_device_failed():
             new_callable=AsyncMock,
         ),
         patch(
-            "app.services.crypto.decrypt_credentials_hybrid",
+            "app.services.backup_service.decrypt_credentials_hybrid",
             new_callable=AsyncMock,
             return_value='{"username": "admin", "password": "test123"}',
         ),
@@ -116,6 +119,7 @@ async def test_recovery_marks_unreachable_device_failed():
     ):
         await recover_stale_push_operations(mock_session)
 
+    mock_reachable.assert_awaited_once()
     mock_update.assert_called_once()
     call_args = mock_update.call_args
     assert call_args[0][1] == "failed" or call_args[1].get("new_status") == "failed"
@@ -153,6 +157,7 @@ async def test_recovery_marks_safe_mode_op_reverted_not_committed():
 
     device = MagicMock()
     device.ip_address = "192.168.1.1"
+    device.credential_profile_id = None  # own credentials, no profile lookup
 
     mock_result = MagicMock()
     mock_result.scalars.return_value.all.return_value = [push_op]
@@ -166,7 +171,7 @@ async def test_recovery_marks_safe_mode_op_reverted_not_committed():
             "app.services.restore_service._check_reachability",
             new_callable=AsyncMock,
             return_value=True,
-        ),
+        ) as mock_reachable,
         patch(
             "app.services.restore_service._remove_panic_scheduler",
             new_callable=AsyncMock,
@@ -180,7 +185,7 @@ async def test_recovery_marks_safe_mode_op_reverted_not_committed():
             new_callable=AsyncMock,
         ),
         patch(
-            "app.services.crypto.decrypt_credentials_hybrid",
+            "app.services.backup_service.decrypt_credentials_hybrid",
             new_callable=AsyncMock,
             return_value='{"username": "admin", "password": "test123"}',
         ),
@@ -188,6 +193,7 @@ async def test_recovery_marks_safe_mode_op_reverted_not_committed():
     ):
         await recover_stale_push_operations(mock_session)
 
+    mock_reachable.assert_awaited_once()
     assert mock_update.call_args[0][1] == "reverted"
     # Nothing to disarm: no scheduler was ever installed.
     mock_remove.assert_not_called()

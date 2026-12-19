@@ -55,6 +55,7 @@ class TestPreviewRestoreFunction:
         mock_device.ip_address = "192.168.88.1"
         mock_device.encrypted_credentials_transit = "vault:v1:abc"
         mock_device.encrypted_credentials = None
+        mock_device.credential_profile_id = None
         mock_device.tenant_id = tenant_id
 
         mock_scalar = MagicMock()
@@ -80,12 +81,9 @@ class TestPreviewRestoreFunction:
                 return_value=current_export,
             ),
             patch(
-                "app.routers.config_backups.decrypt_credentials_hybrid",
+                "app.services.backup_service.decrypt_credentials_hybrid",
                 new_callable=AsyncMock,
                 return_value='{"username": "admin", "password": "pass"}',
-            ),
-            patch(
-                "app.routers.config_backups.settings",
             ),
         ):
             result = await preview_restore(
@@ -129,6 +127,7 @@ class TestPreviewRestoreFunction:
         mock_device.ip_address = "192.168.88.1"
         mock_device.encrypted_credentials_transit = "vault:v1:abc"
         mock_device.encrypted_credentials = None
+        mock_device.credential_profile_id = None
         mock_device.tenant_id = tenant_id
 
         # First call: device query, second call: latest backup query
@@ -173,12 +172,9 @@ class TestPreviewRestoreFunction:
                 side_effect=ConnectionError("Device unreachable"),
             ),
             patch(
-                "app.routers.config_backups.decrypt_credentials_hybrid",
+                "app.services.backup_service.decrypt_credentials_hybrid",
                 new_callable=AsyncMock,
                 return_value='{"username": "admin", "password": "pass"}',
-            ),
-            patch(
-                "app.routers.config_backups.settings",
             ),
         ):
             result = await preview_restore(

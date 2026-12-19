@@ -340,15 +340,28 @@ async def create_winbox_remote_session(
     try:
         from app.services.crypto import decrypt_credentials_hybrid
 
-        creds_json = await decrypt_credentials_hybrid(
-            transit_ciphertext=device.encrypted_credentials_transit,
-            legacy_ciphertext=device.encrypted_credentials,
-            tenant_id=str(tenant_id),
-            legacy_key=settings.get_encryption_key_bytes(),
-        )
-        creds = json.loads(creds_json)
-        username = creds.get("username", "")
-        password = creds.get("password", "")
+        if device.encrypted_credentials_transit or device.encrypted_credentials:
+            creds_json = await decrypt_credentials_hybrid(
+                transit_ciphertext=device.encrypted_credentials_transit,
+                legacy_ciphertext=device.encrypted_credentials,
+                tenant_id=str(tenant_id),
+                legacy_key=settings.get_encryption_key_bytes(),
+            )
+            creds = json.loads(creds_json)
+            username = creds.get("username", "")
+            password = creds.get("password", "")
+        else:
+            # Enrolled with a credential profile only: resolve it as the poller does.
+            from app.services.device import _decrypt_profile_credentials
+
+            resolved = (
+                await _decrypt_profile_credentials(db, tenant_id, device.credential_profile_id)
+                if device.credential_profile_id
+                else None
+            )
+            if resolved is None:
+                raise ValueError("no RouterOS credentials on the device or its profile")
+            username, password = resolved
     except Exception as exc:
         logger.error("WinBox credential decryption failed (%s)", type(exc).__name__)
         raise HTTPException(
