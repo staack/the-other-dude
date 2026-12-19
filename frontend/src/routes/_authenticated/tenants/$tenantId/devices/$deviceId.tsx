@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import {
   Eye,
   EyeOff,
@@ -57,9 +57,13 @@ import { SimpleModeToggle } from '@/components/simple-config/SimpleModeToggle'
 import { SimpleConfigView } from '@/components/simple-config/SimpleConfigView'
 import { WinBoxButton } from '@/components/fleet/WinBoxButton'
 import { RemoteWinBoxButton } from '@/components/fleet/RemoteWinBoxButton'
-import { SSHTerminal } from '@/components/fleet/SSHTerminal'
+import { ErrorBoundary } from '@/components/ui/error-boundary'
 import { RollbackAlert } from '@/components/config/RollbackAlert'
 import { SNMPMetricsSection } from '@/components/fleet/SNMPMetricsSection'
+
+const SSHTerminal = lazy(async () => ({
+  default: (await import('@/components/fleet/SSHTerminal')).SSHTerminal,
+}))
 
 export const Route = createFileRoute(
   '/_authenticated/tenants/$tenantId/devices/$deviceId',
@@ -501,7 +505,11 @@ function DeviceDetailPage() {
               </>
             )}
             {isRouterOS && user?.role !== 'viewer' && (
-              <SSHTerminal tenantId={tenantId} deviceId={deviceId} deviceName={device.hostname} />
+              <ErrorBoundary fallback={<span role="alert">SSH unavailable. Reload to retry.</span>}>
+                <Suspense fallback={<span role="status">Loading SSH…</span>}>
+                  <SSHTerminal tenantId={tenantId} deviceId={deviceId} deviceName={device.hostname} />
+                </Suspense>
+              </ErrorBoundary>
             )}
             {canWrite(user) && (
               <Button variant="ghost" size="icon" className="h-6 w-6 text-text-muted" onClick={() => setEditOpen(true)} data-testid="button-edit-device">
