@@ -75,11 +75,14 @@ async def on_wireless_registration_for_links(msg) -> None:
                 if not client_mac:
                     continue
 
-                # Resolve MAC against device_interfaces to find CPE device
+                # Resolve MAC against device_interfaces to find CPE device.
+                # Both writers store lower case (interface_subscriber.py and the
+                # poller's normalizeMACAddress), so compare the column itself and
+                # let idx_device_interfaces_mac answer the probe.
                 result = await session.execute(
                     text("""
                         SELECT device_id FROM device_interfaces
-                        WHERE LOWER(mac_address) = :mac AND tenant_id = :tenant_id
+                        WHERE mac_address = :mac AND tenant_id = :tenant_id
                         LIMIT 1
                     """),
                     {"mac": client_mac, "tenant_id": tenant_id},
